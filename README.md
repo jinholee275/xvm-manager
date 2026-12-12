@@ -25,11 +25,12 @@ cargo run -p xvm-app --release  # 릴리스 빌드: 항상 실제 폴더를 연�
 | 항목 | 위치 |
 | --- | --- |
 | 설정 | `<base>\config.toml` |
-| 백업 | `<base>\backups` (앱의 [백업 폴더 열기] 버튼으로 연다) |
+| 백업(실제 폴더) | `<base>\backups` (릴리스 빌드·`--real`. 앱의 [백업 폴더 열기] 버튼으로 연다) |
+| 백업(샌드박스) | `<base>\sandbox\backups` (디버그 빌드 샌드박스. 실제 폴더 백업과 섞이지 않는다) |
 | 로그 | `<base>\logs` (`xvm-manager.log`, 날짜별 파일) |
 | 샌드박스 | `<base>\sandbox\xvm` |
 
-`config.toml`은 선택이며, 없으면 기본 루트를 쓴다. 경로는 작은따옴표(리터럴 문자열)로 쓰면 백슬래시를 이스케이프하지 않아도 된다.
+`config.toml`은 선택이며, 없으면 기본 루트를 쓴다. `root`는 비어 있지 않은 절대 경로여야 한다(아니면 설정 오류로 열지 않는다). 경로는 작은따옴표(리터럴 문자열)로 쓰면 백슬래시를 이스케이프하지 않아도 된다.
 
 ```toml
 root = 'C:\Games\World_of_Tanks_ASIA\res_mods\configs\xvm'
