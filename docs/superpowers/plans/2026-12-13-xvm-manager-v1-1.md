@@ -130,7 +130,7 @@
     - 원본이 그대로인 경우: Conflict, VerifyFailed, `Failed{original_untouched:true}`, `StoreError`, 파싱 실패.
   - **`env_error`:** `EnvError` 변형마다 카탈로그 문구를 쓴다. `Io`의 `source`는 원문 그대로 둔다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - xc-core:
     - `parse_error_kind_unclosed_string`: `"{\"a\": \"x}"` 파싱 → `kind == UnclosedString`
     - `parse_error_kind_syntax`: `"{\"a\" 1}"` → `Syntax`
@@ -140,12 +140,12 @@
     - `session_error(Store(StoreError::UnknownProfile(..)))`
   - `untouched_absent_when_original_changed`: `Failed{reason: Io{..}, original_untouched: false}`면 모든 언어에서 문장 수가 0이다.
   - `english_messages_have_no_hangul`: en 카탈로그로 위 메시지들을 만들면 한글 음절(U+AC00–U+D7A3)이 없다. 단, 파일 이름과 OS 문구 인자는 ASCII로 넣는다.
-- [ ] **Step 2:** `cargo test --workspace` → 새 테스트가 실패한다.
-- [ ] **Step 3:** 구현한다.
+- [x] **Step 2:** `cargo test --workspace` → 새 테스트가 실패한다.
+- [x] **Step 3:** 구현한다.
   - 기존 `messages.rs` 테스트는 `Catalog::get(Lang::Ko)`를 넘기게 고친다. 기대 문구는 바꾸지 않는다. 한국어 문구는 그대로여야 한다.
   - 뷰와 `app_state`는 이 Task에서 `Catalog::get(Lang::Ko)`를 넘긴다. 언어 상태는 Task 7에서 들어온다.
-- [ ] **Step 4:** `cargo test --workspace` → 전체 PASS. clippy 경고 0.
-- [ ] **Step 5:** 커밋 `feat: 오류 종류 덧붙이기와 사용자 메시지 다국어화`
+- [x] **Step 4:** `cargo test --workspace` → 전체 PASS. clippy 경고 0.
+- [x] **Step 5:** 커밋 `feat: 오류 종류 덧붙이기와 사용자 메시지 다국어화`
 
 ### Task 3: 설정(`prefs`) 읽기와 보존 쓰기
 

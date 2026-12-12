@@ -12,6 +12,7 @@ use xvm_session::{Session, SessionError};
 use xvm_store::{BackupStore, XvmRoot, list_profiles};
 
 use crate::env::{AppConfig, AppPaths, EnvError, RunMode, resolve_root};
+use crate::i18n::{Catalog, Lang};
 use crate::input_rules::{normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::row_text::display_value;
@@ -220,8 +221,12 @@ impl AppState {
                 app.root = Some(root);
                 app.session = Some(session);
             }
-            Err(OpenError::Env(e)) => app.open_error = Some(messages::env_error(&e)),
-            Err(OpenError::Session(e)) => app.open_error = Some(messages::session_error(&e)),
+            Err(OpenError::Env(e)) => {
+                app.open_error = Some(messages::env_error(Catalog::get(Lang::Ko), &e))
+            }
+            Err(OpenError::Session(e)) => {
+                app.open_error = Some(messages::session_error(Catalog::get(Lang::Ko), &e))
+            }
         }
         if let Some(e) = &app.open_error {
             tracing::error!("세션 열기 실패: {e}");
@@ -300,7 +305,8 @@ impl AppState {
     }
 
     pub fn banner(&self) -> Option<&'static str> {
-        self.game_running.then_some(messages::GAME_RUNNING_BANNER)
+        self.game_running
+            .then_some(Catalog::get(Lang::Ko).ui("game_running_banner"))
     }
 
     /// 세션에 있는 파일이면 선택하고 펼침 상태를 준비한다. 없는 이름은 무시한다.
@@ -328,7 +334,11 @@ impl AppState {
     /// 닫은 뒤 반영된다는 알림을 띄운다. 호출한 쪽은 결과를 보고 입력을 되돌리지 않는다.
     pub fn set_value_at(&mut self, file: &str, path: &NodePath, v: NewValue) -> EditOutcome {
         if self.dialog.is_some() {
-            self.toast = Some(messages::APPLIED_AFTER_DIALOG.to_string());
+            self.toast = Some(
+                Catalog::get(Lang::Ko)
+                    .ui("applied_after_dialog")
+                    .to_string(),
+            );
             return EditOutcome::BlockedByDialog;
         }
         let Some(session) = self.session.as_mut() else {
@@ -337,7 +347,7 @@ impl AppState {
         match session.set_value(file, path, v) {
             Ok(_) => EditOutcome::Applied,
             Err(e) => {
-                self.toast = Some(messages::session_error(&e));
+                self.toast = Some(messages::session_error(Catalog::get(Lang::Ko), &e));
                 EditOutcome::Failed
             }
         }
@@ -482,7 +492,10 @@ impl AppState {
             return;
         }
         if session.pending_count() > 0 {
-            self.toast = Some(messages::session_error(&SessionError::Dirty));
+            self.toast = Some(messages::session_error(
+                Catalog::get(Lang::Ko),
+                &SessionError::Dirty,
+            ));
             return;
         }
         self.dialog = Some(Dialog::SwitchProfile(name.to_string()));
@@ -509,11 +522,11 @@ impl AppState {
             Err(e @ SessionError::SwitchedBackupIncomplete(_)) => {
                 tracing::warn!("프로필 전환 백업 마무리 실패: {e}");
                 self.refresh_after_profile_change();
-                self.toast = Some(messages::session_error(&e));
+                self.toast = Some(messages::session_error(Catalog::get(Lang::Ko), &e));
             }
             Err(e) => {
                 tracing::warn!("프로필 전환 실패: {e}");
-                self.toast = Some(messages::session_error(&e));
+                self.toast = Some(messages::session_error(Catalog::get(Lang::Ko), &e));
             }
         }
     }
@@ -525,7 +538,7 @@ impl AppState {
             return;
         }
         if self.pending_count() == 0 {
-            self.toast = Some(messages::NO_CHANGES.to_string());
+            self.toast = Some(Catalog::get(Lang::Ko).ui("no_changes").to_string());
             return;
         }
         self.dialog = Some(Dialog::DiffPreview);
@@ -536,6 +549,7 @@ impl AppState {
         let Some(session) = &self.session else {
             return Vec::new();
         };
+        let cat = Catalog::get(Lang::Ko);
         session
             .diff_preview()
             .into_iter()
@@ -543,7 +557,7 @@ impl AppState {
                 let lines = d
                     .changes
                     .iter()
-                    .map(|c| messages::diff_line(&c.path, &c.old_text, &c.new_text))
+                    .map(|c| messages::diff_line(cat, &c.path, &c.old_text, &c.new_text))
                     .collect();
                 (d.file, lines)
             })
@@ -561,10 +575,11 @@ impl AppState {
             return;
         };
         let report = session.save();
-        let mut text = messages::save_summary(&report);
+        let cat = Catalog::get(Lang::Ko);
+        let mut text = messages::save_summary(cat, &report);
         for (file, r) in &report.results {
             text.push('\n');
-            text.push_str(&messages::save_result(file, r));
+            text.push_str(&messages::save_result(cat, file, r));
         }
         tracing::info!("저장 결과: {text}");
         self.dialog = Some(if report.has_conflict() {
@@ -590,7 +605,7 @@ impl AppState {
             Ok(()) => self.reset_view(),
             Err(e) => {
                 tracing::warn!("다시 불러오기 실패: {e}");
-                self.toast = Some(messages::session_error(&e));
+                self.toast = Some(messages::session_error(Catalog::get(Lang::Ko), &e));
             }
         }
     }
@@ -612,7 +627,11 @@ impl AppState {
 
     /// 닫기 확인 대화상자 본문.
     pub fn close_confirm_text(&self) -> String {
-        messages::close_confirm_body(self.pending_count(), self.close_uncommitted)
+        messages::close_confirm_body(
+            Catalog::get(Lang::Ko),
+            self.pending_count(),
+            self.close_uncommitted,
+        )
     }
 
     /// 열린 대화상자를 취소로 닫는다(Esc, [취소], 결과 대화상자의 [확인]).
@@ -632,7 +651,10 @@ impl AppState {
         if dir.is_dir() {
             Ok(dir)
         } else {
-            Err(messages::backups_folder_missing(&dir))
+            Err(messages::backups_folder_missing(
+                Catalog::get(Lang::Ko),
+                &dir,
+            ))
         }
     }
 
@@ -646,7 +668,10 @@ impl AppState {
             }
         };
         if let Err(e) = std::process::Command::new("explorer.exe").arg(&dir).spawn() {
-            self.toast = Some(messages::open_backups_failed(&e.to_string()));
+            self.toast = Some(messages::open_backups_failed(
+                Catalog::get(Lang::Ko),
+                &e.to_string(),
+            ));
         }
     }
 

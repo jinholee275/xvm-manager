@@ -22,6 +22,7 @@ use xvm_app::app_state::{
     AppState, CloseDecision, EditorSnapshot, GateDecision, GateRequest, gate,
 };
 use xvm_app::game::{SysinfoProbe, game_running};
+use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::messages;
 use xvm_app::tree_model::FileView;
 
@@ -77,8 +78,9 @@ pub struct MainView {
 
 impl MainView {
     pub fn new(state: AppState, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search =
-            cx.new(|cx| InputState::new(window, cx).placeholder(messages::SEARCH_PLACEHOLDER));
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(Catalog::get(Lang::Ko).ui("search_placeholder"))
+        });
 
         let profiles: Vec<SharedString> = state
             .profiles
@@ -213,7 +215,7 @@ impl MainView {
         let snap = self.commit_before_dialog(window, cx);
         let decision = gate(req, snap, self.state.pending_count());
         if decision == GateDecision::RefuseComposing {
-            self.state.toast = Some(messages::FINISH_INPUT_FIRST.to_string());
+            self.state.toast = Some(Catalog::get(Lang::Ko).ui("finish_input_first").to_string());
         }
         (decision, snap)
     }
@@ -347,18 +349,21 @@ impl MainView {
                 div()
                     .text_lg()
                     .text_color(theme.danger)
-                    .child(messages::OPEN_FAILED_TITLE),
+                    .child(Catalog::get(Lang::Ko).ui("open_failed_title")),
             )
             .child(div().child(message))
             .child(
                 div()
                     .text_color(theme.muted_foreground)
-                    .child(messages::config_file_line(&self.state.paths.config_file)),
+                    .child(messages::config_file_line(
+                        Catalog::get(Lang::Ko),
+                        &self.state.paths.config_file,
+                    )),
             )
             .child(
                 div()
                     .text_color(theme.muted_foreground)
-                    .child(messages::NOTHING_WRITTEN),
+                    .child(Catalog::get(Lang::Ko).ui("nothing_written")),
             )
             .into_any_element()
     }
@@ -372,7 +377,7 @@ impl MainView {
             .py_2()
             .border_b_1()
             .border_color(theme.border)
-            .child(div().child(messages::PROFILE_LABEL))
+            .child(div().child(Catalog::get(Lang::Ko).ui("profile_label")))
             .child(div().w(px(200.)).child(Select::new(&self.profile_select)));
         if let Some(banner) = self.state.banner() {
             top = top.child(

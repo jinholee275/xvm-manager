@@ -14,6 +14,7 @@ use gpui::{App, AppContext, SharedString, TaskExt, TitlebarOptions, WindowOption
 use gpui_component::{Root, Theme};
 use xvm_app::app_state::{AppState, expected_mode};
 use xvm_app::env::{AppPaths, init_logging};
+use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::messages;
 
 use views::MainView;
@@ -40,7 +41,7 @@ fn main() {
             AppState::open(paths, &args, debug_build)
         }
         Err(e) => AppState::failed(
-            messages::env_error(&e),
+            messages::env_error(Catalog::get(Lang::Ko), &e),
             AppPaths::new(std::path::PathBuf::new()),
             expected_mode(&args, debug_build),
         ),

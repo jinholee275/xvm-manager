@@ -61,9 +61,12 @@ fn fallback_order() {
 fn detect_system_lang_prefixes() {
     for (locale, expected) in [
         (Some("ko-KR"), Lang::Ko),
+        (Some("ko"), Lang::Ko),
+        (Some("kok-IN"), Lang::En),
         (Some("ja-JP"), Lang::Ja),
         (Some("ru"), Lang::Ru),
         (Some("zh-TW"), Lang::ZhCn),
+        (Some("zh_CN"), Lang::ZhCn),
         (Some("de-DE"), Lang::En),
         (None, Lang::En),
     ] {
@@ -77,6 +80,14 @@ fn codes_round_trip() {
         assert_eq!(Lang::from_code(lang.code()), Some(lang));
     }
     assert_eq!(Lang::from_code("zh-cn"), None);
+}
+
+#[test]
+fn catalog_index_matches_language_order() {
+    for (index, lang) in Lang::ALL.into_iter().enumerate() {
+        assert_eq!(lang as usize, index);
+        assert_eq!(Catalog::get(lang).lang(), lang);
+    }
 }
 
 #[test]

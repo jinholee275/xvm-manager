@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::lexer::{MacroRef, Token, TokenKind, lex, parse_macro, unescape};
-use crate::{LexError, Span};
+use crate::{LexError, LexErrorKind, Span};
 
 /// 경로의 한 구간.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -136,6 +136,16 @@ impl Document {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParseErrorKind {
+    UnclosedString,
+    UnclosedComment,
+    UnclosedMacro,
+    BadEscape,
+    UnexpectedChar(char),
+    Syntax,
+}
+
 /// 파싱 오류. `line`과 `column`은 1부터 센다(column은 문자 단위).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{line}행 {column}열: {message}")]
@@ -144,6 +154,7 @@ pub struct ParseError {
     pub line: usize,
     pub column: usize,
     pub message: String,
+    pub kind: ParseErrorKind,
 }
 
 impl ParseError {
@@ -163,12 +174,22 @@ impl ParseError {
             line,
             column,
             message: message.into(),
+            kind: ParseErrorKind::Syntax,
         }
     }
 
     /// 원문이 있어야 줄/열을 알 수 있으므로 `From` 대신 이 함수를 쓴다.
     pub fn from_lex(src: &str, e: &LexError) -> ParseError {
-        ParseError::at(src, e.offset, e.kind.to_string())
+        let mut error = ParseError::at(src, e.offset, e.kind.to_string());
+        error.kind = match e.kind {
+            LexErrorKind::UnterminatedString => ParseErrorKind::UnclosedString,
+            LexErrorKind::UnterminatedComment => ParseErrorKind::UnclosedComment,
+            LexErrorKind::UnterminatedMacro => ParseErrorKind::UnclosedMacro,
+            LexErrorKind::BadEscape => ParseErrorKind::BadEscape,
+            LexErrorKind::UnexpectedChar(ch) => ParseErrorKind::UnexpectedChar(ch),
+            LexErrorKind::BadMacro => ParseErrorKind::Syntax,
+        };
+        error
     }
 }
 
@@ -365,6 +386,18 @@ pub fn parse(src: &str) -> Result<Document, ParseError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    #[test]
+    fn parse_error_kind_unclosed_string() {
+        let error = super::parse("{\"a\": \"x}").unwrap_err();
+        assert_eq!(error.kind, super::ParseErrorKind::UnclosedString);
+    }
+
+    #[test]
+    fn parse_error_kind_syntax() {
+        let error = super::parse("{\"a\" 1}").unwrap_err();
+        assert_eq!(error.kind, super::ParseErrorKind::Syntax);
+    }
+
     use super::*;
 
     /// Display 형식을 NodePath로 바꾸는 테스트 헬퍼.

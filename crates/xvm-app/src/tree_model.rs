@@ -11,6 +11,7 @@ use xc_core::{
 };
 use xvm_session::Session;
 
+use crate::i18n::{Catalog, Lang};
 use crate::messages;
 
 /// `$ref` 상속을 지정하는 멤버 키.
@@ -106,7 +107,7 @@ pub fn rows(session: &Session, file: &str, state: &TreeState, filter: Option<&st
         Ok(doc) => doc,
         Err(e) => {
             return FileView::ParseFailed {
-                message: messages::parse_error(file, e),
+                message: messages::parse_error(Catalog::get(Lang::Ko), file, e),
             };
         }
     };

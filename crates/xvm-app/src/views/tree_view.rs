@@ -15,7 +15,8 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
 use xc_core::Location;
-use xvm_app::messages;
+use xvm_app::i18n::{Catalog, Lang};
+
 use xvm_app::row_text::{
     GO_TO_SOURCE, NULL_TEXT, inherited_text, macro_text, ref_source_text, row_label, usages_text,
 };
@@ -83,7 +84,7 @@ impl MainView {
                 .h_full()
                 .p_4()
                 .text_color(muted)
-                .child(messages::TREE_PLACEHOLDER)
+                .child(Catalog::get(Lang::Ko).ui("tree_placeholder"))
                 .into_any_element();
         };
 

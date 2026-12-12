@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, Seg, Value, ValueType};
-use xvm_app::messages::UNTOUCHED;
+use xvm_app::i18n::{Catalog, Lang};
+
 use xvm_app::tree_model::{FileView, Row, RowKind, TreeState, rows};
 use xvm_session::Session;
 use xvm_store::{BackupStore, XvmRoot};
@@ -253,7 +254,10 @@ fn parse_failed_file_view() {
         FileView::ParseFailed { message } => {
             assert!(message.contains("parse_fail_truncated.xc"), "{message}");
             assert!(message.contains("행"), "{message}");
-            assert!(message.contains(UNTOUCHED), "{message}");
+            assert!(
+                message.contains(Catalog::get(Lang::Ko).ui("untouched")),
+                "{message}"
+            );
         }
         other => panic!("{other:?}"),
     }

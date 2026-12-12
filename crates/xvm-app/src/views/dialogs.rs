@@ -12,6 +12,7 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::{ActiveTheme, h_flex, v_flex};
 use xvm_app::app_state::Dialog;
+use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::messages;
 
 use super::MainView;
@@ -27,9 +28,10 @@ impl MainView {
     /// 열린 대화상자가 있으면 창 전체를 덮는 모달 층을 돌려준다.
     pub(super) fn render_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let dialog = self.state.dialog.clone()?;
+        let cat = Catalog::get(Lang::Ko);
         let (title, body, footer) = match &dialog {
             Dialog::DiffPreview => (
-                messages::DIALOG_DIFF_TITLE,
+                cat.ui("dialog_diff_title"),
                 self.diff_body(cx),
                 h_flex()
                     .gap_2()
@@ -37,7 +39,7 @@ impl MainView {
                     .child(
                         Button::new("dialog-save")
                             .primary()
-                            .label(messages::BUTTON_SAVE)
+                            .label(cat.ui("button_save"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.confirm_save();
                                 this.after_change(window, cx);
@@ -46,13 +48,13 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::SaveResult(text) => (
-                messages::DIALOG_SAVE_RESULT_TITLE,
+                cat.ui("dialog_save_result_title"),
                 text_lines(text),
                 h_flex()
                     .child(
                         Button::new("dialog-ok")
                             .primary()
-                            .label(messages::BUTTON_OK)
+                            .label(cat.ui("button_ok"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.cancel_dialog();
                                 this.after_change(window, cx);
@@ -61,10 +63,10 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::Conflict => (
-                messages::DIALOG_CONFLICT_TITLE,
+                cat.ui("dialog_conflict_title"),
                 v_flex()
                     .gap_2()
-                    .child(div().child(messages::DIALOG_CONFLICT_BODY))
+                    .child(div().child(cat.ui("dialog_conflict_body")))
                     .children(self.state.last_save_text.as_deref().map(text_lines))
                     .into_any_element(),
                 h_flex()
@@ -73,7 +75,7 @@ impl MainView {
                     .child(
                         Button::new("dialog-reload")
                             .danger()
-                            .label(messages::BUTTON_RELOAD_DISCARD)
+                            .label(cat.ui("button_reload_discard"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.reload_after_conflict();
                                 this.after_change(window, cx);
@@ -82,9 +84,9 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::SwitchProfile(name) => (
-                messages::DIALOG_SWITCH_TITLE,
+                cat.ui("dialog_switch_title"),
                 div()
-                    .child(messages::switch_profile_prompt(name))
+                    .child(messages::switch_profile_prompt(cat, name))
                     .into_any_element(),
                 h_flex()
                     .gap_2()
@@ -92,7 +94,7 @@ impl MainView {
                     .child(
                         Button::new("dialog-switch")
                             .primary()
-                            .label(messages::BUTTON_SWITCH)
+                            .label(cat.ui("button_switch"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.confirm_switch();
                                 this.after_change(window, cx);
@@ -101,7 +103,7 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::CloseConfirm => (
-                messages::DIALOG_CLOSE_TITLE,
+                cat.ui("dialog_close_title"),
                 div()
                     .child(self.state.close_confirm_text())
                     .into_any_element(),
@@ -111,7 +113,7 @@ impl MainView {
                     .child(
                         Button::new("dialog-close-without-save")
                             .danger()
-                            .label(messages::BUTTON_CLOSE_WITHOUT_SAVE)
+                            .label(cat.ui("button_close_without_save"))
                             .on_click(cx.listener(|this, _, window, _cx| {
                                 this.close_confirmed = true;
                                 window.remove_window();
@@ -204,7 +206,7 @@ impl MainView {
 
 fn cancel_button(cx: &mut Context<MainView>) -> Button {
     Button::new("dialog-cancel")
-        .label(messages::BUTTON_CANCEL)
+        .label(Catalog::get(Lang::Ko).ui("button_cancel"))
         .on_click(cx.listener(|this, _, window, cx| {
             this.state.cancel_dialog();
             this.after_change(window, cx);

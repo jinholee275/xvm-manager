@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, Scalar, Value};
-use xvm_session::{FileSaveResult, Session, SessionError};
+use xvm_session::{FileSaveResult, SaveFailReason, Session, SessionError};
 use xvm_store::{BackupStore, XvmRoot};
 
 const BOOL_KEY: &str = "hangar.showBuyPremiumButton";
@@ -205,12 +205,14 @@ fn locked_file_reports_failed_untouched() {
             (
                 f,
                 FileSaveResult::Failed {
+                    reason: SaveFailReason::Locked { rel },
                     message,
                     original_untouched,
                 },
             ),
         ] => {
             assert_eq!(f, "hangar.xc");
+            assert_eq!(rel, "default/hangar.xc");
             assert!(*original_untouched);
             assert!(
                 message.contains("원본 파일은 변경되지 않았습니다"),

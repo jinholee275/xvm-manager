@@ -52,7 +52,7 @@ impl Lang {
 
 /// 호출부가 제공한 시스템 로캘에서 지원 언어를 고른다.
 pub fn detect_system_lang(locale: Option<&str>) -> Lang {
-    match locale.and_then(|locale| locale.get(..2)) {
+    match locale.and_then(|locale| locale.split(['-', '_']).next()) {
         Some("ko") => Lang::Ko,
         Some("ru") => Lang::Ru,
         Some("ja") => Lang::Ja,

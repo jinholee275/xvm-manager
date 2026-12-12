@@ -1,169 +1,257 @@
-//! 오류와 결과를 한국어 사용자 메시지 한 줄로 바꾼다. 화면은 이 모듈의 문자열만 보여 준다.
+//! 오류와 결과를 카탈로그에서 사용자 메시지로 바꾼다.
 
-use xc_core::ParseError;
-use xvm_session::{FileSaveResult, SaveReport, SessionError};
-use xvm_store::StoreError;
+use std::path::Path;
+
+use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind};
+use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
+use xvm_store::{SaveError, StoreError};
 
 use crate::env::EnvError;
+use crate::i18n::Catalog;
 
-/// 실패했지만 사용자 파일은 그대로임을 알리는 문장.
-pub const UNTOUCHED: &str = "원본 파일은 변경되지 않았습니다.";
-
-/// 문장 끝의 마침표를 뺀 `UNTOUCHED`. 하위 계층 메시지에 이미 들어 있는지 확인할 때 쓴다.
-const UNTOUCHED_STEM: &str = "원본 파일은 변경되지 않았습니다";
-
-/// 메시지에 `UNTOUCHED` 문장이 이미 있으면 그대로, 없으면 덧붙인다. 같은 문장을 두 번 쓰지 않는다.
-fn with_untouched(msg: String) -> String {
-    if msg.contains(UNTOUCHED_STEM) {
-        msg
-    } else {
-        format!("{msg} {UNTOUCHED}")
-    }
+fn with_untouched(cat: &Catalog, msg: &str) -> String {
+    cat.fmt(
+        "with_untouched",
+        &[("msg", msg), ("untouched", cat.ui("untouched"))],
+    )
 }
 
-pub fn parse_error(file: &str, e: &ParseError) -> String {
-    with_untouched(format!(
-        "{file} {}행 {}열을 읽지 못했습니다: {}. 이 파일은 읽기 전용으로 엽니다.",
-        e.line, e.column, e.message
-    ))
+pub fn parse_error(cat: &Catalog, file: &str, e: &ParseError) -> String {
+    let key = match e.kind {
+        ParseErrorKind::UnclosedString => "parse_unclosed_string",
+        ParseErrorKind::UnclosedComment => "parse_unclosed_comment",
+        ParseErrorKind::UnclosedMacro => "parse_unclosed_macro",
+        ParseErrorKind::BadEscape => "parse_bad_escape",
+        ParseErrorKind::UnexpectedChar(_) => "parse_unexpected_char",
+        ParseErrorKind::Syntax => "parse_syntax",
+    };
+    let msg = cat.fmt(
+        "parse_error",
+        &[
+            ("file", file),
+            ("line", &e.line.to_string()),
+            ("column", &e.column.to_string()),
+            ("detail", cat.ui(key)),
+        ],
+    );
+    with_untouched(cat, &msg)
 }
 
-pub fn save_result(file: &str, r: &FileSaveResult) -> String {
+pub fn save_result(cat: &Catalog, file: &str, r: &FileSaveResult) -> String {
+    let file_arg = &[("file", file)];
     match r {
-        FileSaveResult::Saved => format!("{file}: 저장했습니다."),
-        FileSaveResult::Conflict => with_untouched(format!(
-            "{file}: 다른 프로그램이 파일을 바꿨습니다. 다시 불러오거나 취소하세요."
-        )),
-        FileSaveResult::VerifyFailed(_) => with_untouched(format!(
-            "{file}: 저장 전 검증에 실패해 저장하지 않았습니다."
-        )),
-        // 세션이 만든 문구를 그대로 쓴다. 원본이 그대로면 문구에 이미 문장이 들어 있다.
-        FileSaveResult::Failed { message, .. } => format!("{file}: {message}"),
+        FileSaveResult::Saved => cat.fmt("save_saved", file_arg),
+        FileSaveResult::Conflict => with_untouched(cat, &cat.fmt("save_conflict", file_arg)),
+        FileSaveResult::VerifyFailed(_) => {
+            with_untouched(cat, &cat.fmt("save_verify_failed", file_arg))
+        }
+        FileSaveResult::Failed {
+            reason,
+            original_untouched,
+            ..
+        } => {
+            let detail = match reason {
+                SaveFailReason::NotLoaded => cat.fmt("save_not_loaded", file_arg),
+                SaveFailReason::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
+                SaveFailReason::Io { rel, os } => save_io(cat, rel, os, *original_untouched),
+                SaveFailReason::Store { detail } => detail.clone(),
+            };
+            let msg = cat.fmt("save_failed", &[("file", file), ("message", &detail)]);
+            if *original_untouched {
+                with_untouched(cat, &msg)
+            } else {
+                msg
+            }
+        }
     }
 }
 
-pub fn save_summary(r: &SaveReport) -> String {
+fn save_io(cat: &Catalog, rel: &str, os: &str, original_untouched: bool) -> String {
+    let key = if original_untouched {
+        "save_io"
+    } else {
+        "save_io_changed"
+    };
+    cat.fmt(key, &[("rel", rel), ("os", os)])
+}
+
+pub fn save_summary(cat: &Catalog, r: &SaveReport) -> String {
     let saved = r
         .results
         .iter()
         .filter(|(_, x)| matches!(x, FileSaveResult::Saved))
         .count();
     let failed = r.results.len() - saved;
-    let mut s = format!("{saved}개 파일 저장, {failed}개 실패");
+    let mut s = cat.fmt(
+        "save_summary",
+        &[
+            ("saved", &saved.to_string()),
+            ("failed", &failed.to_string()),
+        ],
+    );
     if let Some(e) = &r.backup_error {
-        s.push_str(&format!("\n백업 기록 경고: {e}"));
+        s.push_str(&cat.fmt("save_backup_warning", &[("detail", e)]));
     }
     s
 }
 
-pub fn session_error(e: &SessionError) -> String {
+fn store_error(cat: &Catalog, e: &StoreError) -> String {
+    let msg = match e {
+        StoreError::OutsideRoot(path) => cat.fmt("store_outside_root", &[("path", path)]),
+        StoreError::NotXvmRoot(path) => {
+            cat.fmt("store_not_xvm_root", &[("path", &path.to_string_lossy())])
+        }
+        StoreError::Io { path, source } => cat.fmt(
+            "store_io",
+            &[
+                ("path", &path.to_string_lossy()),
+                ("detail", &source.to_string()),
+            ],
+        ),
+        StoreError::Json { path, source } => cat.fmt(
+            "store_json",
+            &[
+                ("path", &path.to_string_lossy()),
+                ("detail", &source.to_string()),
+            ],
+        ),
+        StoreError::ActiveMacroCount(count) => {
+            cat.fmt("store_active_macro_count", &[("count", &count.to_string())])
+        }
+        StoreError::UnknownProfile(name) => cat.fmt("store_unknown_profile", &[("name", name)]),
+        StoreError::InvalidProfileName(name) => {
+            cat.fmt("store_invalid_profile_name", &[("name", name)])
+        }
+        StoreError::BadBootFile(detail) => cat.fmt("store_bad_boot_file", &[("detail", detail)]),
+        StoreError::BackupInsideRoot(path) => cat.fmt(
+            "store_backup_inside_root",
+            &[("path", &path.to_string_lossy())],
+        ),
+        StoreError::Save(save) => {
+            return match save.as_ref() {
+                SaveError::Conflict { rel } => {
+                    with_untouched(cat, &cat.fmt("store_save_conflict", &[("rel", rel)]))
+                }
+                SaveError::Locked { rel } => {
+                    with_untouched(cat, &cat.fmt("save_locked", &[("rel", rel)]))
+                }
+                SaveError::Store(inner) => store_error(cat, inner),
+                SaveError::Io {
+                    rel,
+                    source,
+                    original_untouched,
+                } => {
+                    let msg = save_io(cat, rel, &source.to_string(), *original_untouched);
+                    if *original_untouched {
+                        with_untouched(cat, &msg)
+                    } else {
+                        msg
+                    }
+                }
+            };
+        }
+    };
+    with_untouched(cat, &msg)
+}
+
+pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
     match e {
-        // 저장 오류는 원본이 그대로일 때만 문장을 담고 있으므로 그대로 쓴다.
-        SessionError::Store(StoreError::Save(save)) => save.to_string(),
-        // 그 밖의 저장소 오류는 사용자 파일을 쓰기 전에 난다.
-        SessionError::Store(other) => with_untouched(other.to_string()),
-        SessionError::ReadOnlyFile(_) => "읽기 전용 파일이라 편집할 수 없습니다.".to_string(),
+        SessionError::Store(e) => store_error(cat, e),
+        SessionError::ReadOnlyFile(_) => cat.ui("session_read_only").to_string(),
         SessionError::NoSuchPath(loc) => {
-            format!("이 파일에 없는 설정 경로라 편집할 수 없습니다: {loc}")
+            cat.fmt("session_no_such_path", &[("loc", &loc.to_string())])
         }
         SessionError::NotEditable(loc) => {
-            format!("매크로, 객체/배열, null은 직접 편집할 수 없습니다: {loc}")
+            cat.fmt("session_not_editable", &[("loc", &loc.to_string())])
         }
-        SessionError::Encode(inner) => format!("입력한 값을 변환할 수 없습니다: {inner}"),
-        SessionError::Dirty => "저장하지 않은 변경이 있어 프로필을 바꿀 수 없습니다.".to_string(),
-        // 전환은 이미 일어났으므로 원본 불변 문장을 붙이지 않는다.
+        SessionError::Encode(inner) => {
+            let detail = match inner {
+                EncodeError::TypeMismatch { expected } => cat.fmt(
+                    "encode_type_mismatch",
+                    &[("expected", &format!("{expected:?}"))],
+                ),
+                EncodeError::InvalidNumber(value) => {
+                    cat.fmt("encode_invalid_number", &[("value", value)])
+                }
+                EncodeError::InvalidColor(value) => {
+                    cat.fmt("encode_invalid_color", &[("value", value)])
+                }
+            };
+            cat.fmt("session_encode", &[("inner", &detail)])
+        }
+        SessionError::Dirty => cat.ui("session_dirty").to_string(),
         SessionError::SwitchedBackupIncomplete(msg) => {
-            format!("프로필은 바뀌었지만 백업 기록을 마무리하지 못했습니다: {msg}")
+            cat.fmt("session_switched_backup_incomplete", &[("msg", msg)])
         }
     }
 }
 
-/// `EnvError`는 이미 한국어이며 XVM 폴더에는 아무것도 쓰지 않았다.
-pub fn env_error(e: &EnvError) -> String {
-    e.to_string()
+pub fn env_error(cat: &Catalog, e: &EnvError) -> String {
+    match e {
+        EnvError::NoAppData => cat.ui("env_no_app_data").to_string(),
+        EnvError::BadConfig { path, message } => cat.fmt(
+            "env_bad_config",
+            &[("path", &path.to_string_lossy()), ("detail", message)],
+        ),
+        EnvError::MissingRoot(path) => {
+            cat.fmt("env_missing_root", &[("path", &path.to_string_lossy())])
+        }
+        EnvError::Io { path, source } => cat.fmt(
+            "env_io",
+            &[
+                ("path", &path.to_string_lossy()),
+                ("detail", &source.to_string()),
+            ],
+        ),
+        EnvError::Logging(detail) => cat.fmt("env_logging", &[("detail", detail)]),
+    }
 }
-
-/// 게임이 실행 중일 때 창 위쪽에 보이는 배너.
-pub const GAME_RUNNING_BANNER: &str = "⚠ 게임 실행 중: 저장하면 게임이 설정을 바로 다시 읽습니다";
 
 /// 상태 표시줄의 변경 건수.
-pub fn pending_status(n: usize) -> String {
-    format!("변경 {n}건")
+pub fn pending_status(cat: &Catalog, n: usize) -> String {
+    cat.fmt("pending_status", &[("n", &n.to_string())])
 }
 
-pub const BUTTON_UNDO: &str = "되돌리기 ↶";
-pub const BUTTON_REDO: &str = "다시 실행 ↷";
-pub const BUTTON_SHOW_CHANGES: &str = "변경 내역 보기";
-pub const BUTTON_SAVE: &str = "저장";
-pub const BUTTON_OPEN_BACKUPS: &str = "백업 폴더 열기";
-pub const SEARCH_PLACEHOLDER: &str = "설정 검색";
-pub const PROFILE_LABEL: &str = "프로필";
-pub const TREE_PLACEHOLDER: &str = "왼쪽에서 파일을 고르세요.";
-pub const OPEN_FAILED_TITLE: &str = "XVM 설정을 열지 못했습니다.";
-pub const NOTHING_WRITTEN: &str = "아무 파일도 변경하지 않았습니다.";
-
-/// 변경이 없는데 변경 내역 보기나 저장을 눌렀을 때.
-pub const NO_CHANGES: &str = "저장할 변경이 없습니다.";
-
-pub const DIALOG_DIFF_TITLE: &str = "변경 내역";
-pub const DIALOG_SAVE_RESULT_TITLE: &str = "저장 결과";
-pub const DIALOG_CONFLICT_TITLE: &str = "저장 충돌";
-pub const DIALOG_CONFLICT_BODY: &str = "앱이 파일을 읽은 뒤 다른 프로그램이 파일을 바꿔 저장하지 못한 파일이 있습니다. 다시 불러오면 지금까지의 편집을 버리고 디스크의 내용을 읽습니다.";
-pub const DIALOG_SWITCH_TITLE: &str = "프로필 전환";
-pub const DIALOG_CLOSE_TITLE: &str = "저장하지 않은 변경";
-pub const BUTTON_CANCEL: &str = "취소";
-pub const BUTTON_OK: &str = "확인";
-pub const BUTTON_SWITCH: &str = "전환";
-pub const BUTTON_RELOAD_DISCARD: &str = "다시 불러오기(편집 버림)";
-pub const BUTTON_CLOSE_WITHOUT_SAVE: &str = "저장하지 않고 닫기";
-
-/// 변경 내역 한 줄: `"{path}: {old} → {new}"`.
-pub fn diff_line(path: &xc_core::NodePath, old: &str, new: &str) -> String {
-    format!("{path}: {old} → {new}")
-}
-
-/// 프로필 전환 확인 문구.
-pub fn switch_profile_prompt(name: &str) -> String {
-    format!("'{name}' 프로필로 전환합니다. xvm.xc를 바꾸기 전에 백업합니다.")
-}
-
-/// 창을 닫을 때 저장하지 않은 변경이 남아 있다는 문구. `uncommitted`면 입력창에 아직 반영하지
-/// 않은 글자가 있다는 문장을 덧붙인다.
-pub fn close_confirm_body(pending: usize, uncommitted: bool) -> String {
-    if pending == 0 && uncommitted {
-        return "아직 반영하지 않은 입력이 있습니다. 저장하지 않고 닫으면 입력 내용을 잃습니다."
-            .to_string();
-    }
-    let mut s = format!(
-        "저장하지 않은 변경 {pending}건이 있습니다. 저장하지 않고 닫으면 변경 내용을 잃습니다."
-    );
-    if uncommitted {
-        s.push_str(" 아직 반영하지 않은 입력도 함께 사라집니다.");
-    }
-    s
-}
-
-/// IME 조합 중에 대화상자를 열거나 창을 닫으려 할 때.
-pub const FINISH_INPUT_FIRST: &str = "입력을 마친 뒤 다시 시도하세요.";
-
-/// 대화상자가 열린 동안 확정하려던 값. 입력창 글자는 그대로 두고 닫은 뒤 반영한다.
-pub const APPLIED_AFTER_DIALOG: &str = "대화상자를 닫은 뒤 반영됩니다.";
-
-/// 오류 창에 보이는 설정 파일 경로 줄.
-pub fn config_file_line(path: &std::path::Path) -> String {
-    format!("설정 파일: {}", path.display())
-}
-
-/// 백업 폴더를 열지 못했을 때.
-pub fn backups_folder_missing(dir: &std::path::Path) -> String {
-    format!(
-        "백업 폴더가 아직 없습니다: {}. 앱이 파일을 열거나 저장하면 만들어집니다.",
-        dir.display()
+/// 변경 내역 한 줄.
+pub fn diff_line(cat: &Catalog, path: &NodePath, old: &str, new: &str) -> String {
+    cat.fmt(
+        "diff_line",
+        &[("path", &path.to_string()), ("old", old), ("new", new)],
     )
 }
 
-pub fn open_backups_failed(detail: &str) -> String {
-    format!("백업 폴더를 열지 못했습니다: {detail}")
+/// 프로필 전환 확인 문구.
+pub fn switch_profile_prompt(cat: &Catalog, name: &str) -> String {
+    cat.fmt("switch_profile_prompt", &[("name", name)])
+}
+
+/// 창을 닫을 때 저장하지 않은 변경과 아직 반영하지 않은 입력을 알린다.
+pub fn close_confirm_body(cat: &Catalog, pending: usize, uncommitted: bool) -> String {
+    if pending == 0 && uncommitted {
+        return cat.ui("close_confirm_uncommitted_only").to_string();
+    }
+    let mut s = cat.fmt(
+        "close_confirm_pending",
+        &[("pending", &pending.to_string())],
+    );
+    if uncommitted {
+        s.push_str(cat.ui("close_confirm_uncommitted_suffix"));
+    }
+    s
+}
+
+/// 오류 창에 보이는 설정 파일 경로 줄.
+pub fn config_file_line(cat: &Catalog, path: &Path) -> String {
+    cat.fmt("config_file_line", &[("path", &path.to_string_lossy())])
+}
+
+/// 백업 폴더를 열지 못했을 때.
+pub fn backups_folder_missing(cat: &Catalog, dir: &Path) -> String {
+    cat.fmt("backups_folder_missing", &[("dir", &dir.to_string_lossy())])
+}
+
+pub fn open_backups_failed(cat: &Catalog, detail: &str) -> String {
+    cat.fmt("open_backups_failed", &[("detail", detail)])
 }
 
 #[cfg(test)]
@@ -176,6 +264,13 @@ mod tests {
     use xvm_store::{SaveError, StoreError};
 
     use crate::env::EnvError;
+    use crate::i18n::Lang;
+
+    const UNTOUCHED: &str = "원본 파일은 변경되지 않았습니다.";
+
+    fn ko() -> &'static Catalog {
+        Catalog::get(Lang::Ko)
+    }
 
     fn count(haystack: &str, needle: &str) -> usize {
         haystack.matches(needle).count()
@@ -195,8 +290,9 @@ mod tests {
             line: 3,
             column: 7,
             message: "예상치 못한 문자".into(),
+            kind: ParseErrorKind::UnexpectedChar('!'),
         };
-        let m = parse_error("a.xc", &e);
+        let m = parse_error(ko(), "a.xc", &e);
         assert_eq!(
             m,
             format!(
@@ -208,18 +304,26 @@ mod tests {
     #[test]
     fn save_result_variants() {
         assert_eq!(
-            save_result("a.xc", &FileSaveResult::Saved),
+            save_result(ko(), "a.xc", &FileSaveResult::Saved),
             "a.xc: 저장했습니다."
         );
-        let c = save_result("a.xc", &FileSaveResult::Conflict);
+        let c = save_result(ko(), "a.xc", &FileSaveResult::Conflict);
         assert!(c.contains(UNTOUCHED));
         assert!(c.starts_with("a.xc: "));
-        let v = save_result("a.xc", &FileSaveResult::VerifyFailed(VerifyError::Overlap));
+        let v = save_result(
+            ko(),
+            "a.xc",
+            &FileSaveResult::VerifyFailed(VerifyError::Overlap),
+        );
         assert!(v.contains(UNTOUCHED));
         let f = save_result(
+            ko(),
             "a.xc",
             &FileSaveResult::Failed {
                 message: "입출력 오류".into(),
+                reason: SaveFailReason::Store {
+                    detail: "입출력 오류".into(),
+                },
                 original_untouched: false,
             },
         );
@@ -237,13 +341,13 @@ mod tests {
             ],
             backup_error: None,
         };
-        assert_eq!(save_summary(&r), "2개 파일 저장, 1개 실패");
+        assert_eq!(save_summary(ko(), &r), "2개 파일 저장, 1개 실패");
         let r = SaveReport {
             results: vec![],
             backup_error: Some("manifest 실패".into()),
         };
         assert_eq!(
-            save_summary(&r),
+            save_summary(ko(), &r),
             "0개 파일 저장, 0개 실패\n백업 기록 경고: manifest 실패"
         );
     }
@@ -251,14 +355,14 @@ mod tests {
     #[test]
     fn session_error_fixed_strings() {
         assert_eq!(
-            session_error(&SessionError::Dirty),
+            session_error(ko(), &SessionError::Dirty),
             "저장하지 않은 변경이 있어 프로필을 바꿀 수 없습니다."
         );
         assert_eq!(
-            session_error(&SessionError::ReadOnlyFile("a.xc".into())),
+            session_error(ko(), &SessionError::ReadOnlyFile("a.xc".into())),
             "읽기 전용 파일이라 편집할 수 없습니다."
         );
-        let m = session_error(&SessionError::SwitchedBackupIncomplete("x".into()));
+        let m = session_error(ko(), &SessionError::SwitchedBackupIncomplete("x".into()));
         assert_eq!(
             m,
             "프로필은 바뀌었지만 백업 기록을 마무리하지 못했습니다: x"
@@ -275,7 +379,7 @@ mod tests {
                 expected: ValueType::Bool,
             }),
         ] {
-            let m = session_error(&e);
+            let m = session_error(ko(), &e);
             assert!(!m.is_empty());
             assert!(!m.contains(UNTOUCHED), "{m}");
         }
@@ -287,7 +391,7 @@ mod tests {
             rel: "a.xc".into(),
         })));
         assert_eq!(
-            count(&session_error(&e), UNTOUCHED.trim_end_matches('.')),
+            count(&session_error(ko(), &e), UNTOUCHED.trim_end_matches('.')),
             1
         );
     }
@@ -295,7 +399,7 @@ mod tests {
     #[test]
     fn session_error_other_store_appends_untouched_once() {
         let e = SessionError::Store(StoreError::BackupInsideRoot(PathBuf::from("x")));
-        let m = session_error(&e);
+        let m = session_error(ko(), &e);
         assert_eq!(count(&m, UNTOUCHED.trim_end_matches('.')), 1);
         assert!(m.ends_with(UNTOUCHED));
     }
@@ -303,6 +407,6 @@ mod tests {
     #[test]
     fn env_error_is_display() {
         let e = EnvError::NoAppData;
-        assert_eq!(env_error(&e), e.to_string());
+        assert_eq!(env_error(ko(), &e), e.to_string());
     }
 }

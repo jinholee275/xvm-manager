@@ -10,8 +10,9 @@ use xvm_app::app_state::{
     GateDecision, GateRequest, close_guard, file_label, gate, save_button_enabled, window_title,
 };
 use xvm_app::env::{AppPaths, RunMode};
+use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::input_rules::parse_number_input;
-use xvm_app::messages::{self, GAME_RUNNING_BANNER};
+use xvm_app::messages;
 use xvm_session::SessionError;
 
 fn fixtures() -> PathBuf {
@@ -84,8 +85,14 @@ fn file_label_markers() {
 
 #[test]
 fn pending_status_text() {
-    assert_eq!(messages::pending_status(0), "변경 0건");
-    assert_eq!(messages::pending_status(12), "변경 12건");
+    assert_eq!(
+        messages::pending_status(Catalog::get(Lang::Ko), 0),
+        "변경 0건"
+    );
+    assert_eq!(
+        messages::pending_status(Catalog::get(Lang::Ko), 12),
+        "변경 12건"
+    );
 }
 
 #[test]
@@ -197,10 +204,13 @@ fn set_value_error_goes_to_toast() {
     app.select_file("hangar.xc");
     let path = p("hangar.noSuchKey");
     app.set_value(&path, NewValue::Bool(false));
-    let expected = messages::session_error(&SessionError::NoSuchPath(Location {
-        file: "hangar.xc".into(),
-        path,
-    }));
+    let expected = messages::session_error(
+        Catalog::get(Lang::Ko),
+        &SessionError::NoSuchPath(Location {
+            file: "hangar.xc".into(),
+            path,
+        }),
+    );
     assert_eq!(app.toast.as_deref(), Some(expected.as_str()));
     assert_eq!(app.pending_count(), 0);
 }
@@ -220,7 +230,7 @@ fn profile_switch_request() {
     assert_eq!(app.dialog, None);
     assert_eq!(
         app.toast.as_deref(),
-        Some(messages::session_error(&SessionError::Dirty).as_str())
+        Some(messages::session_error(Catalog::get(Lang::Ko), &SessionError::Dirty).as_str())
     );
 }
 
@@ -233,9 +243,12 @@ fn diff_preview_request_and_banner() {
     assert_eq!(app.dialog, Some(Dialog::DiffPreview));
     assert_eq!(app.banner(), None);
     app.game_running = true;
-    assert_eq!(app.banner(), Some(GAME_RUNNING_BANNER));
     assert_eq!(
-        GAME_RUNNING_BANNER,
+        app.banner(),
+        Some(Catalog::get(Lang::Ko).ui("game_running_banner"))
+    );
+    assert_eq!(
+        Catalog::get(Lang::Ko).ui("game_running_banner"),
         "⚠ 게임 실행 중: 저장하면 게임이 설정을 바로 다시 읽습니다"
     );
 }
@@ -471,8 +484,14 @@ fn diff_preview_without_changes_shows_toast() {
     let (_tmp, _src, mut app) = open_app();
     app.open_diff_preview();
     assert_eq!(app.dialog, None);
-    assert_eq!(app.toast.as_deref(), Some(messages::NO_CHANGES));
-    assert_eq!(messages::NO_CHANGES, "저장할 변경이 없습니다.");
+    assert_eq!(
+        app.toast.as_deref(),
+        Some(Catalog::get(Lang::Ko).ui("no_changes"))
+    );
+    assert_eq!(
+        Catalog::get(Lang::Ko).ui("no_changes"),
+        "저장할 변경이 없습니다."
+    );
 }
 
 #[test]
@@ -495,7 +514,10 @@ fn diff_sections_group_by_file() {
 
 #[test]
 fn diff_line_format() {
-    assert_eq!(messages::diff_line(&p("a.b"), "1", "2"), "a.b: 1 → 2");
+    assert_eq!(
+        messages::diff_line(Catalog::get(Lang::Ko), &p("a.b"), "1", "2"),
+        "a.b: 1 → 2"
+    );
 }
 
 #[test]
@@ -542,7 +564,10 @@ fn confirm_save_writes_only_sandbox_and_backs_up() {
     assert_eq!(app.dialog, Some(Dialog::SaveResult(expected.into())));
     assert_eq!(app.pending_count(), 0);
     assert_eq!(entry(&app.file_entries(), "hangar.xc").label, "hangar.xc");
-    assert_eq!(messages::pending_status(app.pending_count()), "변경 0건");
+    assert_eq!(
+        messages::pending_status(Catalog::get(Lang::Ko), app.pending_count()),
+        "변경 0건"
+    );
 
     let sandbox_after = fs::read(&sandbox).unwrap();
     assert_ne!(sandbox_after, sandbox_before);
@@ -613,7 +638,7 @@ fn reload_after_conflict_discards_edits_and_resets_view() {
 #[test]
 fn switch_prompt_text() {
     assert_eq!(
-        messages::switch_profile_prompt("alt"),
+        messages::switch_profile_prompt(Catalog::get(Lang::Ko), "alt"),
         "'alt' 프로필로 전환합니다. xvm.xc를 바꾸기 전에 백업합니다."
     );
 }
@@ -626,7 +651,7 @@ fn switch_dirty_shows_toast_without_dialog() {
     assert_eq!(app.dialog, None);
     assert_eq!(
         app.toast.as_deref(),
-        Some(messages::session_error(&SessionError::Dirty).as_str())
+        Some(messages::session_error(Catalog::get(Lang::Ko), &SessionError::Dirty).as_str())
     );
 }
 
@@ -676,7 +701,7 @@ fn switch_backup_incomplete_keeps_switch_and_warns() {
     app.dialog = Some(Dialog::SwitchProfile("alt".into()));
     let generation = app.view_generation;
     let err = SessionError::SwitchedBackupIncomplete("manifest".into());
-    let expected = messages::session_error(&err);
+    let expected = messages::session_error(Catalog::get(Lang::Ko), &err);
     app.finish_switch(Err(err));
     assert_eq!(app.dialog, None);
     assert_eq!(app.toast.as_deref(), Some(expected.as_str()));
@@ -778,11 +803,11 @@ fn gate_close_branches() {
 #[test]
 fn gate_messages() {
     assert_eq!(
-        messages::FINISH_INPUT_FIRST,
+        Catalog::get(Lang::Ko).ui("finish_input_first"),
         "입력을 마친 뒤 다시 시도하세요."
     );
     assert_eq!(
-        messages::APPLIED_AFTER_DIALOG,
+        Catalog::get(Lang::Ko).ui("applied_after_dialog"),
         "대화상자를 닫은 뒤 반영됩니다."
     );
 }
@@ -795,7 +820,10 @@ fn set_value_at_reports_blocked_while_dialog_open() {
     let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
     let r = app.set_value_at("hangar.xc", &alpha, NewValue::Number("55".into()));
     assert_eq!(r, EditOutcome::BlockedByDialog);
-    assert_eq!(app.toast.as_deref(), Some(messages::APPLIED_AFTER_DIALOG));
+    assert_eq!(
+        app.toast.as_deref(),
+        Some(Catalog::get(Lang::Ko).ui("applied_after_dialog"))
+    );
     assert_eq!(app.pending_count(), 1);
     assert_eq!(
         app.current_display("hangar.xc", &alpha).as_deref(),
@@ -845,7 +873,7 @@ fn close_with_uncommitted_buffer_asks_even_without_pending() {
     assert_eq!(app.dialog, Some(Dialog::CloseConfirm));
     assert_eq!(
         app.close_confirm_text(),
-        messages::close_confirm_body(0, true)
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 0, true)
     );
     app.cancel_dialog();
     assert_eq!(app.request_close(false), CloseDecision::CloseNow);
@@ -855,12 +883,15 @@ fn close_with_uncommitted_buffer_asks_even_without_pending() {
 #[test]
 fn close_confirm_body_mentions_uncommitted_input() {
     assert_eq!(
-        messages::close_confirm_body(2, false),
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 2, false),
         "저장하지 않은 변경 2건이 있습니다. 저장하지 않고 닫으면 변경 내용을 잃습니다."
     );
-    assert!(messages::close_confirm_body(0, true).contains("아직 반영하지 않은 입력"));
+    assert!(
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 0, true)
+            .contains("아직 반영하지 않은 입력")
+    );
     assert_eq!(
-        messages::close_confirm_body(0, true),
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 0, true),
         "아직 반영하지 않은 입력이 있습니다. 저장하지 않고 닫으면 입력 내용을 잃습니다."
     );
 }

@@ -8,7 +8,9 @@ pub mod semantic;
 pub mod verify;
 
 pub use comments::{Descriptions, extract};
-pub use cst::{Document, Member, Node, NodePath, ParseError, Scalar, Seg, Value, parse};
+pub use cst::{
+    Document, Member, Node, NodePath, ParseError, ParseErrorKind, Scalar, Seg, Value, parse,
+};
 pub use encode::{EncodeError, NewValue, ValueType, classify, encode_value};
 pub use semantic::{Inherited, Location, RefEdge, ResolveError, Semantic, Workspace};
 pub use verify::{Edit, VerifyError, apply_edits, verify};

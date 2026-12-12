@@ -19,6 +19,15 @@ pub struct SaveReport {
     pub backup_error: Option<String>,
 }
 
+/// 화면에서 번역할 수 있도록 구분한 저장 실패 원인.
+#[derive(Debug)]
+pub enum SaveFailReason {
+    NotLoaded,
+    Locked { rel: String },
+    Io { rel: String, os: String },
+    Store { detail: String },
+}
+
 /// 파일 하나의 저장 결과.
 #[derive(Debug)]
 pub enum FileSaveResult {
@@ -27,9 +36,10 @@ pub enum FileSaveResult {
     Conflict,
     /// 편집 적용이나 검증에 실패했다. 아무것도 쓰지 않았다.
     VerifyFailed(VerifyError),
-    /// 그 밖의 저장 실패. `message`는 사용자에게 보여 줄 한국어 문장이고,
+    /// 그 밖의 저장 실패. 로그용 한국어 `message`는
     /// 원본이 그대로면 "원본 파일은 변경되지 않았습니다"를 포함한다.
     Failed {
+        reason: SaveFailReason,
         message: String,
         original_untouched: bool,
     },
@@ -65,13 +75,17 @@ impl Session {
         let mut backup = match self.backups.begin(&self.root) {
             Ok(b) => b,
             Err(e) => {
+                let detail = e.to_string();
                 let message = format!(
-                    "백업을 시작하지 못해 저장하지 않았습니다: {e}. 원본 파일은 변경되지 않았습니다"
+                    "백업을 시작하지 못해 저장하지 않았습니다: {detail}. 원본 파일은 변경되지 않았습니다"
                 );
                 for name in dirty {
                     results.push((
                         name,
                         FileSaveResult::Failed {
+                            reason: SaveFailReason::Store {
+                                detail: detail.clone(),
+                            },
                             message: message.clone(),
                             original_untouched: true,
                         },
@@ -142,11 +156,24 @@ impl Session {
         let fingerprint =
             match save_file(&self.root, &rel, &f.fingerprint, new_src.as_bytes(), backup) {
                 Ok(fp) => fp,
-                Err(SaveError::Conflict { .. }) => return FileSaveResult::Conflict,
                 Err(e) => {
+                    let message = e.to_string();
+                    let original_untouched = e.original_untouched();
+                    let reason = match e {
+                        SaveError::Locked { rel } => SaveFailReason::Locked { rel },
+                        SaveError::Io { rel, source, .. } => SaveFailReason::Io {
+                            rel,
+                            os: source.to_string(),
+                        },
+                        SaveError::Store(error) => SaveFailReason::Store {
+                            detail: error.to_string(),
+                        },
+                        SaveError::Conflict { .. } => return FileSaveResult::Conflict,
+                    };
                     return FileSaveResult::Failed {
-                        message: e.to_string(),
-                        original_untouched: e.original_untouched(),
+                        reason,
+                        message,
+                        original_untouched,
                     };
                 }
             };
@@ -217,6 +244,7 @@ impl Session {
 /// pending이 있는 파일은 로드되어 파싱된 파일뿐이므로 실제로는 생기지 않는다.
 fn not_loaded(name: &str) -> FileSaveResult {
     FileSaveResult::Failed {
+        reason: SaveFailReason::NotLoaded,
         message: format!(
             "해석하지 못한 파일이라 저장할 수 없습니다({name}). 원본 파일은 변경되지 않았습니다"
         ),
