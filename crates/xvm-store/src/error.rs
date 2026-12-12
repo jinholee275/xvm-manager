@@ -1,6 +1,8 @@
 use std::io;
 use std::path::PathBuf;
 
+use crate::save::SaveError;
+
 /// 저장소 계층 오류.
 #[derive(thiserror::Error, Debug)]
 pub enum StoreError {
@@ -15,6 +17,16 @@ pub enum StoreError {
         path: PathBuf,
         source: serde_json::Error,
     },
+    #[error("xvm.xc의 활성 프로필 매크로가 정확히 1개여야 하는데 {0}개입니다")]
+    ActiveMacroCount(usize),
+    #[error("존재하지 않는 프로필입니다: {0}")]
+    UnknownProfile(String),
+    #[error("올바르지 않은 프로필 이름입니다: {0}")]
+    InvalidProfileName(String),
+    #[error("xvm.xc를 해석할 수 없습니다: {0}")]
+    BadBootFile(String),
+    #[error("{0}")]
+    Save(Box<SaveError>),
 }
 
 impl StoreError {

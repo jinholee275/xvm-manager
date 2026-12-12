@@ -566,6 +566,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "windows-sys",
+ "xc-core",
 ]
 
 [[package]]

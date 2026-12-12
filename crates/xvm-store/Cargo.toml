@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+xc-core = { path = "../xc-core" }
 chrono = "0.4.46"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
