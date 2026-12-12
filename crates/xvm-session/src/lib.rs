@@ -1,0 +1,10 @@
+//! UI와 무관한 앱 상태. 프로필을 로드하고, 편집을 원문과 따로 보관하며, undo/redo·검색·diff를 제공한다.
+//!
+//! 원문은 저장 전까지 바꾸지 않는다. 편집은 span 기준 맵이고 서로 겹치지 않으므로
+//! span 재조정이 필요 없다.
+
+mod error;
+mod session;
+
+pub use error::SessionError;
+pub use session::{FileDiff, LoadedFile, Session, ValueChange};

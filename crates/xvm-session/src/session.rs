@@ -1,0 +1,338 @@
+//! 세션: 로드, span 기준 편집 맵, undo/redo, 검색, diff 미리보기.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+
+use xc_core::{
+    Descriptions, Document, Location, NewValue, NodePath, ParseError, Semantic, Span, ValueType,
+    Workspace, classify, encode_value, extract, parse,
+};
+use xvm_store::{
+    BackupStore, Fingerprint, StoreError, XvmRoot, active_profile, read_with_fingerprint,
+};
+
+use crate::SessionError;
+
+/// 프로필 선택을 담은 루트 부트 파일.
+const BOOT_FILE: &str = "xvm.xc";
+
+/// 프로필 폴더의 파일 하나. 원문(`text`)은 저장 전까지 바뀌지 않는다.
+#[derive(Debug, Clone)]
+pub struct LoadedFile {
+    /// 프로필 폴더 기준 이름(`"hangar.xc"`). 디스크 상대 경로는 `"<profile>/<name>"`이다.
+    pub name: String,
+    /// UTF-8이 아니면 빈 문자열이다.
+    pub text: String,
+    pub fingerprint: Fingerprint,
+    /// 파싱에 실패한 파일은 읽기 전용이다.
+    pub doc: Result<Document, ParseError>,
+    pub descriptions: Descriptions,
+}
+
+/// 파일 하나의 변경 미리보기. `changes`는 원문 위치 순서다.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileDiff {
+    pub file: String,
+    pub changes: Vec<ValueChange>,
+}
+
+/// 값 토큰 하나의 변경. 두 텍스트 모두 토큰 원문이다(문자열이면 따옴표 포함).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValueChange {
+    pub path: NodePath,
+    pub old_text: String,
+    pub new_text: String,
+}
+
+/// pending 맵의 값: 편집한 노드의 경로와 새 토큰 원문.
+#[derive(Debug, Clone)]
+struct PendingEdit {
+    path: NodePath,
+    text: String,
+}
+
+/// undo/redo 단위. `None`은 pending 편집이 없음(원본 그대로)을 뜻한다.
+#[derive(Debug, Clone)]
+struct Change {
+    file: String,
+    span: Span,
+    path: NodePath,
+    before: Option<String>,
+    after: Option<String>,
+}
+
+/// 한 프로필의 편집 세션.
+#[derive(Debug)]
+pub struct Session {
+    #[expect(dead_code, reason = "Task 11의 저장과 다시 불러오기에서 쓴다")]
+    root: XvmRoot,
+    #[expect(dead_code, reason = "Task 11의 저장에서 쓴다")]
+    backups: BackupStore,
+    profile: String,
+    files: BTreeMap<String, LoadedFile>,
+    workspace: Workspace,
+    semantic: Semantic,
+    pending: BTreeMap<(String, Span), PendingEdit>,
+    undo: Vec<Change>,
+    redo: Vec<Change>,
+}
+
+fn load_file(root: &XvmRoot, profile: &str, name: &str) -> Result<LoadedFile, SessionError> {
+    let (bytes, fingerprint) = read_with_fingerprint(root, &format!("{profile}/{name}"))?;
+    let (text, doc) = match String::from_utf8(bytes) {
+        Ok(text) => {
+            let doc = parse(&text);
+            (text, doc)
+        }
+        Err(_) => (
+            String::new(),
+            Err(ParseError::at("", 0, "UTF-8이 아닙니다")),
+        ),
+    };
+    let descriptions = doc.as_ref().map(extract).unwrap_or_default();
+    Ok(LoadedFile {
+        name: name.to_string(),
+        text,
+        fingerprint,
+        doc,
+        descriptions,
+    })
+}
+
+/// 프로필 폴더 바로 아래의 `*.xc` 일반 파일 이름(이름순, 하위 폴더는 보지 않는다).
+fn profile_file_names(root: &XvmRoot, profile: &str) -> Result<Vec<String>, SessionError> {
+    let dir = root.resolve(profile)?;
+    let io = |source| StoreError::Io {
+        path: dir.clone(),
+        source,
+    };
+    let mut names = Vec::new();
+    for ent in fs::read_dir(&dir).map_err(io)? {
+        let ent = ent.map_err(io)?;
+        let is_file = ent.file_type().map(|t| t.is_file()).unwrap_or(false);
+        if let Some(name) = ent.file_name().to_str()
+            && is_file
+            && name.ends_with(".xc")
+        {
+            names.push(name.to_string());
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+impl Session {
+    /// 첫 스냅샷을 만들고, `xvm.xc`에서 활성 프로필을 찾고, 그 폴더의 `*.xc`를 모두 로드한다.
+    pub fn open(root: XvmRoot, backups: BackupStore) -> Result<Session, SessionError> {
+        backups.ensure_initial_snapshot(&root)?;
+        let (bytes, _) = read_with_fingerprint(&root, BOOT_FILE)?;
+        let boot = String::from_utf8(bytes)
+            .map_err(|_| StoreError::BadBootFile("UTF-8이 아닙니다".into()))?;
+        let profile = active_profile(&boot)?;
+
+        let mut files = BTreeMap::new();
+        for name in profile_file_names(&root, &profile)? {
+            let f = load_file(&root, &profile, &name)?;
+            files.insert(name, f);
+        }
+        let workspace = Workspace {
+            docs: files
+                .iter()
+                .filter_map(|(name, f)| Some((name.clone(), f.doc.as_ref().ok()?.clone())))
+                .collect(),
+        };
+        let semantic = workspace.analyze();
+        Ok(Session {
+            root,
+            backups,
+            profile,
+            files,
+            workspace,
+            semantic,
+            pending: BTreeMap::new(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+        })
+    }
+
+    pub fn profile(&self) -> &str {
+        &self.profile
+    }
+
+    /// 로드한 파일들(이름순).
+    pub fn files(&self) -> impl Iterator<Item = &LoadedFile> {
+        self.files.values()
+    }
+
+    pub fn semantic(&self) -> &Semantic {
+        &self.semantic
+    }
+
+    pub fn workspace(&self) -> &Workspace {
+        &self.workspace
+    }
+
+    /// `file`의 `path` 값을 바꾼다. 원문과 디스크는 건드리지 않고 pending 맵만 바꾼다.
+    /// 매크로나 `$ref`를 따라가지 않으므로 상속 키는 `NoSuchPath`다.
+    pub fn set_value(
+        &mut self,
+        file: &str,
+        path: &NodePath,
+        new: NewValue,
+    ) -> Result<(), SessionError> {
+        let loc = || Location {
+            file: file.to_string(),
+            path: path.clone(),
+        };
+        let f = self
+            .files
+            .get(file)
+            .ok_or_else(|| SessionError::NoSuchPath(loc()))?;
+        let doc = f
+            .doc
+            .as_ref()
+            .map_err(|_| SessionError::ReadOnlyFile(file.to_string()))?;
+        let node = doc
+            .get(path)
+            .ok_or_else(|| SessionError::NoSuchPath(loc()))?;
+        if matches!(
+            classify(doc, node),
+            ValueType::Macro | ValueType::Container | ValueType::Null
+        ) {
+            return Err(SessionError::NotEditable(loc()));
+        }
+        let original = doc.text(node.span);
+        let new_text = encode_value(original, &new)?;
+        let key = (file.to_string(), node.span);
+        let before = self.pending.get(&key).map(|p| p.text.clone());
+        if new_text == before.as_deref().unwrap_or(original) {
+            return Ok(());
+        }
+        let after = (new_text != original).then_some(new_text);
+        let change = Change {
+            file: file.to_string(),
+            span: node.span,
+            path: path.clone(),
+            before,
+            after,
+        };
+        self.apply(
+            &change.file,
+            change.span,
+            &change.path,
+            change.after.clone(),
+        );
+        self.undo.push(change);
+        self.redo.clear();
+        Ok(())
+    }
+
+    /// pending 맵의 한 항목을 `text`로 맞춘다(`None`이면 지운다).
+    fn apply(&mut self, file: &str, span: Span, path: &NodePath, text: Option<String>) {
+        let key = (file.to_string(), span);
+        match text {
+            Some(text) => {
+                self.pending.insert(
+                    key,
+                    PendingEdit {
+                        path: path.clone(),
+                        text,
+                    },
+                );
+            }
+            None => {
+                self.pending.remove(&key);
+            }
+        }
+    }
+
+    /// 마지막 변경을 되돌린다. 되돌릴 것이 없으면 false.
+    pub fn undo(&mut self) -> bool {
+        let Some(c) = self.undo.pop() else {
+            return false;
+        };
+        self.apply(&c.file, c.span, &c.path, c.before.clone());
+        self.redo.push(c);
+        true
+    }
+
+    /// 되돌린 변경을 다시 적용한다. 다시 할 것이 없으면 false.
+    pub fn redo(&mut self) -> bool {
+        let Some(c) = self.redo.pop() else {
+            return false;
+        };
+        self.apply(&c.file, c.span, &c.path, c.after.clone());
+        self.undo.push(c);
+        true
+    }
+
+    /// `file`의 `path`에 걸린 pending 토큰 원문. 편집이 없으면 None.
+    pub fn pending_text(&self, file: &str, path: &NodePath) -> Option<&str> {
+        let doc = self.files.get(file)?.doc.as_ref().ok()?;
+        let node = doc.get(path)?;
+        self.pending
+            .get(&(file.to_string(), node.span))
+            .map(|p| p.text.as_str())
+    }
+
+    pub fn pending_count(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// pending 편집이 하나라도 있는 파일 이름.
+    pub fn dirty_files(&self) -> BTreeSet<String> {
+        self.pending.keys().map(|(file, _)| file.clone()).collect()
+    }
+
+    /// 경로 문자열이나 설명에 `query`가 든(대소문자 무시) 노드를 파일 이름순, 경로 순서로 돌려준다.
+    /// 루트 경로는 제외한다.
+    pub fn search(&self, query: &str) -> Vec<Location> {
+        let q = query.to_lowercase();
+        let mut out = Vec::new();
+        for f in self.files.values() {
+            let Ok(doc) = &f.doc else {
+                continue;
+            };
+            for (path, _) in doc.walk() {
+                if path.0.is_empty() {
+                    continue;
+                }
+                let hit = path.to_string().to_lowercase().contains(&q)
+                    || f.descriptions
+                        .by_path
+                        .get(&path)
+                        .is_some_and(|d| d.to_lowercase().contains(&q));
+                if hit {
+                    out.push(Location {
+                        file: f.name.clone(),
+                        path,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// dirty 파일마다(이름순) 원래 토큰과 새 토큰을 원문 위치 순서로 돌려준다.
+    pub fn diff_preview(&self) -> Vec<FileDiff> {
+        let mut out: Vec<FileDiff> = Vec::new();
+        for ((file, span), edit) in &self.pending {
+            let Some(Ok(doc)) = self.files.get(file).map(|f| &f.doc) else {
+                continue;
+            };
+            let change = ValueChange {
+                path: edit.path.clone(),
+                old_text: doc.text(*span).to_string(),
+                new_text: edit.text.clone(),
+            };
+            match out.last_mut() {
+                Some(d) if &d.file == file => d.changes.push(change),
+                _ => out.push(FileDiff {
+                    file: file.clone(),
+                    changes: vec![change],
+                }),
+            }
+        }
+        out
+    }
+}

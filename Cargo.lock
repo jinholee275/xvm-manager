@@ -556,6 +556,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "xvm-session"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror",
+ "xc-core",
+ "xvm-store",
+]
+
+[[package]]
 name = "xvm-store"
 version = "0.1.0"
 dependencies = [

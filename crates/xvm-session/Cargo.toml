@@ -1,0 +1,15 @@
+[package]
+name = "xvm-session"
+version = "0.1.0"
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+xc-core = { path = "../xc-core" }
+xvm-store = { path = "../xvm-store" }
+thiserror = "2.0.21"
+
+[dev-dependencies]
+tempfile = "3.27.0"
