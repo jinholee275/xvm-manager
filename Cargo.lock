@@ -7595,6 +7595,7 @@ dependencies = [
  "gpui-kit-assets",
  "gpui_platform",
  "serde",
+ "sys-locale",
  "sysinfo",
  "tempfile",
  "thiserror",

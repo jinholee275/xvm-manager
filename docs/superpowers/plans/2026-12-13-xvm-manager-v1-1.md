@@ -93,20 +93,20 @@
     - `fn ui_keys(&self) -> Vec<&str>` (테스트용)
   - `ui.toml`의 키는 지금 `messages.rs`에 있는 모든 상수와 함수 문구다. 키 이름은 snake_case로 하고, 상수 이름을 소문자로 바꾼 것을 쓴다(예: `button_save`, `untouched`, `game_running_banner`).
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`tests/i18n.rs`)
+- [x] **Step 1: 실패하는 테스트 작성** (`tests/i18n.rs`)
   - `all_languages_have_all_ko_keys`: `Lang::ALL`의 모든 언어에서 `ui_keys()` 집합이 ko의 집합과 같다.
   - `placeholders_match_across_languages`: 각 키의 `{…}` 자리표시자 집합이 ko와 같다.
   - `fallback_order`: 테스트용 `Catalog::from_tables(lang, own, en, ko)` 생성자로 확인한다(이 생성자도 공개). own에 없고 en에 있으면 en 값이 나온다. en에도 없으면 ko 값이 나온다.
   - `detect_system_lang_prefixes`: `Some("ko-KR")`→Ko, `Some("ja-JP")`→Ja, `Some("ru")`→Ru, `Some("zh-TW")`→ZhCn, `Some("de-DE")`→En, `None`→En.
   - `codes_round_trip`: 모든 Lang에서 `from_code(code())`가 자기 자신이다. `from_code("zh-cn")`은 None이다(대소문자를 정확히 맞춤).
   - `untouched_non_empty`: 다섯 언어 모두 `ui("untouched")`가 비어 있지 않다.
-- [ ] **Step 2:** `cargo test -p xvm-app --test i18n` → 모듈이 없어서 컴파일이 실패한다.
-- [ ] **Step 3:** `i18n.rs`와 5개 `ui.toml`을 구현한다.
+- [x] **Step 2:** `cargo test -p xvm-app --test i18n` → 모듈이 없어서 컴파일이 실패한다.
+- [x] **Step 3:** `i18n.rs`와 5개 `ui.toml`을 구현한다.
   - ko 문구는 지금 `messages.rs`의 문구를 그대로 옮긴다.
   - en, ru, ja, zh-CN은 번역한다. 러시아어는 XVM 원 주석의 용어를 따른다.
   - `messages.rs`는 아직 바꾸지 않는다(Task 2).
-- [ ] **Step 4:** `cargo test -p xvm-app --test i18n` → PASS. `cargo clippy --workspace --all-targets -- -D warnings` → 경고 0.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 언어 카탈로그와 UI 문구 5개 언어`
+- [x] **Step 4:** `cargo test -p xvm-app --test i18n` → PASS. `cargo clippy --workspace --all-targets -- -D warnings` → 경고 0.
+- [x] **Step 5:** 커밋 `feat(xvm-app): 언어 카탈로그와 UI 문구 5개 언어`
 
 ### Task 2: 오류 종류 덧붙이기와 메시지 다국어화
 
