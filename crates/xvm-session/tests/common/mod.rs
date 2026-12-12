@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-fn copy_dir(from: &Path, to: &Path) {
+#[allow(dead_code, reason = "saving.rs에서만 쓴다")]
+pub fn copy_dir(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for ent in fs::read_dir(from).unwrap() {
         let ent = ent.unwrap();

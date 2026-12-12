@@ -46,35 +46,55 @@ pub struct ValueChange {
 
 /// pending 맵의 값: 편집한 노드의 경로와 새 토큰 원문.
 #[derive(Debug, Clone)]
-struct PendingEdit {
-    path: NodePath,
-    text: String,
+pub(crate) struct PendingEdit {
+    pub(crate) path: NodePath,
+    pub(crate) text: String,
 }
 
 /// undo/redo 단위. `None`은 pending 편집이 없음(원본 그대로)을 뜻한다.
 #[derive(Debug, Clone)]
-struct Change {
-    file: String,
+pub(crate) struct Change {
+    pub(crate) file: String,
     span: Span,
     path: NodePath,
     before: Option<String>,
     after: Option<String>,
 }
 
-/// 한 프로필의 편집 세션.
+/// 한 프로필의 편집 세션. 저장(`save.rs`)도 같은 상태를 다루므로 필드는 crate 안에 연다.
 #[derive(Debug)]
 pub struct Session {
-    #[expect(dead_code, reason = "Task 11의 저장과 다시 불러오기에서 쓴다")]
-    root: XvmRoot,
-    #[expect(dead_code, reason = "Task 11의 저장에서 쓴다")]
-    backups: BackupStore,
-    profile: String,
-    files: BTreeMap<String, LoadedFile>,
+    pub(crate) root: XvmRoot,
+    pub(crate) backups: BackupStore,
+    pub(crate) profile: String,
+    pub(crate) files: BTreeMap<String, LoadedFile>,
     workspace: Workspace,
     semantic: Semantic,
-    pending: BTreeMap<(String, Span), PendingEdit>,
-    undo: Vec<Change>,
-    redo: Vec<Change>,
+    pub(crate) pending: BTreeMap<(String, Span), PendingEdit>,
+    pub(crate) undo: Vec<Change>,
+    pub(crate) redo: Vec<Change>,
+}
+
+/// 디스크에서 읽은 활성 프로필과 그 파일들.
+pub(crate) struct Loaded {
+    profile: String,
+    files: BTreeMap<String, LoadedFile>,
+}
+
+impl Loaded {
+    /// `xvm.xc`에서 활성 프로필을 찾고 그 폴더의 `*.xc`를 모두 로드한다.
+    pub(crate) fn read(root: &XvmRoot) -> Result<Loaded, SessionError> {
+        let (bytes, _) = read_with_fingerprint(root, BOOT_FILE)?;
+        let boot = String::from_utf8(bytes)
+            .map_err(|_| StoreError::BadBootFile("UTF-8이 아닙니다".into()))?;
+        let profile = active_profile(&boot)?;
+        let mut files = BTreeMap::new();
+        for name in profile_file_names(root, &profile)? {
+            let f = load_file(root, &profile, &name)?;
+            files.insert(name, f);
+        }
+        Ok(Loaded { profile, files })
+    }
 }
 
 fn load_file(root: &XvmRoot, profile: &str, name: &str) -> Result<LoadedFile, SessionError> {
@@ -125,34 +145,42 @@ impl Session {
     /// 첫 스냅샷을 만들고, `xvm.xc`에서 활성 프로필을 찾고, 그 폴더의 `*.xc`를 모두 로드한다.
     pub fn open(root: XvmRoot, backups: BackupStore) -> Result<Session, SessionError> {
         backups.ensure_initial_snapshot(&root)?;
-        let (bytes, _) = read_with_fingerprint(&root, BOOT_FILE)?;
-        let boot = String::from_utf8(bytes)
-            .map_err(|_| StoreError::BadBootFile("UTF-8이 아닙니다".into()))?;
-        let profile = active_profile(&boot)?;
+        let loaded = Loaded::read(&root)?;
+        let mut s = Session {
+            root,
+            backups,
+            profile: String::new(),
+            files: BTreeMap::new(),
+            workspace: Workspace::default(),
+            semantic: Semantic::default(),
+            pending: BTreeMap::new(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+        };
+        s.replace_with(loaded);
+        Ok(s)
+    }
 
-        let mut files = BTreeMap::new();
-        for name in profile_file_names(&root, &profile)? {
-            let f = load_file(&root, &profile, &name)?;
-            files.insert(name, f);
-        }
-        let workspace = Workspace {
-            docs: files
+    /// 다시 읽은 프로필로 상태를 바꾸고 편집과 undo/redo를 모두 버린다.
+    pub(crate) fn replace_with(&mut self, loaded: Loaded) {
+        self.profile = loaded.profile;
+        self.files = loaded.files;
+        self.pending.clear();
+        self.undo.clear();
+        self.redo.clear();
+        self.rebuild_semantics();
+    }
+
+    /// 로드한 파일들로 `Workspace`와 `Semantic`을 다시 만든다. 파싱에 실패한 파일은 뺀다.
+    pub(crate) fn rebuild_semantics(&mut self) {
+        self.workspace = Workspace {
+            docs: self
+                .files
                 .iter()
                 .filter_map(|(name, f)| Some((name.clone(), f.doc.as_ref().ok()?.clone())))
                 .collect(),
         };
-        let semantic = workspace.analyze();
-        Ok(Session {
-            root,
-            backups,
-            profile,
-            files,
-            workspace,
-            semantic,
-            pending: BTreeMap::new(),
-            undo: Vec::new(),
-            redo: Vec::new(),
-        })
+        self.semantic = self.workspace.analyze();
     }
 
     pub fn profile(&self) -> &str {

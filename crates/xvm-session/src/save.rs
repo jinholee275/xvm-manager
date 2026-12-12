@@ -1,0 +1,185 @@
+//! 저장, 충돌 시 다시 불러오기, 프로필 전환.
+//!
+//! 파일마다 편집 적용 → 3중 검증 → (store) 충돌 확인 → 백업 → 원자적 교체 → 다시 파싱 순서로
+//! 처리한다. 실패한 파일은 쓰지 않고 편집을 그대로 둔다. 한 파일의 실패가 다른 파일의 저장을
+//! 막지 않는다.
+
+use xc_core::{Edit, VerifyError, apply_edits, extract, verify};
+use xvm_store::{BackupSession, SaveError, save_file};
+
+use crate::SessionError;
+use crate::session::{Loaded, LoadedFile, Session};
+
+/// 저장 한 번의 결과. dirty였던 파일만 이름순으로 담는다.
+#[derive(Debug)]
+pub struct SaveReport {
+    pub results: Vec<(String, FileSaveResult)>,
+}
+
+/// 파일 하나의 저장 결과.
+#[derive(Debug)]
+pub enum FileSaveResult {
+    Saved,
+    /// 로드한 뒤 다른 프로그램이 파일을 바꿨다. 파일은 그대로이고 편집은 남아 있다.
+    Conflict,
+    /// 편집 적용이나 검증에 실패했다. 아무것도 쓰지 않았다.
+    VerifyFailed(VerifyError),
+    /// 그 밖의 저장 실패. `message`는 사용자에게 보여 줄 한국어 문장이고,
+    /// 원본이 그대로면 "원본 파일은 변경되지 않았습니다"를 포함한다.
+    Failed {
+        message: String,
+        original_untouched: bool,
+    },
+}
+
+impl SaveReport {
+    pub fn has_conflict(&self) -> bool {
+        self.results
+            .iter()
+            .any(|(_, r)| matches!(r, FileSaveResult::Conflict))
+    }
+
+    /// 모든 dirty 파일을 저장했으면 true. 저장할 파일이 없었어도 true다.
+    pub fn all_saved(&self) -> bool {
+        self.results
+            .iter()
+            .all(|(_, r)| matches!(r, FileSaveResult::Saved))
+    }
+}
+
+impl Session {
+    /// dirty 파일을 이름순으로 저장한다. 백업 세션은 저장 한 번에 하나다.
+    pub fn save(&mut self) -> SaveReport {
+        let dirty = self.dirty_files();
+        let mut results = Vec::with_capacity(dirty.len());
+        if dirty.is_empty() {
+            return SaveReport { results };
+        }
+
+        let mut backup = match self.backups.begin(&self.root) {
+            Ok(b) => b,
+            Err(e) => {
+                let message = format!(
+                    "백업을 시작하지 못해 저장하지 않았습니다: {e}. 원본 파일은 변경되지 않았습니다"
+                );
+                for name in dirty {
+                    results.push((
+                        name,
+                        FileSaveResult::Failed {
+                            message: message.clone(),
+                            original_untouched: true,
+                        },
+                    ));
+                }
+                return SaveReport { results };
+            }
+        };
+
+        let mut saved_any = false;
+        for name in dirty {
+            let r = self.save_one(&name, &mut backup);
+            saved_any |= matches!(r, FileSaveResult::Saved);
+            results.push((name, r));
+        }
+
+        // 원본 백업 파일은 record 시점에 이미 디스크에 있다. 여기서의 실패는 manifest 기록이나
+        // 오래된 백업 정리 실패뿐이라 저장 결과를 바꾸지 않는다.
+        let _ = if saved_any {
+            backup.finish().map(|_| ())
+        } else {
+            backup.close()
+        };
+
+        if saved_any {
+            self.rebuild_semantics();
+        }
+        SaveReport { results }
+    }
+
+    /// 파일 하나를 저장한다. 성공하면 그 파일을 다시 로드하고 편집 기록을 지운다.
+    fn save_one(&mut self, name: &str, backup: &mut BackupSession) -> FileSaveResult {
+        let Some(f) = self.files.get(name) else {
+            return not_loaded(name);
+        };
+        let Ok(doc) = &f.doc else {
+            return not_loaded(name);
+        };
+        let edits: Vec<Edit> = self
+            .pending
+            .iter()
+            .filter(|((file, _), _)| file == name)
+            .map(|((_, span), p)| Edit {
+                path: p.path.clone(),
+                span: *span,
+                new_text: p.text.clone(),
+            })
+            .collect();
+
+        let new_doc = match apply_edits(&f.text, &edits)
+            .and_then(|src| verify(doc, &edits, &src).map(|d| (src, d)))
+        {
+            Ok(v) => v,
+            Err(e) => return FileSaveResult::VerifyFailed(e),
+        };
+        let (new_src, new_doc) = new_doc;
+
+        let rel = format!("{}/{}", self.profile, name);
+        let fingerprint =
+            match save_file(&self.root, &rel, &f.fingerprint, new_src.as_bytes(), backup) {
+                Ok(fp) => fp,
+                Err(SaveError::Conflict { .. }) => return FileSaveResult::Conflict,
+                Err(e) => {
+                    return FileSaveResult::Failed {
+                        message: e.to_string(),
+                        original_untouched: e.original_untouched(),
+                    };
+                }
+            };
+
+        // verify가 돌려준 문서는 방금 쓴 바이트를 다시 파싱한 결과다.
+        let descriptions = extract(&new_doc);
+        self.files.insert(
+            name.to_string(),
+            LoadedFile {
+                name: name.to_string(),
+                text: new_src,
+                fingerprint,
+                doc: Ok(new_doc),
+                descriptions,
+            },
+        );
+        self.pending.retain(|(file, _), _| file != name);
+        self.undo.retain(|c| c.file != name);
+        self.redo.retain(|c| c.file != name);
+        FileSaveResult::Saved
+    }
+
+    /// 모든 편집과 undo/redo를 버리고 `open`과 같은 방법으로 디스크에서 다시 로드한다.
+    /// 읽기에 실패하면 세션은 그대로다.
+    pub fn reload_discarding(&mut self) -> Result<(), SessionError> {
+        let loaded = Loaded::read(&self.root)?;
+        self.replace_with(loaded);
+        Ok(())
+    }
+
+    /// 저장하지 않은 편집이 있으면 `Dirty`로 거절한다. 아니면 `xvm.xc`를 백업 후 바꾸고
+    /// 새 프로필을 로드한다. 사용자 확인은 UI가 먼저 받는다.
+    /// `xvm.xc` 교체에 실패하면 세션은 이전 프로필 그대로다.
+    pub fn switch_profile(&mut self, target: &str) -> Result<(), SessionError> {
+        if !self.pending.is_empty() {
+            return Err(SessionError::Dirty);
+        }
+        xvm_store::switch_profile(&self.root, &self.backups, target)?;
+        self.reload_discarding()
+    }
+}
+
+/// pending이 있는 파일은 로드되어 파싱된 파일뿐이므로 실제로는 생기지 않는다.
+fn not_loaded(name: &str) -> FileSaveResult {
+    FileSaveResult::Failed {
+        message: format!(
+            "해석하지 못한 파일이라 저장할 수 없습니다({name}). 원본 파일은 변경되지 않았습니다"
+        ),
+        original_untouched: true,
+    }
+}
