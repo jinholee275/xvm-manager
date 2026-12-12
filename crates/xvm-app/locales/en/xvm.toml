@@ -159,7 +159,7 @@ text = "Sets the Sixth Sense indicator duration in milliseconds."
 
 [[file.entry]]
 path = ["battle", "minimapDeadSwitch"]
-text = "Allows switching the spectated player on the minimap."
+text = "Switches who you spectate on the minimap after your vehicle is destroyed."
 
 [[file.entry]]
 path = ["fragCorrelation", "showAliveNotFrags"]
@@ -1420,6 +1420,10 @@ path = ["circles", "view", "*", "distance"]
 text = "Selects a view distance or range type for this circle."
 
 [[file.entry]]
+path = ["circles", "view", "*", "scale"]
+text = "Sets the multiplier for the view range circle's radius."
+
+[[file.entry]]
 path = ["circles", "view", "*", "color"]
 text = "Sets the color of the view range circle."
 
@@ -1742,8 +1746,8 @@ text = "Sets the kills column format for the right team."
 
 [[file]]
 name = "texts.xc"
-title = "Battle labels and text"
-summary = "Sets text for vehicle classes, battle types, spotting states, and more."
+title = "Macro text substitutions"
+summary = "Sets the text that macros display across different screens."
 
 [[file.entry]]
 path = ["texts", "battletype", "*"]
@@ -1775,7 +1779,7 @@ text = "Sets the text for players without XVM."
 
 [[file]]
 name = "tooltips.xc"
-title = "Garage tooltips"
+title = "Hangar vehicle tooltips"
 summary = "Chooses vehicle characteristics and tooltips shown in the Garage."
 
 [[file.entry]]
