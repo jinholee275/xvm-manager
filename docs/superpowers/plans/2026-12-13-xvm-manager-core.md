@@ -571,3 +571,11 @@ Run: `ls -l --time-style=full-iso "/c/Games/World_of_Tanks_ASIA/res_mods/configs
 ## 다음 계획 (이 문서 범위 밖)
 
 `docs/superpowers/plans/<날짜>-xvm-manager-app.md`: GPUI 스파이크(한글 IME 조합 입력, gpui와 gpui-component 커밋 쌍 고정) → `xvm-app` 화면(sidebar, tree_view, editors, diff_preview, status), `config.toml`과 실행 모드, `tracing` 로그, `WorldOfTanks.exe` 감지 배너, 한글 오류 메시지 변환, 수동 체크리스트.
+
+### 코어 구현에서 앱 계획으로 넘긴 항목 (최종 리뷰 결과)
+
+- `FileSaveResult`마다 한글 사용자 메시지를 하나로 정리한다. 지금은 `Conflict`와 `VerifyFailed`에 "원본 파일은 변경되지 않았습니다" 문구가 없다.
+- "영향받는 곳 N개"를 화면에 보여 주기 전에 `Semantic::usages()`를 고친다. `$ref`로 상속한 키의 원본 값이 매크로일 때 그 키를 상속한 객체가 개수에서 빠진다.
+- 백업 폴더(`%APPDATA%\XvmManager\backups`)는 반드시 XVM 루트 밖에 둔다. 루트 안에 두면 첫 스냅샷이 자기 자신을 복사한다.
+- 매크로 안의 파일 이름은 대소문자를 구분해 비교한다. Windows와 XVM은 구분하지 않으므로, 다른 사람이 만든 프로필에서 MissingFile 진단이 잘못 나올 수 있다.
+- 프로필 전환 UI에는 `list_profiles` 결과만 보여 준다. 목록에 없는 이름으로 전환하면 `UnknownProfile`이 아니라 선로드 단계의 Io 오류가 난다.
