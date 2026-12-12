@@ -14,6 +14,35 @@
 
 **범위:** 스펙 §8 구현 순서의 1~4단계. 5단계(GPUI 스파이크와 `xvm-app`), 실행 모드(§3.5의 `config.toml`, 디버그 샌드박스), `tracing` 로그 파일, 게임 프로세스 감지는 UI 계층이므로 스파이크 결과를 반영해 **별도 계획**으로 작성한다.
 
+## 진행 현황
+
+**상태: 완료 (2026-12-13).** 11개 Task를 모두 구현했고, Task마다 리뷰를 거친 뒤 브랜치 전체 최종 리뷰까지 반영했다. `main`에 머지하고 push했다(`276f61d`). `cargo test --workspace`는 136개 통과, `cargo clippy -D warnings`는 경고 0이다. 작업 중 실제 XVM 폴더의 `xvm.xc` mtime은 기준값 그대로였다.
+
+| Task | 구현 커밋 | 리뷰 수정 커밋 |
+|---|---|---|
+| 1 워크스페이스, fixture, 렉서 | `ae5910d` | — |
+| 2 CST와 노드 경로 | `b602ff8` | — |
+| 3 주석 → 설명 | `dbc651e` | — |
+| 4 타입 분류와 encode | `7e2c0d0` | `d99d5cc` |
+| 5 semantic | `1506d3e` | `327d3dd` |
+| 6 verify | `8cdff55` | — |
+| 7 root와 backup | `41988f4` | `d74f65e` |
+| 8 충돌 감지와 원자적 저장 | `03c5a78` | `e1f6970` |
+| 9 프로필 목록과 전환 | `b6a5080` | `a91d4b3`, `23fe78a` |
+| 10 세션 편집 | `090899b` | — |
+| 11 세션 저장·전환 | `0d42e73` | `4b68741` |
+| 최종 리뷰 반영 | — | `29f6714`, `fcedadf`, `92a5b50` |
+
+**계획과 달라진 인터페이스** (실행 중 결정, 코드가 기준이다):
+- `BackupStore::begin`이 `&XvmRoot`를 받는다. 백업 manifest에 원본 경로를 남기기 위해서다.
+- `BackupSession::close()`를 추가했다. 저장이 실패하면 빈 백업 폴더를 지운다.
+- `StoreError::Save(Box<SaveError>)`로 타입 순환을 끊었다. `StoreError::BadBootFile`, `VerifyError::EditTargetMismatch`, `SessionError::SwitchedBackupIncomplete`를 추가했다.
+- `SaveReport.backup_error`를 추가했다. `ParseError`는 `From<LexError>` 대신 `ParseError::from_lex(src, &e)`로 만든다.
+- `SaveError::Io`에 `original_untouched` 필드가 있다.
+- `$ref` 사용처 간선은 상속 키 단위로 만든다.
+- 저장 후 Fingerprint의 sha와 길이는 디스크를 다시 읽은 값이 아니라 쓴 바이트에서 계산한다.
+- 백업 폴더 이름은 UTC 시간이다.
+
 ## Global Constraints
 
 - 개발·자동 테스트는 실제 폴더 `C:\Games\World_of_Tanks_ASIA\res_mods\configs\xvm`를 **절대 수정하지 않는다**. 테스트는 `tests/fixtures/` 또는 그 사본(`tempfile::TempDir`)만 연다. 실제 폴더는 Task 1의 fixture 복사(읽기)에만 쓴다. 기준 mtime: `xvm.xc` = `2026-10-14 21:19:06.050339900 +0900`
@@ -87,12 +116,12 @@ crates/xvm-session/tests/common/mod.rs
   - `pub struct MacroRef { pub file: Option<String>, pub path: String }`, `pub fn parse_macro(token_text: &str) -> Result<MacroRef, LexError>`: `${"p"}`는 `file=None`, `${"f":"p"}`는 `file=Some`. `${`·`:`·`}` 주변 공백을 허용한다.
   - `#[derive(thiserror::Error)] pub struct LexError { pub offset: usize, pub kind: LexErrorKind }` (`UnterminatedString`, `UnterminatedComment`, `UnterminatedMacro`, `BadEscape`, `UnexpectedChar(char)`, `BadMacro`)
 
-- [ ] **Step 1: 워크스페이스 뼈대**
+- [x] **Step 1: 워크스페이스 뼈대**
 
 루트 `Cargo.toml`: `[workspace] resolver = "3"`, `members = ["crates/*"]`, `[workspace.package] edition = "2024"`, `[workspace.lints.clippy] unwrap_used = "deny"`, `expect_used = "deny"`. 각 크레이트에 `[lints] workspace = true`를 둔다. 의존성은 `cargo add`로 추가해 현재 버전을 쓴다(`xc-core`: `thiserror`).
 Run: `cargo build` → 성공
 
-- [ ] **Step 2: fixture 복사 (실제 폴더는 읽기만)**
+- [x] **Step 2: fixture 복사 (실제 폴더는 읽기만)**
 
 ```bash
 SRC="/c/Games/World_of_Tanks_ASIA/res_mods/configs/xvm"
@@ -106,7 +135,7 @@ grep -c 'default/@xvm.xc' tests/fixtures/xvm/xvm.xc
 Expected: `SAME`, 그다음 `1`. 46개 파일이 생긴다. `git add` 후 `git diff --cached --stat`에서 CRLF 경고가 없어야 한다(`.gitattributes`의 `*.xc -text`).
 `bom_crlf.xc`는 직접 만든다: BOM + CRLF, `/** 파일 설명 */`, 위 주석, 같은 줄 뒤 주석, `"url": "https://a//b"`, `${ "x.y" }`, `"c": "0xA0b0C0"`, `"n": "100"`, `"k": 10.4`를 담는다. 편집기가 BOM을 지우지 않도록 `printf '\xef\xbb\xbf…\r\n'` 스크립트로 만든다.
 
-- [ ] **Step 3: 렉서 단위 테스트 작성**
+- [x] **Step 3: 렉서 단위 테스트 작성**
 
 ```rust
 #[test] fn string_with_double_slash_is_not_comment()  // lex(r#""url": "https://modxvm.com/""#) → [String, Colon, Whitespace, String]
@@ -118,11 +147,11 @@ Expected: `SAME`, 그다음 `1`. 46개 파일이 생긴다. `git add` 후 `git d
 #[test] fn unterminated_string_reports_offset() // lex("\"abc") → Err(kind=UnterminatedString, offset=0)
 ```
 
-- [ ] **Step 4: 실패 확인** — Run: `cargo test -p xc-core lexer` → 컴파일 실패 (`lex` 미정의)
+- [x] **Step 4: 실패 확인** — Run: `cargo test -p xc-core lexer` → 컴파일 실패 (`lex` 미정의)
 
-- [ ] **Step 5: `lex`, `unescape`, `parse_macro`를 `lexer.rs`에 구현** — 수작업 스캐너로 만든다. 문자열을 먼저 인식해야 문자열 안의 `//`를 주석으로 오인하지 않는다. `LineComment` span은 개행을 포함하지 않는다. 숫자는 `-?\d+(\.\d+)?([eE][+-]?\d+)?`이다. `${`부터 짝이 맞는 `}`까지가 `Macro` 토큰 하나이고, 그 안의 문자열은 이스케이프를 고려해 건너뛴다.
+- [x] **Step 5: `lex`, `unescape`, `parse_macro`를 `lexer.rs`에 구현** — 수작업 스캐너로 만든다. 문자열을 먼저 인식해야 문자열 안의 `//`를 주석으로 오인하지 않는다. `LineComment` span은 개행을 포함하지 않는다. 숫자는 `-?\d+(\.\d+)?([eE][+-]?\d+)?`이다. `${`부터 짝이 맞는 `}`까지가 `Macro` 토큰 하나이고, 그 안의 문자열은 이스케이프를 고려해 건너뛴다.
 
-- [ ] **Step 6: fixture 커버리지 테스트** (`tests/fixtures_roundtrip.rs`)
+- [x] **Step 6: fixture 커버리지 테스트** (`tests/fixtures_roundtrip.rs`)
 
 ```rust
 fn fixture_files() -> Vec<PathBuf>  // <repo>/tests/fixtures/{xvm,synthetic}/**/*.xc, 그리고 local/이 있으면 local/**/*.xc도 포함 (parse_fail_*.xc는 제외)
@@ -134,9 +163,9 @@ fn fixture_files() -> Vec<PathBuf>  // <repo>/tests/fixtures/{xvm,synthetic}/**/
 ```
 `<repo>`는 `Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")`이다.
 
-- [ ] **Step 7: 통과 확인** — Run: `cargo test -p xc-core` → PASS. Run: `cargo clippy --workspace --all-targets -- -D warnings` → 경고 0
+- [x] **Step 7: 통과 확인** — Run: `cargo test -p xc-core` → PASS. Run: `cargo clippy --workspace --all-targets -- -D warnings` → 경고 0
 
-- [ ] **Step 8: 커밋** — `git add Cargo.toml Cargo.lock crates tests && git commit -m "feat(xc-core): 워크스페이스, fixture, 무손실 렉서"`
+- [x] **Step 8: 커밋** — `git add Cargo.toml Cargo.lock crates tests && git commit -m "feat(xc-core): 워크스페이스, fixture, 무손실 렉서"`
 
 ---
 
@@ -163,7 +192,7 @@ fn fixture_files() -> Vec<PathBuf>  // <repo>/tests/fixtures/{xvm,synthetic}/**/
     - `pub fn text(&self, span: Span) -> &str`
   - `pub fn parse(src: &str) -> Result<Document, ParseError>`, `ParseError { pub offset: usize, pub line: usize, pub column: usize, pub message: String }` (`LexError`도 이 타입으로 변환한다. line과 column은 1부터 센다)
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn parses_object_array_scalars_and_paths() {
@@ -179,13 +208,13 @@ fn fixture_files() -> Vec<PathBuf>  // <repo>/tests/fixtures/{xvm,synthetic}/**/
 ```
 `fixtures_roundtrip.rs`에 추가: `#[test] fn every_fixture_parses()`는 모든 fixture에서 `parse` Ok이고 `walk().len() > 1`이다(xvm.xc는 `>= 1`).
 
-- [ ] **Step 2: 실패 확인** — Run: `cargo test -p xc-core` → 컴파일 실패
+- [x] **Step 2: 실패 확인** — Run: `cargo test -p xc-core` → 컴파일 실패
 
-- [ ] **Step 3: `parse`를 구현한다** — trivia(Bom/Whitespace/Comment)를 건너뛰는 재귀 하강 파서다. 원문과 토큰은 `Document`에 그대로 둔다(무손실). 그래서 직렬화는 `src` 자체이고 별도 printer가 없다.
+- [x] **Step 3: `parse`를 구현한다** — trivia(Bom/Whitespace/Comment)를 건너뛰는 재귀 하강 파서다. 원문과 토큰은 `Document`에 그대로 둔다(무손실). 그래서 직렬화는 `src` 자체이고 별도 printer가 없다.
 
-- [ ] **Step 4: 통과 확인** — Run: `cargo test -p xc-core` → PASS
+- [x] **Step 4: 통과 확인** — Run: `cargo test -p xc-core` → PASS
 
-- [ ] **Step 5: 커밋** — `feat(xc-core): 무손실 CST와 노드 경로`
+- [x] **Step 5: 커밋** — `feat(xc-core): 무손실 CST와 노드 경로`
 
 ---
 
@@ -206,7 +235,7 @@ fn fixture_files() -> Vec<PathBuf>  // <repo>/tests/fixtures/{xvm,synthetic}/**/
 - **주석 처리된 코드는 제외:** trim한 본문이 `"`, `{`, `}`, `[`, `]`, `$` 중 하나로 시작하는 줄은 버린다.
 - **파일 설명:** 루트 값 앞의 첫 `BlockComment`가 `/**`로 시작하면, 각 줄의 앞쪽 `*`와 공백을 떼고 빈 줄을 정리한 텍스트
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn above_and_trailing_comments() {
@@ -222,8 +251,8 @@ fn fixture_files() -> Vec<PathBuf>  // <repo>/tests/fixtures/{xvm,synthetic}/**/
 ```
 fixture 테스트: `default/hangar.xc`에서 `extract(...).file.is_some()`이고, `by_path`에 `hangar.` 아래 키가 1개 이상 있다. 정확한 키는 구현할 때 fixture를 열어 실제 주석이 달린 키로 고정한다.
 
-- [ ] **Step 2: 실패 확인** → **Step 3: `extract` 구현** → **Step 4: `cargo test -p xc-core` PASS**
-- [ ] **Step 5: 커밋** — `feat(xc-core): 주석을 키 설명으로 추출`
+- [x] **Step 2: 실패 확인** → **Step 3: `extract` 구현** → **Step 4: `cargo test -p xc-core` PASS**
+- [x] **Step 5: 커밋** — `feat(xc-core): 주석을 키 설명으로 추출`
 
 ---
 
@@ -247,7 +276,7 @@ fixture 테스트: `default/hangar.xc`에서 `extract(...).file.is_some()`이고
 
 규칙: 원래 토큰 종류를 바꾸지 않는다. bool 토큰에는 Bool만 받고, 숫자 토큰에는 Number만 받는다(따옴표 없이 쓴다). 문자열 토큰에 Number를 주면 `"…"`로 쓴다. Color는 원래 접두사를 쓰고, 원래 hex에 영문자가 있으면 그 대소문자를 따르며, 없으면 대문자로 쓴다. Text는 `\` → `\\`, `"` → `\"`, 개행 → `\n`, CR → `\r`, 탭 → `\t`로 바꾸고, 한글을 포함한 비ASCII 문자는 그대로 둔다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn quoted_number_stays_string()   { assert_eq!(encode_value("\"100\"", &NewValue::Number("90".into())).unwrap(), "\"90\""); }
@@ -263,8 +292,8 @@ fixture 테스트: `default/hangar.xc`에서 `extract(...).file.is_some()`이고
 #[test] fn classify_rules() { /* "0xF4EFE8"→Color, "#FF6655"→Color, "{{py:x}}#FF6655"→Text, "100"→Number{quoted:true}, 100→Number{quoted:false}, ${"a"}→Macro, {}→Container */ }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: PASS**
-- [ ] **Step 5: 커밋** — `feat(xc-core): 토큰 종류를 보존하는 encode와 타입 분류`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: PASS**
+- [x] **Step 5: 커밋** — `feat(xc-core): 토큰 종류를 보존하는 encode와 타입 분류`
 
 ---
 
@@ -287,7 +316,7 @@ fixture 테스트: `default/hangar.xc`에서 `extract(...).file.is_some()`이고
   - `pub struct Inherited { pub key: String, pub source: Location }`
   - `pub fn inherited(&self, at: &Location) -> Vec<Inherited>`: `at`의 객체에 `"$ref": { "path", "file"? }`가 있으면 대상 객체의 키 중 로컬에 없는 키를 돌려준다. 대상도 `$ref`를 가지면 재귀로 따라가고, 키 순서는 대상 객체의 순서를 따른다. `$ref`가 없으면 빈 Vec이다.
 
-- [ ] **Step 1: 실패하는 테스트** — 메모리 안에 문서 몇 개를 만들어 `Workspace`를 구성한다.
+- [x] **Step 1: 실패하는 테스트** — 메모리 안에 문서 몇 개를 만들어 `Workspace`를 구성한다.
 
 ```rust
 #[test] fn resolves_cross_file_and_same_file() {
@@ -312,8 +341,8 @@ fixture 테스트: `default/hangar.xc`에서 `extract(...).file.is_some()`이고
 ```
 fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모든 파일로 Workspace를 만들고 `analyze()` 결과의 `diagnostics`가 비어 있어야 한다. 비어 있지 않으면 진단 목록을 출력해 원인을 확인하고, XVM 해석 규칙을 고친다(테스트를 완화하지 않는다).
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** (스펙상 규모가 작으므로 선형 탐색으로 충분하다. 순환 감지는 방문 스택으로 한다) → **Step 4: PASS**
-- [ ] **Step 5: 커밋** — `feat(xc-core): 참조 해석, 역참조 인덱스, $ref 상속`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** (스펙상 규모가 작으므로 선형 탐색으로 충분하다. 순환 감지는 방문 스택으로 한다) → **Step 4: PASS**
+- [x] **Step 5: 커밋** — `feat(xc-core): 참조 해석, 역참조 인덱스, $ref 상속`
 
 ---
 
@@ -333,7 +362,7 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
     3. 두 문서의 `walk()` 결과에서 경로 집합이 같고(`StructureChanged`), 편집 경로를 뺀 모든 스칼라 경로의 값(`Scalar`·`MacroRef`)이 같으며(`UnexpectedChange(NodePath)`), 편집 경로의 새 노드 원문이 `new_text`와 같다
   - `VerifyError` 변형: `Overlap`, `Parse(ParseError)`, `OutsideBytesChanged { offset: usize }`, `StructureChanged`, `UnexpectedChange(NodePath)`
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn valid_edit_passes_and_preserves_bom_crlf() {
@@ -349,8 +378,8 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
 }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xc-core` PASS, `cargo clippy --workspace --all-targets -- -D warnings` 통과**
-- [ ] **Step 5: 커밋** — `feat(xc-core): 편집 적용과 재파싱·범위·의미 검증`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xc-core` PASS, `cargo clippy --workspace --all-targets -- -D warnings` 통과**
+- [x] **Step 5: 커밋** — `feat(xc-core): 편집 적용과 재파싱·범위·의미 검증`
 
 ---
 
@@ -374,7 +403,7 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
 - 의존성: `thiserror`, `sha2`, `serde`(derive), `serde_json`, `chrono`; dev: `tempfile`
 - `tests/common/mod.rs`: `pub fn temp_xvm() -> (TempDir, PathBuf)`는 `<repo>/tests/fixtures/xvm`를 임시 디렉터리로 재귀 복사하고 그 경로를 돌려준다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn resolve_rejects_escape() {
@@ -393,8 +422,8 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
 }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-store` PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-store): 루트 경계 검사와 백업 저장소`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-store` PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-store): 루트 경계 검사와 백업 저장소`
 
 ---
 
@@ -418,7 +447,7 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
   - `pub enum SaveError { Conflict { rel: String }, Locked { rel: String }, Store(StoreError), Io { rel: String, source: io::Error } }`
   - `impl SaveError { pub fn original_untouched(&self) -> bool }`: 교체 전 실패와 `ReplaceFileW`/`MoveFileExW` 실패는 원본을 보존하므로 `true`다. 교체 후 대상이 원본과도 새 바이트와도 다르다는 것을 확인한 경우에만 `false`이고, 이때는 `Io`에 그 사실을 담는다.
 
-- [ ] **Step 1: 실패하는 테스트** (`temp_xvm()` 사본 사용)
+- [x] **Step 1: 실패하는 테스트** (`temp_xvm()` 사본 사용)
 
 ```rust
 #[test] fn save_replaces_bytes_and_returns_new_fingerprint() {}
@@ -436,8 +465,8 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
 #[test] fn backup_recorded_before_replace() { /* finish한 manifest에 rel이 있고 백업 파일 == 저장 전 바이트 */ }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** (`unsafe` 블록은 Win32 호출 한 곳에만 두고 `// SAFETY:` 주석을 단다) → **Step 4: `cargo test -p xvm-store` PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-store): 충돌 감지와 ReplaceFileW 원자적 저장`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** (`unsafe` 블록은 Win32 호출 한 곳에만 두고 `// SAFETY:` 주석을 단다) → **Step 4: `cargo test -p xvm-store` PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-store): 충돌 감지와 ReplaceFileW 원자적 저장`
 
 ---
 
@@ -457,7 +486,7 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
   - `pub fn switch_profile(root: &XvmRoot, backups: &BackupStore, target: &str) -> Result<(), StoreError>`: 목록에 있는 프로필인지 검증한 뒤 `plan_switch`로 만든 텍스트를 `save_file("xvm.xc", …)`로 저장한다(자체 `BackupSession`을 쓴다)
   - 추가할 `StoreError` 변형: `ActiveMacroCount(usize)`, `UnknownProfile(String)`, `InvalidProfileName(String)` (`/`, `\`, `..`, 빈 문자열), `Save(SaveError)`
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn lists_profiles() { /* temp_xvm()에 default를 alt로 복사하고 @xvm.xc 없는 폴더도 만든다 → ["alt","default"] */ }
@@ -471,8 +500,8 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
 #[test] fn switch_writes_and_backs_up() { /* switch_profile(alt) 후 active_profile(읽은 xvm.xc) == "alt", 백업 manifest에 "xvm.xc" */ }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-store` PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-store): 프로필 목록과 활성 프로필 전환`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-store` PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-store): 프로필 목록과 활성 프로필 전환`
 
 ---
 
@@ -501,7 +530,7 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
     - `pub fn diff_preview(&self) -> Vec<FileDiff>`, `pub struct FileDiff { pub file: String, pub changes: Vec<ValueChange> }`, `pub struct ValueChange { pub path: NodePath, pub old_text: String, pub new_text: String }`
   - `SessionError` (thiserror): `Store(StoreError)`, `ReadOnlyFile(String)`, `NoSuchPath(Location)`, `NotEditable(Location)`, `Encode(EncodeError)`, `Dirty`
 
-- [ ] **Step 1: 실패하는 테스트** (`temp_xvm()` 사본, `BackupStore::new(tempdir)`)
+- [x] **Step 1: 실패하는 테스트** (`temp_xvm()` 사본, `BackupStore::new(tempdir)`)
 
 ```rust
 #[test] fn opens_default_profile_with_all_files() { /* profile()=="default", files().count()==46, 모든 doc Ok */ }
@@ -519,8 +548,8 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
 ```
 구체적인 키 이름은 fixture `default/hangar.xc`를 열어 실제로 있고 설명이 달린 bool 키로 정한다.
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-session` PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-session): 편집 맵, undo/redo, 검색, diff 미리보기`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-session` PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-session): 편집 맵, undo/redo, 검색, diff 미리보기`
 
 ---
 
@@ -538,7 +567,7 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
   - `pub fn reload_discarding(&mut self) -> Result<(), SessionError>`: 모든 편집과 undo/redo를 버리고 디스크에서 다시 로드한다
   - `pub fn switch_profile(&mut self, target: &str) -> Result<(), SessionError>`: dirty면 `Dirty`. 아니면 store의 `switch_profile`을 부른 뒤 새 프로필을 로드한다. 사용자 확인은 UI 책임이다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn save_writes_only_edited_token() {
@@ -558,13 +587,13 @@ fixture 테스트(`fixtures_roundtrip.rs`): `tests/fixtures/xvm/default`의 모�
 #[test] fn saved_value_semantics_rebuilt() { /* 매크로가 가리키는 값을 저장한 뒤 workspace().resolve 결과에 새 값이 보인다 */ }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: 전체 확인**
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: 전체 확인**
 
 Run: `cargo test --workspace` → PASS
 Run: `cargo clippy --workspace --all-targets -- -D warnings` → 경고 0
 Run: `ls -l --time-style=full-iso "/c/Games/World_of_Tanks_ASIA/res_mods/configs/xvm/xvm.xc" "/c/Games/World_of_Tanks_ASIA/res_mods/configs/xvm/default/hangar.xc"` → `xvm.xc`의 mtime이 Global Constraints의 기준값과 같다(실제 폴더 미수정 확인)
 
-- [ ] **Step 5: 커밋** — `feat(xvm-session): 검증·백업 후 저장, 충돌 처리, 프로필 전환`
+- [x] **Step 5: 커밋** — `feat(xvm-session): 검증·백업 후 저장, 충돌 처리, 프로필 전환`
 
 ---
 
