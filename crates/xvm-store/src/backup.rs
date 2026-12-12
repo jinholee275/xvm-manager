@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -192,6 +193,13 @@ fn copy_xc(
     Ok(())
 }
 
+/// 파일을 만들거나 비우고 `bytes`를 쓴 뒤 `sync_all`로 디스크에 내린다.
+fn write_durable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut f = fs::File::create(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+
 /// 한 번의 저장에 대한 백업 세션.
 #[derive(Debug)]
 pub struct BackupSession {
@@ -203,13 +211,17 @@ pub struct BackupSession {
 
 impl BackupSession {
     /// `rel` 파일의 기존 내용을 백업에 기록한다. 같은 `rel`이면 덮어쓴다.
+    ///
+    /// 내구성 보장: 이 함수가 `Ok`를 돌려주면 백업 파일은 `sync_all`로 디스크에 내려가 있다.
+    /// `save_file`은 이 보장에 기대어 원본을 교체하고 `.xvm-old`를 지운다. 이 보장이 없으면
+    /// 저장 직후 전원이 꺼졌을 때 원본이 어디에도 남지 않을 수 있다.
     pub fn record(&mut self, rel: &str, bytes: &[u8]) -> Result<(), StoreError> {
         validate_rel(rel)?;
         let target = self.dir.join(rel);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|e| StoreError::io(parent, e))?;
         }
-        fs::write(&target, bytes).map_err(|e| StoreError::io(target, e))?;
+        write_durable(&target, bytes).map_err(|e| StoreError::io(target, e))?;
         let hash = sha256_hex(bytes);
         match self.entries.iter_mut().find(|(p, _)| p == rel) {
             Some(e) => e.1 = hash,
@@ -244,5 +256,29 @@ mod tests {
         let d = unique_dir(t.path(), "s").unwrap();
         assert_eq!(d, t.path().join("s-2"));
         assert!(d.is_dir());
+    }
+
+    #[test]
+    fn record_rewrites_same_rel_with_exact_bytes() {
+        let t = tempfile::TempDir::new().unwrap();
+        let mut s = BackupSession {
+            store: BackupStore::new(t.path().to_path_buf()),
+            dir: t.path().join("session"),
+            root: String::new(),
+            entries: Vec::new(),
+        };
+        s.record("default/a.xc", b"first, longer content").unwrap();
+        assert_eq!(
+            fs::read(t.path().join("session/default/a.xc")).unwrap(),
+            b"first, longer content"
+        );
+        // 더 짧은 내용으로 다시 기록하면 앞 내용이 남지 않아야 한다.
+        s.record("default/a.xc", b"second").unwrap();
+        assert_eq!(
+            fs::read(t.path().join("session/default/a.xc")).unwrap(),
+            b"second"
+        );
+        assert_eq!(s.entries.len(), 1);
+        assert_eq!(s.entries[0].1, sha256_hex(b"second"));
     }
 }
