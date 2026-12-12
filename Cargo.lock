@@ -7595,6 +7595,7 @@ dependencies = [
  "gpui-kit-assets",
  "gpui_platform",
  "serde",
+ "sysinfo",
  "tempfile",
  "thiserror",
  "toml 1.2.3+spec-1.1.0",
