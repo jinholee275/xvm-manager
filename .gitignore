@@ -25,3 +25,7 @@ rustc-ice-*.txt
 
 # 로컬 전용 테스트 fixture (타인 제작 XVM 프로필, 커밋 금지)
 tests/fixtures/local/
+
+# 에이전트 작업 공간 (worktree, SDD 원장)
+.claude/worktrees/
+.superpowers/
