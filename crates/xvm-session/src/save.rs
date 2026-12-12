@@ -5,7 +5,7 @@
 //! 막지 않는다.
 
 use xc_core::{Edit, VerifyError, apply_edits, extract, verify};
-use xvm_store::{BackupSession, SaveError, save_file};
+use xvm_store::{BackupSession, SaveError, StoreError, save_file};
 
 use crate::SessionError;
 use crate::session::{Loaded, LoadedFile, Session, read_active_profile};
@@ -189,6 +189,13 @@ impl Session {
     pub fn switch_profile(&mut self, target: &str) -> Result<(), SessionError> {
         if !self.pending.is_empty() {
             return Err(SessionError::Dirty);
+        }
+        // 목록에 없는 이름은 파일을 읽기 전에 거절한다.
+        if !xvm_store::list_profiles(&self.root)?
+            .iter()
+            .any(|p| p.name == target)
+        {
+            return Err(StoreError::UnknownProfile(target.to_string()).into());
         }
         let preloaded = Loaded::read_profile(&self.root, target.to_string())?;
         match xvm_store::switch_profile(&self.root, &self.backups, target) {

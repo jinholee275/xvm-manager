@@ -450,3 +450,22 @@ fn backup_finish_failure_is_reported_neutrally() {
     assert!(msg.contains("백업 기록을 마무리하지 못했습니다"), "{msg}");
     assert!(!msg.contains("manifest"), "{msg}");
 }
+
+#[test]
+fn switch_to_unlisted_profile_is_unknown() {
+    let (tmp, xvm, mut s) = open();
+    // @xvm.xc가 없는 폴더도 목록에 없으므로 선로드하지 않고 거절한다.
+    fs::create_dir_all(xvm.join("half")).unwrap();
+    fs::write(xvm.join("half/hangar.xc"), b"{}").unwrap();
+    let before = fs::read(xvm.join("xvm.xc")).unwrap();
+    for name in ["nope", "half"] {
+        let e = s.switch_profile(name).unwrap_err();
+        assert!(
+            matches!(&e, SessionError::Store(xvm_store::StoreError::UnknownProfile(n)) if n == name),
+            "{e:?}"
+        );
+    }
+    assert_eq!(fs::read(xvm.join("xvm.xc")).unwrap(), before);
+    assert!(backup_sessions(&tmp).is_empty());
+    assert_eq!(s.profile(), "default");
+}

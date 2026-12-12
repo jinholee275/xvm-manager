@@ -172,9 +172,16 @@ impl Workspace {
                         Some(Err(e)) => sem.diagnostics.push((from, e)),
                         Some(Ok(keys)) => {
                             for Inherited { key, source } in keys {
+                                // 원본 값이 매크로면 그 최종 위치를 가리킨다. 해석에 실패하면
+                                // (그 매크로 자체의 진단으로 드러난다) 원본 키 위치에 둔다.
+                                let defined = key_loc(&source, &key);
+                                let to = match self.resolve(&defined) {
+                                    Ok((l, _)) => l,
+                                    Err(_) => defined,
+                                };
                                 sem.edges.push(RefEdge {
                                     from: key_loc(&from, &key),
-                                    to: key_loc(&source, &key),
+                                    to,
                                 });
                             }
                         }
@@ -221,6 +228,16 @@ impl Workspace {
         Some(r)
     }
 
+    /// 파일 이름으로 문서를 찾는다. 정확히 일치하는 이름이 없으면 ASCII 대소문자를 무시하고
+    /// 다시 찾는다(Windows 파일 시스템은 대소문자를 구분하지 않는다). 실제 문서 이름도 돌려준다.
+    fn doc(&self, file: &str) -> Option<(&String, &Document)> {
+        self.docs.get_key_value(file).or_else(|| {
+            self.docs
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(file))
+        })
+    }
+
     fn resolve_in<'a>(
         &'a self,
         at: &Location,
@@ -238,13 +255,12 @@ impl Workspace {
         ctx: &mut Ctx,
     ) -> Result<(Location, &'a Node), ResolveError> {
         check_file(&at.file)?;
-        let doc = self
-            .docs
-            .get(&at.file)
+        let (name, doc) = self
+            .doc(&at.file)
             .ok_or_else(|| ResolveError::MissingFile(at.file.clone()))?;
         let mut cur = (
             Location {
-                file: at.file.clone(),
+                file: name.clone(),
                 path: NodePath::default(),
             },
             &doc.root,
@@ -580,6 +596,40 @@ mod tests {
         assert_eq!(s.usages(&loc("t.xc", "def.base.b")), 0);
         // usages는 target 자신과 조상을 가리키는 간선만 센다. def.mid 자체를 가리키는 간선은 없다.
         assert_eq!(s.usages(&loc("t.xc", "def.mid")), 0);
+    }
+
+    #[test]
+    fn usages_count_inheritor_of_macro_sourced_key() {
+        let w = ws(&[(
+            "t.xc",
+            r#"{"c": {"v": 1}, "def": {"base": {"k": ${"c.v"}}}, "x": {"$ref": {"path": "def.base"}}}"#,
+        )]);
+        let s = w.analyze();
+        assert!(s.diagnostics.is_empty(), "{:?}", s.diagnostics);
+        // def.base.k(매크로) + x.k(상속)
+        assert_eq!(s.usages(&loc("t.xc", "c.v")), 2);
+    }
+
+    #[test]
+    fn file_lookup_ignores_ascii_case() {
+        let w = ws(&[
+            ("hangar.xc", r#"{"hangar": {"y": 1}}"#),
+            ("@xvm.xc", r#"{"h": ${"Hangar.xc":"hangar"}}"#),
+        ]);
+        let s = w.analyze();
+        assert!(s.diagnostics.is_empty(), "{:?}", s.diagnostics);
+        // 해석된 위치는 실제 문서 이름을 쓴다.
+        let (l, _) = w.resolve(&loc("@xvm.xc", "h.y")).unwrap();
+        assert_eq!(l, loc("hangar.xc", "hangar.y"));
+        // 정확히 일치하지도, 대소문자만 다르지도 않으면 진단에 원래 표기를 쓴다.
+        let bad = ws(&[("@xvm.xc", r#"{"h": ${"Hanger.xc":"hangar"}}"#)]);
+        assert_eq!(
+            bad.analyze().diagnostics,
+            vec![(
+                loc("@xvm.xc", "h"),
+                ResolveError::MissingFile("Hanger.xc".into())
+            )]
+        );
     }
 
     #[test]

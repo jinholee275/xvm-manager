@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -88,8 +88,40 @@ impl BackupStore {
         Self { dir }
     }
 
+    /// 백업 폴더가 XVM 루트(루트 자신 포함) 안에 있으면 `BackupInsideRoot`다.
+    /// 백업을 루트 안에 두면 스냅샷이 자기 자신을 복사하고, 게임이 백업 `.xc`까지 읽을 수 있다.
+    /// 정규화한 경로끼리 비교하며, 폴더가 아직 없으면 존재하는 가장 가까운 상위 폴더로 판단한다.
+    fn check_outside(&self, root: &XvmRoot) -> Result<(), StoreError> {
+        let dir = std::path::absolute(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
+        let mut anc = dir.as_path();
+        while fs::symlink_metadata(anc).is_err() {
+            match anc.parent() {
+                Some(p) => anc = p,
+                None => break,
+            }
+        }
+        let canon_anc = fs::canonicalize(anc).map_err(|e| StoreError::io(anc, e))?;
+        // 존재하지 않는 나머지 부분은 어휘적으로 붙인다(`..`은 한 단계 올라간다).
+        let rest = dir.strip_prefix(anc).unwrap_or(Path::new(""));
+        let mut full = canon_anc;
+        for c in rest.components() {
+            match c {
+                Component::ParentDir => {
+                    full.pop();
+                }
+                Component::Normal(n) => full.push(n),
+                _ => {}
+            }
+        }
+        if full.starts_with(root.path()) {
+            return Err(StoreError::BackupInsideRoot(self.dir.clone()));
+        }
+        Ok(())
+    }
+
     /// `initial/`이 없으면 루트의 모든 `.xc`를 복사해 만든다. 새로 만들었으면 true.
     pub fn ensure_initial_snapshot(&self, root: &XvmRoot) -> Result<bool, StoreError> {
+        self.check_outside(root)?;
         let initial = self.dir.join("initial");
         if initial.exists() {
             return Ok(false);
@@ -111,6 +143,7 @@ impl BackupStore {
     /// 새 타임스탬프 백업 세션을 시작한다. 폴더 이름은 UTC 시각이라 시간대나 서머타임이
     /// 바뀌어도 이름순이 곧 시간순이다(`prune`이 이 순서에 기댄다).
     pub fn begin(&self, root: &XvmRoot) -> Result<BackupSession, StoreError> {
+        self.check_outside(root)?;
         fs::create_dir_all(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
         let stem = chrono::Utc::now().format("%Y%m%d-%H%M%S-%3f").to_string();
         let dir = unique_dir(&self.dir, &stem)?;

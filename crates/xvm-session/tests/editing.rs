@@ -256,3 +256,14 @@ fn diff_preview_lists_old_and_new_tokens() {
     assert_eq!(c.old_text, "true");
     assert_eq!(c.new_text, "false");
 }
+
+#[test]
+fn can_undo_redo_follow_stacks() {
+    let (_tmp, _xvm, mut s) = open();
+    assert!(!s.can_undo() && !s.can_redo());
+    s.set_value("hangar.xc", &key(), NewValue::Bool(false))
+        .unwrap();
+    assert!(s.can_undo() && !s.can_redo());
+    assert!(s.undo());
+    assert!(!s.can_undo() && s.can_redo());
+}

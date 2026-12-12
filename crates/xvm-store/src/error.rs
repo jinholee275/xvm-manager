@@ -27,6 +27,8 @@ pub enum StoreError {
     BadBootFile(String),
     #[error("{0}")]
     Save(Box<SaveError>),
+    #[error("백업 폴더가 XVM 폴더 안에 있어 사용할 수 없습니다: {0}")]
+    BackupInsideRoot(PathBuf),
 }
 
 impl StoreError {

@@ -284,6 +284,16 @@ impl Session {
         }
     }
 
+    /// 되돌릴 변경이 있으면 true.
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// 다시 적용할 변경이 있으면 true.
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
     /// 마지막 변경을 되돌린다. 되돌릴 것이 없으면 false.
     pub fn undo(&mut self) -> bool {
         let Some(c) = self.undo.pop() else {

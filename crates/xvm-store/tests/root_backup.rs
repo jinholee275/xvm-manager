@@ -212,3 +212,31 @@ fn finish_never_deletes_current_session() {
     assert!(dir.join("manifest.json").is_file());
     assert!(dir.join("xvm.xc").is_file());
 }
+
+#[test]
+fn backup_dir_inside_root_is_rejected() {
+    let (_t, p) = temp_xvm();
+    let root = XvmRoot::open(&p).unwrap();
+    // 아직 없는 폴더(가장 가까운 상위가 루트), 루트 자신, 루트 안의 기존 폴더 모두 거부한다.
+    for dir in [p.join("bk"), p.join("bk/deeper"), p.clone(), p.join("default")] {
+        let store = BackupStore::new(dir.clone());
+        assert!(
+            matches!(
+                store.ensure_initial_snapshot(&root),
+                Err(StoreError::BackupInsideRoot(_))
+            ),
+            "{dir:?}"
+        );
+        assert!(
+            matches!(store.begin(&root), Err(StoreError::BackupInsideRoot(_))),
+            "{dir:?}"
+        );
+    }
+    assert!(!p.join("bk").exists());
+    assert!(!p.join("initial").exists());
+    // 루트의 형제 폴더(이름이 루트로 시작해도)는 허용한다.
+    let sibling = p.parent().unwrap().join("xvm-backup");
+    let store = BackupStore::new(sibling.clone());
+    assert!(store.ensure_initial_snapshot(&root).unwrap());
+    store.begin(&root).unwrap().close().unwrap();
+}
