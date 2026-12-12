@@ -2,10 +2,12 @@
 
 pub mod comments;
 pub mod cst;
+pub mod encode;
 pub mod lexer;
 
 pub use comments::{Descriptions, extract};
 pub use cst::{Document, Member, Node, NodePath, ParseError, Scalar, Seg, Value, parse};
+pub use encode::{EncodeError, NewValue, ValueType, classify, encode_value};
 
 pub use lexer::{LexError, LexErrorKind, MacroRef, Token, TokenKind, lex, parse_macro, unescape};
 
