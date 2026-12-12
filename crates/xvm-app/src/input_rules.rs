@@ -38,6 +38,62 @@ pub fn normalize_color_input(input: &str) -> Result<String, String> {
     }
 }
 
+/// 입력창 이벤트 종류(`InputEvent`를 GPUI 없이 나타낸 것).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditorEvent {
+    Change,
+    Enter,
+    Focus,
+    Blur,
+}
+
+/// `commit_decision`의 결과. `pending`은 다음 이벤트에 넘길 "조합이 끝나면 확정" 표시다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommitDecision {
+    pub commit: bool,
+    pub pending: bool,
+}
+
+/// 입력창 값을 지금 확정할지 정한다.
+///
+/// - Enter·Blur: 조합 중이 아니고 값이 바뀌었으면 확정한다. 조합 중 Blur는 건너뛰고
+///   `pending`을 세운다(조합이 끝나면 Change만 오기 때문이다).
+/// - Change: `pending`이 서 있고, 조합이 끝났고, 포커스가 없을 때만 확정한다.
+///   입력 중(포커스 있음)의 Change로는 확정하지 않는다.
+/// - Focus: 다시 편집을 시작하므로 `pending`을 지운다.
+///
+/// `changed`는 입력창 글자가 마지막으로 넣은 글자와 다른지다. 바뀌지 않았으면 확정하지 않는다.
+pub fn commit_decision(
+    ev: EditorEvent,
+    composing: bool,
+    focused: bool,
+    pending: bool,
+    changed: bool,
+) -> CommitDecision {
+    match ev {
+        EditorEvent::Enter | EditorEvent::Blur if composing => CommitDecision {
+            commit: false,
+            pending: pending || ev == EditorEvent::Blur,
+        },
+        EditorEvent::Enter | EditorEvent::Blur => CommitDecision {
+            commit: changed,
+            pending: false,
+        },
+        EditorEvent::Change if pending && !composing && !focused => CommitDecision {
+            commit: changed,
+            pending: false,
+        },
+        EditorEvent::Change => CommitDecision {
+            commit: false,
+            pending,
+        },
+        EditorEvent::Focus => CommitDecision {
+            commit: false,
+            pending: false,
+        },
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {

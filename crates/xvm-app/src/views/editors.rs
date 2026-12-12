@@ -15,6 +15,7 @@ use gpui_component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerSta
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
 use xc_core::{NewValue, NodePath, ValueType};
+use xvm_app::input_rules::{EditorEvent, commit_decision};
 use xvm_app::row_text::{color_rgb, display_value, is_single_line, rgb_hex};
 use xvm_app::tree_model::Row;
 
@@ -37,6 +38,8 @@ struct InputEditor {
     model: String,
     /// 그때 입력창에 실제로 들어간 글자. 사용자가 고치지 않았으면 확정하지 않는다.
     buffer: SharedString,
+    /// 조합 중에 포커스를 잃어 확정을 미뤘다. 조합이 끝나며 오는 Change에서 확정한다.
+    commit_after_compose: bool,
     _subscription: Subscription,
 }
 
@@ -154,6 +157,7 @@ impl MainView {
                 state: state.clone(),
                 model: display.to_string(),
                 buffer,
+                commit_after_compose: false,
                 _subscription: subscription,
             }),
         );
@@ -169,36 +173,39 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match ev {
-            // 오류 문구는 다음 편집까지만 보인다. 조합 중 Change는 저장 값을 바꾸지 않는다.
-            InputEvent::Change => {
-                if self.state.input_errors.remove(key).is_some() {
-                    cx.notify();
-                }
-            }
-            // 한국어 IME는 조합 중 Enter를 받으면 먼저 확정하고 Enter를 넘긴다.
-            // 그 Enter는 일반 확정으로 처리하고, 조합 중일 때만 건너뛴다.
-            InputEvent::PressEnter { .. } | InputEvent::Blur => {
-                let input = state.read(cx);
-                if input.is_composing() {
-                    return;
-                }
-                let value = input.value();
-                let untouched = matches!(
-                    self.editors.map.get(key),
-                    Some(Editor::Input(ed)) if ed.buffer == value
-                );
-                if untouched {
-                    return;
-                }
-                self.state.commit_input_at(&key.0, &key.1, ty, &value);
-                if !self.state.input_errors.contains_key(key) {
-                    self.show_model_value(key, state, window, cx);
-                }
-                self.after_change(window, cx);
-            }
-            InputEvent::Focus => {}
+        let kind = match ev {
+            InputEvent::Change => EditorEvent::Change,
+            InputEvent::PressEnter { .. } => EditorEvent::Enter,
+            InputEvent::Focus => EditorEvent::Focus,
+            InputEvent::Blur => EditorEvent::Blur,
+        };
+        // 오류 문구는 다음 편집까지만 보인다.
+        if kind == EditorEvent::Change && self.state.input_errors.remove(key).is_some() {
+            cx.notify();
         }
+        let Some(Editor::Input(ed)) = self.editors.map.get_mut(key) else {
+            return;
+        };
+        let input = state.read(cx);
+        let value = input.value();
+        // 한국어 IME는 조합 중 Enter를 받으면 먼저 확정하고 Enter를 넘긴다(그 Enter는 일반 확정).
+        // 조합 중 포커스 이탈은 건너뛰었다가, 조합이 끝나며 오는 Change에서 확정한다.
+        let decision = commit_decision(
+            kind,
+            input.is_composing(),
+            state.focus_handle(cx).is_focused(window),
+            ed.commit_after_compose,
+            ed.buffer != value,
+        );
+        ed.commit_after_compose = decision.pending;
+        if !decision.commit {
+            return;
+        }
+        self.state.commit_input_at(&key.0, &key.1, ty, &value);
+        if !self.state.input_errors.contains_key(key) {
+            self.show_model_value(key, state, window, cx);
+        }
+        self.after_change(window, cx);
     }
 
     /// 확정한 뒤 입력창에 모델 값을 다시 넣는다(예: `" 55 "` → `"55"`).
