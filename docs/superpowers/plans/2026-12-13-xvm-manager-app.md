@@ -440,6 +440,6 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - Run: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` → 통과, 경고 0
   - 실제 폴더 `xvm.xc`의 mtime이 기준값 `2026-10-14 21:19:06.050339900 +0900`과 같은지 확인한다.
 
-- [ ] **Step 4: 사람 확인** — 사용자가 체크리스트를 수행하고 결과를 표시한다.
+- [x] **Step 4: 사람 확인** — 사용자가 체크리스트를 수행하고 결과를 표시한다.
 
 - [x] **Step 5: 커밋** — `docs: 수동 체크리스트와 사용 안내`
