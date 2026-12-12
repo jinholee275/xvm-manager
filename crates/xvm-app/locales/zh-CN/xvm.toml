@@ -514,7 +514,7 @@ text = "设置小队成员可复用的颜色。"
 
 [[file.entry]]
 path = ["def", "tk"]
-text = "设置击毁友军的玩家可复用的颜色。"
+text = "设置队友杀手（TK）可复用的颜色。"
 
 [[file.entry]]
 path = ["def", "en"]
@@ -785,7 +785,7 @@ text = "以度为单位设置车库元素的旋转角度。"
 
 [[file.entry]]
 path = ["hangar", "lowAmmoPercentage"]
-text = "设置判定弹药不足的百分比下限。"
+text = "设置判定弹药不足的百分比阈值。"
 
 [[file.entry]]
 path = ["hangar", "blockVehicleIfLowAmmo"]

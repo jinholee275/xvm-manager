@@ -167,7 +167,7 @@ text = "撃破された車輌数の代わりに残存車輌数を表示します
 
 [[file]]
 name = "battleLabels.xc"
-title = "戦闘ウィジェット"
+title = "戦闘ラベル"
 summary = "戦闘中に表示する情報ウィジェットを選びます。"
 
 [[file.entry]]
@@ -193,7 +193,7 @@ text = "被ダメージログの背景マークアップを設定します。"
 
 [[file.entry]]
 path = ["def", "lastHitBackground", "format"]
-text = "直近の命中ウィジェットの背景マークアップを設定します。"
+text = "直近の被弾ウィジェットの背景マークアップを設定します。"
 
 [[file.entry]]
 path = ["def", "totalHP", "format"]
@@ -514,7 +514,7 @@ text = "小隊メンバーの表示に共用できる色を設定します。"
 
 [[file.entry]]
 path = ["def", "tk"]
-text = "味方を撃破したプレイヤーに共用できる色を設定します。"
+text = "チームキラーに共用できる色を設定します。"
 
 [[file.entry]]
 path = ["def", "en"]
@@ -1746,7 +1746,7 @@ text = "右チームの撃破数欄の形式を設定します。"
 
 [[file]]
 name = "texts.xc"
-title = "マクロの表示文言"
+title = "マクロ置換テキスト"
 summary = "各画面でマクロが表示する文言を設定します。"
 
 [[file.entry]]
