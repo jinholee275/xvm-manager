@@ -357,14 +357,14 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 - Consumes: `tree_model::{rows, Row, RowKind, TreeState, FileView}`, `input_rules::*`, `AppState::set_value`, Task 1 API 요약
 - Produces: `AppState::go_to(&mut self, target: &Location)`(파일 선택 → `reveal` → 그 행으로 스크롤)
 
-- [ ] **Step 1: 트리 뷰**
+- [x] **Step 1: 트리 뷰**
   - 가상 리스트로 `rows()` 결과를 그리고, 들여쓰기는 `depth × 16px`다.
   - 트리에는 세로 스크롤바를 붙인다.
   - 컨테이너 행을 클릭하면 `toggle`한다.
   - 파일 머리에 `Descriptions.file`(파일 설명)을 보여 준다.
   - `ParseFailed`면 트리 대신 그 메시지를 보여 주고, 모든 편집을 막는다.
 
-- [ ] **Step 2: 편집기**
+- [x] **Step 2: 편집기**
   - **Bool:** 체크박스를 누르면 바로 `set_value(Bool)`.
   - **Number:** 입력창이다. Enter나 포커스 이탈 때 `parse_number_input`을 거쳐 `set_value(Number)`. 오류면 값을 바꾸지 않고 입력창 아래에 오류 문구를 띄운다.
   - **Text:** 입력창이다. Enter나 포커스 이탈 때 `set_value(Text)`. 표시할 때는 원문 토큰을 풀어 쓴 값을 보여 준다.
@@ -373,20 +373,20 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - **변경 표시:** 변경된 행은 label 뒤에 `●`를 붙인다.
   - **영향받는 곳:** `usages > 0`인 Editable 행은 `"영향받는 곳 {n}개"`를 표시한다.
 
-- [ ] **Step 3: 읽기 전용 행**
+- [x] **Step 3: 읽기 전용 행**
   - **Macro:** `"⤷ {label} = {preview}"`와 [원본으로 이동] 버튼(`go_to(target)`)을 둔다. `error`가 있으면 그 문구를 붉게 보여 준다.
   - **Inherited:** 흐리게 그리고 `"(상속됨 · $ref {source.path})"`를 붙이며 편집기는 없다.
   - **RefSource:** `"$ref → {file:}{path}"`를 흐리게 보여 준다.
   - **Null:** `"null"`을 흐리게 보여 준다.
 
-- [ ] **Step 4: 확인**
+- [x] **Step 4: 확인**
   - Run: build, clippy → 성공, 경고 0
   - 샌드박스로 실행해 다음을 확인하고 스크린샷으로 남긴다.
     - `hangar.showBuyPremiumButton`을 토글하면 `●`가 붙고 "변경 1건"이 된다.
     - 매크로 행의 [원본으로 이동]이 대상 파일로 이동한다.
     - 가장 큰 파일을 모두 펼쳐 스크롤해 본다.
 
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 트리 뷰와 값 편집기`
+- [x] **Step 5: 커밋** — `feat(xvm-app): 트리 뷰와 값 편집기`
 
 ---
 
