@@ -1,3 +1,4 @@
+pub mod app_state;
 pub mod env;
 pub mod game;
 pub mod input_rules;

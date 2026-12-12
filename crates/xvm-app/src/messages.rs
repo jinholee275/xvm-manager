@@ -83,6 +83,35 @@ pub fn env_error(e: &EnvError) -> String {
     e.to_string()
 }
 
+/// 게임이 실행 중일 때 창 위쪽에 보이는 배너.
+pub const GAME_RUNNING_BANNER: &str = "⚠ 게임 실행 중: 저장하면 게임이 설정을 바로 다시 읽습니다";
+
+/// 상태 표시줄의 변경 건수.
+pub fn pending_status(n: usize) -> String {
+    format!("변경 {n}건")
+}
+
+pub const BUTTON_UNDO: &str = "되돌리기 ↶";
+pub const BUTTON_REDO: &str = "다시 실행 ↷";
+pub const BUTTON_SHOW_CHANGES: &str = "변경 내역 보기";
+pub const BUTTON_SAVE: &str = "저장";
+pub const BUTTON_OPEN_BACKUPS: &str = "백업 폴더 열기";
+pub const SEARCH_PLACEHOLDER: &str = "설정 검색";
+pub const PROFILE_LABEL: &str = "프로필";
+pub const TREE_PLACEHOLDER: &str = "왼쪽에서 파일을 고르세요.";
+pub const OPEN_FAILED_TITLE: &str = "XVM 설정을 열지 못했습니다.";
+pub const NOTHING_WRITTEN: &str = "아무 파일도 변경하지 않았습니다.";
+
+/// 오류 창에 보이는 설정 파일 경로 줄.
+pub fn config_file_line(path: &std::path::Path) -> String {
+    format!("설정 파일: {}", path.display())
+}
+
+/// 백업 폴더를 열지 못했을 때.
+pub fn open_backups_failed(detail: &str) -> String {
+    format!("백업 폴더를 열지 못했습니다: {detail}")
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
