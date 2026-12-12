@@ -301,9 +301,9 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - `pub struct SysinfoProbe`(`ProcessProbe` 구현, `sysinfo`로 프로세스 이름을 새로 읽는다)
   - `pub fn game_running(probe: &mut dyn ProcessProbe) -> bool`: ASCII 대소문자를 무시하고 `"WorldOfTanks.exe"`와 같은 이름이 있으면 `true`
 
-- [ ] **Step 1: 실패하는 테스트** — 가짜 probe를 쓴다. `["explorer.exe", "worldoftanks.EXE"]` → true, `["WorldOfTanksLauncher.exe"]` → false, 빈 목록 → false.
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 게임 실행 감지`
+- [x] **Step 1: 실패하는 테스트** — 가짜 probe를 쓴다. `["explorer.exe", "worldoftanks.EXE"]` → true, `["WorldOfTanksLauncher.exe"]` → false, 빈 목록 → false.
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-app): 게임 실행 감지`
 
 ---
 
