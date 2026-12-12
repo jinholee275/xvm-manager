@@ -74,3 +74,21 @@ fn every_fixture_parses() {
         assert_eq!(doc.src, src);
     }
 }
+
+#[test]
+fn hangar_descriptions_are_extracted() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/xvm/default/hangar.xc");
+    let doc = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let d = xc_core::extract(&doc);
+    assert!(d.file.is_some());
+    assert!(
+        d.by_path
+            .keys()
+            .any(|k| k.to_string().starts_with("hangar."))
+    );
+    assert_eq!(
+        d.by_path[&xc_core::NodePath::from_dotted("hangar.lockerIconsFolder")],
+        "Path to locker icons.\nПуть к иконкам замков."
+    );
+}

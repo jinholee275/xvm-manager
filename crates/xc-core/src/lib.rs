@@ -1,8 +1,10 @@
 //! XVM `.xc` 설정 파일을 무손실로 다루는 코어 라이브러리.
 
+pub mod comments;
 pub mod cst;
 pub mod lexer;
 
+pub use comments::{Descriptions, extract};
 pub use cst::{Document, Member, Node, NodePath, ParseError, Scalar, Seg, Value, parse};
 
 pub use lexer::{LexError, LexErrorKind, MacroRef, Token, TokenKind, lex, parse_macro, unescape};
