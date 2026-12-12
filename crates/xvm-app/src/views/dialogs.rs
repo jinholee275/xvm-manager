@@ -146,7 +146,8 @@ impl MainView {
             .rounded_lg()
             .border_1()
             .border_color(theme.border)
-            .bg(theme.background)
+            .bg(theme.secondary)
+            .text_color(theme.secondary_foreground)
             .shadow_lg()
             .child(div().text_lg().child(title))
             .child(

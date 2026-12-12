@@ -74,6 +74,7 @@ pub struct MainView {
     tree_dirty: bool,
     /// 지금 `tree`가 보이는 파일. 파일이 바뀌면 맨 위로 스크롤한다.
     shown_file: Option<String>,
+    file_comment_expanded: bool,
     tree_scroll: UniformListScrollHandle,
     editors: editors::Editors,
     _subscriptions: Vec<Subscription>,
@@ -161,6 +162,7 @@ impl MainView {
             tree: None,
             tree_dirty: true,
             shown_file: None,
+            file_comment_expanded: false,
             tree_scroll: UniformListScrollHandle::new(),
             editors: editors::Editors::default(),
             _subscriptions: subscriptions,

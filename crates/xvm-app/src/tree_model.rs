@@ -9,9 +9,10 @@ use xc_core::{
     Descriptions, Document, Location, Node, NodePath, Scalar, Seg, Value, ValueType, Workspace,
     classify,
 };
-use xvm_session::Session;
+use xvm_session::{LoadedFile, Session};
 
-use crate::i18n::{Catalog, Lang};
+use crate::describe::Descriptions as HelpCatalog;
+use crate::i18n::Catalog;
 use crate::messages;
 
 /// `$ref` 상속을 지정하는 멤버 키.
@@ -60,6 +61,7 @@ pub struct Row {
     pub label: String,
     pub kind: RowKind,
     pub description: Option<String>,
+    pub help: Option<String>,
     /// `Editable` 행에서만 다른 곳이 이 값을 참조하는 수다. 나머지 행은 0이다.
     pub usages: usize,
 }
@@ -113,22 +115,18 @@ pub enum FileView {
 
 /// `file`의 보이는 행을 문서 순서(전위 순회)로 만든다. 루트는 행이 아니며 루트의 자식이 depth 0이다.
 ///
-/// `filter`가 비어 있지 않으면 `Session::search` 결과 가운데 이 파일의 노드와 그 조상만 보인다.
-/// 조상은 `state`와 상관없이 펼치고, 상속 행은 보이지 않는다.
-pub fn rows(session: &Session, file: &str, state: &TreeState, filter: Option<&str>) -> FileView {
-    localized_rows(Catalog::get(Lang::Ko), session, file, state, filter)
-}
-
-pub fn localized_rows(
-    cat: &Catalog,
+/// 검색 결과와 그 조상을 표시하며, 조상은 `state`와 상관없이 펼친다.
+pub fn rows(
     session: &Session,
     file: &str,
     state: &TreeState,
     filter: Option<&str>,
+    desc: &HelpCatalog,
 ) -> FileView {
     let Some(loaded) = session.files().find(|f| f.name == file) else {
         return FileView::Rows(Vec::new());
     };
+    let cat = Catalog::get(desc.lang());
     let doc = match &loaded.doc {
         Ok(doc) => doc,
         Err(e) => {
@@ -139,7 +137,7 @@ pub fn localized_rows(
     };
     let filter = filter
         .filter(|q| !q.is_empty())
-        .map(|q| Filter::new(session, file, q));
+        .map(|q| Filter::new(session, loaded, doc, desc, q));
     let b = Builder {
         cat,
         session,
@@ -147,6 +145,7 @@ pub fn localized_rows(
         file,
         doc,
         descriptions: &loaded.descriptions,
+        help: desc,
         state,
         filter: filter.as_ref(),
     };
@@ -168,19 +167,65 @@ struct Filter {
 }
 
 impl Filter {
-    fn new(session: &Session, file: &str, query: &str) -> Filter {
-        let mut matched = HashSet::new();
-        let mut ancestors = HashSet::new();
-        for loc in session.search(query) {
-            if loc.file != file {
+    fn new(
+        session: &Session,
+        file: &LoadedFile,
+        doc: &Document,
+        help: &HelpCatalog,
+        query: &str,
+    ) -> Filter {
+        let mut filter = Filter {
+            matched: HashSet::new(),
+            ancestors: HashSet::new(),
+        };
+        let query = query.to_lowercase();
+        let matches = |text: &str| text.to_lowercase().contains(&query);
+        for (path, node) in doc.walk() {
+            if let Value::Object(members) = &node.value
+                && members.iter().any(|member| member.key == REF_KEY)
+            {
+                for (key, source) in inherited_sources(session.workspace(), &file.name, &path) {
+                    if help
+                        .describe(&source.file, &source.path)
+                        .is_some_and(|(text, _)| matches(text))
+                    {
+                        filter.add(path.child(Seg::Key(key)));
+                    }
+                }
+            }
+            if path.0.is_empty() {
                 continue;
             }
-            for i in 1..loc.path.0.len() {
-                ancestors.insert(NodePath(loc.path.0[..i].to_vec()));
+            let value_matches = || {
+                matches!(node.value, Value::Scalar(_) | Value::Macro(_))
+                    && matches(
+                        session
+                            .pending_text(&file.name, &path)
+                            .unwrap_or_else(|| doc.text(node.span)),
+                    )
+            };
+            if matches(&path.to_string())
+                || file
+                    .descriptions
+                    .by_path
+                    .get(&path)
+                    .is_some_and(|text| matches(text))
+                || help
+                    .describe(&file.name, &path)
+                    .is_some_and(|(text, _)| matches(text))
+                || value_matches()
+            {
+                filter.add(path);
             }
-            matched.insert(loc.path);
         }
-        Filter { matched, ancestors }
+        filter
+    }
+
+    fn add(&mut self, path: NodePath) {
+        for i in 1..path.0.len() {
+            self.ancestors.insert(NodePath(path.0[..i].to_vec()));
+        }
+        self.matched.insert(path);
     }
 
     fn visible(&self, path: &NodePath) -> bool {
@@ -195,6 +240,7 @@ struct Builder<'a> {
     file: &'a str,
     doc: &'a Document,
     descriptions: &'a Descriptions,
+    help: &'a HelpCatalog,
     state: &'a TreeState,
     filter: Option<&'a Filter>,
 }
@@ -231,8 +277,7 @@ impl Builder<'_> {
                         self.node(path, m.key.clone(), &m.value, depth, filtered, out);
                     }
                 }
-                // 필터 중에는 상속 행을 보이지 않는다.
-                if self.filter.is_none() && ms.iter().any(|m| m.key == REF_KEY) {
+                if ms.iter().any(|m| m.key == REF_KEY) {
                     self.inherited_rows(parent, depth, out);
                 }
             }
@@ -303,6 +348,7 @@ impl Builder<'_> {
             }
         };
         out.push(Row {
+            help: self.help_text(self.file, &path),
             path: path.clone(),
             depth,
             label,
@@ -356,6 +402,7 @@ impl Builder<'_> {
         };
         Row {
             description: self.descriptions.by_path.get(&path).cloned(),
+            help: self.help_text(self.file, &path),
             path,
             depth,
             label: REF_KEY.to_string(),
@@ -366,25 +413,55 @@ impl Builder<'_> {
 
     /// 펼친 `$ref` 객체의 로컬 자식 뒤에 상속 키 행을 붙인다.
     fn inherited_rows(&self, obj: &NodePath, depth: usize, out: &mut Vec<Row>) {
-        for inh in self.workspace.inherited(&self.loc(obj)) {
-            let source = Location {
-                file: inh.source.file,
-                path: inh.source.path.child(Seg::Key(inh.key.clone())),
-            };
+        for (key, source) in inherited_sources(self.workspace, self.file, obj) {
+            let path = obj.child(Seg::Key(key.clone()));
+            if self.filter.is_some_and(|filter| !filter.visible(&path)) {
+                continue;
+            }
             let preview = match self.workspace.resolve(&source) {
                 Ok((loc, node)) => preview(self.cat, self.workspace, &loc, node),
                 Err(e) => messages::resolve_error(self.cat, &e),
             };
             out.push(Row {
-                path: obj.child(Seg::Key(inh.key.clone())),
+                path,
                 depth,
-                label: inh.key,
+                label: key,
+                help: self.help_text(&source.file, &source.path),
+                description: self
+                    .session
+                    .files()
+                    .find(|file| file.name == source.file)
+                    .and_then(|file| file.descriptions.by_path.get(&source.path))
+                    .cloned(),
                 kind: RowKind::Inherited { source, preview },
-                description: None,
                 usages: 0,
             });
         }
     }
+
+    fn help_text(&self, file: &str, path: &NodePath) -> Option<String> {
+        self.help
+            .describe(file, path)
+            .map(|(text, _)| text.to_owned())
+    }
+}
+
+fn inherited_sources(
+    workspace: &Workspace,
+    file: &str,
+    object: &NodePath,
+) -> impl Iterator<Item = (String, Location)> {
+    workspace
+        .inherited(&Location {
+            file: file.to_owned(),
+            path: object.clone(),
+        })
+        .into_iter()
+        .map(|inherited| {
+            let mut source = inherited.source;
+            source.path = source.path.child(Seg::Key(inherited.key.clone()));
+            (inherited.key, source)
+        })
 }
 
 /// 해석된(매크로가 아닌) 노드의 한 줄 미리보기.

@@ -65,6 +65,58 @@ fn entry<'a>(entries: &'a [FileEntry], name: &str) -> &'a FileEntry {
 }
 
 #[test]
+fn file_entries_title_and_subtitle() {
+    let (_tmp, _src, mut app) = open_app();
+    let entries = app.file_entries();
+    let hit_log = entry(&entries, "hitLog.xc");
+    assert_eq!(hit_log.title, "준 피해 기록");
+    assert_eq!(hit_log.subtitle.as_deref(), Some("hitLog.xc"));
+    app.select_file("hitLog.xc");
+    assert_eq!(
+        app.file_summary().as_deref(),
+        Some("전투에서 내가 준 피해를 기록하는 목록을 설정합니다.")
+    );
+}
+
+#[test]
+fn file_entries_unknown_file_title_is_name() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(src.join("default/myCustom.xc"), "{}").unwrap();
+    });
+    let app = AppState::open(paths, &[], true);
+    let entries = app.file_entries();
+    let custom = entry(&entries, "myCustom.xc");
+    assert_eq!(custom.title, "myCustom.xc");
+    assert_eq!(custom.subtitle, None);
+}
+
+#[test]
+fn sidebar_filter_by_title() {
+    let (_tmp, _src, mut app) = open_app();
+    app.filter = "준 피해 기록".into();
+    let entries = app.sidebar_entries(app.file_view().as_ref());
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "hitLog.xc");
+}
+
+#[test]
+fn sidebar_keeps_selected_file_with_matching_rows() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hitLog.xc");
+    app.filter = "스스로 입힌 피해".into();
+    let entries = app.sidebar_entries(app.file_view().as_ref());
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "hitLog.xc");
+}
+
+#[test]
+fn language_switch_changes_titles() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::En);
+    assert_eq!(entry(&app.file_entries(), "hitLog.xc").title, "Hit log");
+}
+
+#[test]
 fn title_has_profile_and_sandbox_suffix() {
     assert_eq!(
         window_title(Catalog::get(Lang::Ko), Some("default"), RunMode::Sandbox),
@@ -116,7 +168,7 @@ fn open_debug_uses_sandbox_and_lists_files() {
     assert_eq!(app.title(), "XVM Manager — default (샌드박스)");
     let entries = app.file_entries();
     assert_eq!(entries.len(), 46);
-    assert!(entries.iter().all(|e| e.label == e.name));
+    assert!(entries.iter().all(|e| e.label == e.title));
     assert_eq!(app.profiles, vec!["default".to_string()]);
     assert_eq!(app.pending_count(), 0);
     assert!(!app.can_save());
@@ -191,7 +243,9 @@ fn edit_marks_file_dirty_and_undo_redo() {
     assert!(app.toast.is_none(), "{:?}", app.toast);
     assert_eq!(app.pending_count(), 1);
     assert!(app.can_save());
-    assert_eq!(entry(&app.file_entries(), "hangar.xc").label, "hangar.xc ●");
+    let entries = app.file_entries();
+    let hangar = entry(&entries, "hangar.xc");
+    assert_eq!(hangar.label, format!("{} ●", hangar.title));
     assert!(app.can_undo());
     app.undo();
     assert_eq!(app.pending_count(), 0);
@@ -247,6 +301,10 @@ fn prefs_save_failure_shows_toast_and_applies() {
     assert_eq!(app.theme, ThemePref::Light);
     let toast = app.take_toast().unwrap();
     assert!(toast.starts_with("Could not save settings:"), "{toast}");
+    assert!(
+        toast.contains("Changes apply only for this session."),
+        "{toast}"
+    );
     assert_eq!(
         toast
             .matches(Catalog::get(Lang::En).ui("untouched"))
@@ -395,12 +453,14 @@ fn find_path(app: &AppState, file: &str, key: &str) -> NodePath {
 fn go_to_selects_reveals_and_requests_scroll() {
     let (_tmp, _src, mut app) = open_app();
     app.select_file("@xvm.xc");
+    app.filter = "source-only search".into();
     let target = Location {
         file: "hangar.xc".into(),
         path: p("hangar.showBuyPremiumButton"),
     };
     app.go_to(&target);
     assert_eq!(app.selected_file.as_deref(), Some("hangar.xc"));
+    assert!(app.filter.is_empty());
     assert!(app.trees["hangar.xc"].is_expanded(&p("hangar")));
     assert_eq!(app.take_scroll_to(), Some(target.path.clone()));
     assert_eq!(app.take_scroll_to(), None);
@@ -670,7 +730,9 @@ fn confirm_save_writes_only_sandbox_and_backs_up() {
     let expected = "1개 파일 저장, 0개 실패\nhangar.xc: 저장했습니다.";
     assert_eq!(app.dialog, Some(Dialog::SaveResult(expected.into())));
     assert_eq!(app.pending_count(), 0);
-    assert_eq!(entry(&app.file_entries(), "hangar.xc").label, "hangar.xc");
+    let entries = app.file_entries();
+    let hangar = entry(&entries, "hangar.xc");
+    assert_eq!(hangar.label, hangar.title);
     assert_eq!(
         messages::pending_status(Catalog::get(Lang::Ko), app.pending_count()),
         "변경 0건"

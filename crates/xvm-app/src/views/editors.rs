@@ -102,13 +102,24 @@ impl MainView {
             }
             ValueType::Number { .. } | ValueType::Text => {
                 if !is_single_line(&display) {
-                    // 한 줄 입력창은 줄바꿈과 탭을 지우므로 여러 줄 값은 원문만 보인다.
-                    return div()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
+                    // 한 줄 입력창은 줄바꿈과 탭을 지우므로 원문을 읽기 전용으로 표시한다.
+                    return h_flex()
+                        .w_full()
+                        .gap_2()
                         .text_color(cx.theme().muted_foreground)
-                        .child(token.to_string())
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(token.lines().next().unwrap_or_default().to_owned()),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_xs()
+                                .child(cat.ui("multiline_readonly")),
+                        )
                         .into_any_element();
                 }
                 let state = self.input_editor(&key, ty, &display, window, cx);
@@ -123,7 +134,13 @@ impl MainView {
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(ColorPicker::new(&state).small())
+                            .child(
+                                div()
+                                    .border_1()
+                                    .border_color(cx.theme().border)
+                                    .rounded_md()
+                                    .child(ColorPicker::new(&state).small()),
+                            )
                             .child(div().child(display)),
                     )
                     .children(error)

@@ -129,7 +129,7 @@ fn most_frequent_missing_paths(session: &Session, catalog: &Descriptions) -> Vec
     {
         let mut state = TreeState::default();
         state.expand_all(session, &file.name);
-        let FileView::Rows(rows) = rows(session, &file.name, &state, None) else {
+        let FileView::Rows(rows) = rows(session, &file.name, &state, None, catalog) else {
             continue;
         };
         for row in rows {
@@ -138,7 +138,7 @@ fn most_frequent_missing_paths(session: &Session, catalog: &Descriptions) -> Vec
                 RowKind::Inherited { source, .. } => (source.file.as_str(), &source.path),
                 _ => continue,
             };
-            if catalog.describe(name, path).is_none() {
+            if row.help.is_none() {
                 *missing.entry(format!("{name} {path:?}")).or_insert(0) += 1;
             }
         }

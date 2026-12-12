@@ -1,6 +1,6 @@
 //! 파일별 경로 패턴과 공통 용어집에서 항목 설명을 찾는다.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use serde::Deserialize;
@@ -15,6 +15,8 @@ use crate::tree_model::{FileView, RowKind, TreeState, rows};
 struct Table {
     glossary: BTreeMap<String, String>,
     file: Vec<File>,
+    #[serde(skip)]
+    file_index: HashMap<String, Vec<usize>>,
 }
 
 #[derive(Deserialize)]
@@ -50,6 +52,7 @@ impl Entry {
 }
 
 pub struct Descriptions {
+    lang: Lang,
     own: Arc<Table>,
     en: Arc<Table>,
     ko: Arc<Table>,
@@ -62,6 +65,7 @@ impl Descriptions {
         let catalogs = CATALOGS.get_or_init(|| {
             let tables = Lang::ALL.map(|lang| Arc::new(parse(lang, bundled_toml(lang))));
             Lang::ALL.map(|lang| Self {
+                lang,
                 own: Arc::clone(&tables[lang.index()]),
                 en: Arc::clone(&tables[Lang::En.index()]),
                 ko: Arc::clone(&tables[Lang::Ko.index()]),
@@ -73,13 +77,18 @@ impl Descriptions {
     /// 테스트에서 직접 제공한 TOML로 언어별 카탈로그를 만든다.
     pub fn from_toml(lang: Lang, own: &str, en: &str, ko: &str) -> Self {
         Self {
+            lang,
             own: Arc::new(parse(lang, own)),
             en: Arc::new(parse(Lang::En, en)),
             ko: Arc::new(parse(Lang::Ko, ko)),
         }
     }
 
-    pub fn describe(&self, file: &str, path: &NodePath) -> Option<(String, DescSource)> {
+    pub(crate) fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    pub fn describe(&self, file: &str, path: &NodePath) -> Option<(&str, DescSource)> {
         // 와일드카드 수가 같으면 언어 우선순위와 각 카탈로그의 기재 순서를 따른다.
         let entry = self
             .matching_files(file)
@@ -87,7 +96,7 @@ impl Descriptions {
             .filter(|entry| entry.matches(path))
             .min_by_key(|entry| entry.wildcards());
         if let Some(entry) = entry {
-            return Some((entry.text.clone(), DescSource::FilePath));
+            return Some((&entry.text, DescSource::FilePath));
         }
 
         let Some(Seg::Key(key)) = path.0.last() else {
@@ -96,7 +105,7 @@ impl Descriptions {
         self.tables()
             .into_iter()
             .find_map(|table| table.glossary.get(key))
-            .map(|text| (text.clone(), DescSource::Glossary))
+            .map(|text| (text.as_str(), DescSource::Glossary))
     }
 
     pub fn file_title(&self, file: &str) -> Option<&str> {
@@ -123,16 +132,30 @@ impl Descriptions {
     }
 
     fn matching_files(&self, name: &str) -> impl Iterator<Item = &File> {
-        self.tables()
-            .into_iter()
-            .flat_map(|table| &table.file)
-            .filter(move |file| file.name.eq_ignore_ascii_case(name))
+        let name = name.to_ascii_lowercase();
+        self.tables().into_iter().flat_map(move |table| {
+            table
+                .file_index
+                .get(&name)
+                .into_iter()
+                .flatten()
+                .map(|&index| &table.file[index])
+        })
     }
 }
 
 fn parse(lang: Lang, source: &str) -> Table {
-    match toml::from_str(source) {
-        Ok(table) => table,
+    match toml::from_str::<Table>(source) {
+        Ok(mut table) => {
+            for (index, file) in table.file.iter().enumerate() {
+                table
+                    .file_index
+                    .entry(file.name.to_ascii_lowercase())
+                    .or_default()
+                    .push(index);
+            }
+            table
+        }
         Err(error) => {
             tracing::error!(lang = lang.code(), %error, "Could not read the description catalog");
             Table::default()
@@ -171,17 +194,18 @@ pub fn coverage(session: &Session, d: &Descriptions) -> Coverage {
         }
         let mut state = TreeState::default();
         state.expand_all(session, &file.name);
-        let FileView::Rows(rows) = rows(session, &file.name, &state, None) else {
+        let FileView::Rows(rows) = rows(session, &file.name, &state, None, d) else {
             continue;
         };
         for row in rows {
-            let (file, path) = match &row.kind {
-                RowKind::Editable { .. } => (file.name.as_str(), &row.path),
-                RowKind::Inherited { source, .. } => (source.file.as_str(), &source.path),
-                _ => continue,
-            };
+            if !matches!(
+                row.kind,
+                RowKind::Editable { .. } | RowKind::Inherited { .. }
+            ) {
+                continue;
+            }
             counts.total += 1;
-            counts.described += usize::from(d.describe(file, path).is_some());
+            counts.described += usize::from(row.help.is_some());
         }
     }
     counts

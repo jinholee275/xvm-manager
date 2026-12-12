@@ -34,17 +34,18 @@ pub fn macro_text(label: &str, preview: &str) -> String {
     format!("⤷ {label} = {preview}")
 }
 
-/// `"(상속됨 · $ref {source.path})"`
-pub fn inherited_text(source: &Location) -> String {
-    format!("(상속됨 · $ref {})", source.path)
+/// 값의 원본 파일과 경로를 표시한다.
+pub fn inherited_text(cat: &Catalog, source: &Location) -> String {
+    cat.fmt(
+        "inherited_from",
+        &[("file", &source.file), ("path", &source.path.to_string())],
+    )
 }
 
 /// `"$ref → {file:}{path}"`. 파일이 있으면 `파일:` 접두를 붙인다.
-pub fn ref_source_text(file: Option<&str>, path: &str) -> String {
-    match file {
-        Some(f) => format!("$ref → {f}:{path}"),
-        None => format!("$ref → {path}"),
-    }
+pub fn ref_source_text(cat: &Catalog, file: Option<&str>, path: &str) -> String {
+    let location = file.map_or_else(|| path.to_owned(), |file| format!("{file}:{path}"));
+    cat.fmt("ref_source", &[("location", &location)])
 }
 
 /// `"영향받는 곳 {n}개"`

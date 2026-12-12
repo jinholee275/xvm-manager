@@ -14,7 +14,7 @@ fn catalog(toml: &str) -> Descriptions {
     Descriptions::from_toml(Lang::En, toml, "", "")
 }
 
-fn lookup(d: &Descriptions, path: &NodePath) -> Option<(String, DescSource)> {
+fn lookup<'a>(d: &'a Descriptions, path: &NodePath) -> Option<(&'a str, DescSource)> {
     d.describe("EXAMPLE.xc", path)
 }
 
@@ -33,11 +33,11 @@ fn file_path_beats_glossary() {
     );
     assert_eq!(
         lookup(&d, &NodePath::from_dotted("a.x")),
-        Some(("항목".into(), DescSource::FilePath))
+        Some(("항목", DescSource::FilePath))
     );
     assert_eq!(
         lookup(&d, &NodePath::from_dotted("b.x")),
-        Some(("용어".into(), DescSource::Glossary))
+        Some(("용어", DescSource::Glossary))
     );
 }
 
@@ -60,7 +60,7 @@ fn fewer_wildcards_win() {
         ));
         assert_eq!(
             lookup(&d, &NodePath::from_dotted("a.b")),
-            Some(("정확".into(), DescSource::FilePath))
+            Some(("정확", DescSource::FilePath))
         );
     }
 }
@@ -81,7 +81,7 @@ fn same_wildcards_first_listed_wins() {
     );
     assert_eq!(
         lookup(&d, &NodePath::from_dotted("a.b")),
-        Some(("첫째".into(), DescSource::FilePath))
+        Some(("첫째", DescSource::FilePath))
     );
 }
 
@@ -100,10 +100,7 @@ fn star_matches_index_and_key() {
         let path = NodePath::from_dotted("list")
             .child(segment)
             .child(Seg::Key("name".into()));
-        assert_eq!(
-            lookup(&d, &path),
-            Some(("이름".into(), DescSource::FilePath))
-        );
+        assert_eq!(lookup(&d, &path), Some(("이름", DescSource::FilePath)));
     }
     assert_eq!(
         lookup(&d, &NodePath::from_dotted("list.foo.bar.name")),
@@ -125,7 +122,7 @@ fn literal_index_segment() {
     let list = NodePath::from_dotted("list");
     assert_eq!(
         lookup(&d, &list.child(Seg::Index(0))),
-        Some(("첫 원소".into(), DescSource::FilePath))
+        Some(("첫 원소", DescSource::FilePath))
     );
     assert_eq!(lookup(&d, &list.child(Seg::Index(1))), None);
 }
@@ -148,7 +145,7 @@ fn keys_with_dots_and_colons() {
     for (key, text) in [("c:dmg-kind", "피해 유형별 색상"), ("a.b", "점이 있는 키")] {
         assert_eq!(
             d.describe("hitLog.xc", &log.child(Seg::Key(key.into()))),
-            Some((text.into(), DescSource::FilePath))
+            Some((text, DescSource::FilePath))
         );
     }
 }
@@ -158,7 +155,7 @@ fn glossary_only_for_key_segment() {
     let d = catalog("[glossary]\n0 = \"숫자 키\"");
     assert_eq!(
         lookup(&d, &NodePath::from_dotted("list.0")),
-        Some(("숫자 키".into(), DescSource::Glossary))
+        Some(("숫자 키", DescSource::Glossary))
     );
     let index = NodePath::from_dotted("list").child(Seg::Index(0));
     assert_eq!(lookup(&d, &index), None);
@@ -171,7 +168,7 @@ fn unknown_file_falls_back() {
     assert_eq!(d.file_summary("unknown.xc"), None);
     assert_eq!(
         d.describe("unknown.xc", &NodePath::from_dotted("x")),
-        Some(("용어".into(), DescSource::Glossary))
+        Some(("용어", DescSource::Glossary))
     );
 }
 
@@ -220,7 +217,7 @@ fn per_entry_language_fallback() {
     ] {
         assert_eq!(
             lookup(&d, &NodePath::from_dotted(path)),
-            Some((text.into(), source))
+            Some((text, source))
         );
     }
 }

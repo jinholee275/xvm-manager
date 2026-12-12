@@ -11,13 +11,14 @@ use xc_core::{Location, NewValue, NodePath, ValueType};
 use xvm_session::{Session, SessionError};
 use xvm_store::{BackupStore, XvmRoot, list_profiles};
 
+use crate::describe::Descriptions;
 use crate::env::{AppConfig, AppPaths, EnvError, RunMode, resolve_root};
 use crate::i18n::{Catalog, Lang, detect_system_lang};
 use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
 use crate::row_text::display_value;
-use crate::tree_model::TreeState;
+use crate::tree_model::{FileView, TreeState, rows};
 
 /// 창 제목의 앱 이름.
 const APP_NAME: &str = "XVM Manager";
@@ -136,7 +137,9 @@ pub fn gate(req: GateRequest, s: EditorSnapshot, pending_count: usize) -> GateDe
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub name: String,
-    /// 이름 뒤에 변경(`●`)이나 파싱 실패(`⚠`) 표시를 붙인 글자.
+    pub title: String,
+    pub subtitle: Option<String>,
+    /// 제목 뒤에 변경(`●`)이나 파싱 실패(`⚠`) 표시를 붙인 글자.
     pub label: String,
     pub dirty: bool,
     pub parse_failed: bool,
@@ -324,19 +327,67 @@ impl AppState {
             return Vec::new();
         };
         let dirty = session.dirty_files();
+        let descriptions = Descriptions::get(self.lang);
         session
             .files()
             .map(|f| {
                 let is_dirty = dirty.contains(&f.name);
                 let parse_failed = f.doc.is_err();
+                let localized_title = descriptions.file_title(&f.name);
+                let title = localized_title.unwrap_or(&f.name);
                 FileEntry {
                     name: f.name.clone(),
-                    label: file_label(&f.name, is_dirty, parse_failed),
+                    title: title.to_owned(),
+                    subtitle: localized_title.map(|_| f.name.clone()),
+                    label: file_label(title, is_dirty, parse_failed),
                     dirty: is_dirty,
                     parse_failed,
                 }
             })
             .collect()
+    }
+
+    pub fn sidebar_entries(&self, tree: Option<&FileView>) -> Vec<FileEntry> {
+        let mut entries = self.file_entries();
+        if !self.filter.is_empty() {
+            let query = self.filter.to_lowercase();
+            let selected = self.selected_file.as_deref();
+            let has_matching_rows = matches!(tree, Some(FileView::Rows(rows)) if !rows.is_empty());
+            entries.retain(|entry| {
+                entry.title.to_lowercase().contains(&query)
+                    || entry.name.to_lowercase().contains(&query)
+                    || (has_matching_rows && selected == Some(entry.name.as_str()))
+            });
+        }
+        entries
+    }
+
+    pub fn file_view(&self) -> Option<FileView> {
+        let session = self.session.as_ref()?;
+        let file = self.selected_file.as_deref()?;
+        let collapsed = TreeState::default();
+        let state = self.trees.get(file).unwrap_or(&collapsed);
+        Some(rows(
+            session,
+            file,
+            state,
+            Some(&self.filter),
+            Descriptions::get(self.lang),
+        ))
+    }
+
+    pub fn file_heading(&self) -> Option<String> {
+        let file = self.selected_file.as_deref()?;
+        Some(match Descriptions::get(self.lang).file_title(file) {
+            Some(title) => format!("{title} · {file}"),
+            None => file.to_owned(),
+        })
+    }
+
+    pub fn file_summary(&self) -> Option<String> {
+        Descriptions::get(self.lang)
+            .file_summary(self.selected_file.as_deref()?)
+            .map(str::to_owned)
     }
 
     pub fn pending_count(&self) -> usize {
@@ -407,13 +458,14 @@ impl AppState {
         }
     }
 
-    /// `target` 파일을 선택하고 그 경로가 보이도록 조상을 펼친 뒤 스크롤을 요청한다.
+    /// `target` 파일을 선택하고 검색을 지운 뒤, 경로가 보이도록 조상을 펼치고 스크롤을 요청한다.
     /// 세션에 없는 파일이면 아무것도 하지 않는다.
     pub fn go_to(&mut self, target: &Location) {
         self.select_file(&target.file);
         if self.selected_file.as_deref() != Some(target.file.as_str()) {
             return;
         }
+        self.filter.clear();
         self.trees
             .entry(target.file.clone())
             .or_default()

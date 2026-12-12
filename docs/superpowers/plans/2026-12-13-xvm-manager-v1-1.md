@@ -355,7 +355,7 @@
   - 새 ui 키: `multiline_readonly`, `inherited_tag`, `inherited_from`(`{file}`, `{path}`). 5개 언어 모두에 넣는다.
   - `row_text::inherited_text`와 `ref_source_text`도 카탈로그를 받게 바꾼다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `help_from_file_path_layer`: fixture `hitLog.xc`의, ko 카탈로그에 entry가 있는 경로 한 개의 행 → `help == Some(<ko text>)`
   - `help_from_glossary_layer`: 용어집 키 `x`를 가진 행 → `help`가 glossary `x` 텍스트다.
   - `comment_kept_separately`: `.xc` 주석이 있는 행 → `description`은 v1과 같은 주석이다.
@@ -365,12 +365,12 @@
   - `file_entries_unknown_file_title_is_name`: TempDir 프로필에 `myCustom.xc` 추가 → `title == "myCustom.xc"`, `subtitle == None`
   - `sidebar_filter_by_title`: 검색어가 ko 제목의 일부면 그 파일만 남는다.
   - `language_switch_changes_titles`: `set_language(En)` → `hitLog.xc` 제목이 en 제목이다.
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** 구현한다. 색은 `cx.theme()` 토큰만 쓴다. 흐린 글자는 `muted_foreground`다. 색 견본에는 `theme.border` 테두리를 두른다.
-- [ ] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** 구현한다. 색은 `cx.theme()` 토큰만 쓴다. 흐린 글자는 `muted_foreground`다. 색 견본에는 `theme.border` 테두리를 두른다.
+- [x] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
   - 라이트와 다크에서 사이드바 제목과 부제목, 행 설명, 툴팁, 여러 줄 꼬리표, 상속 행이 보인다.
   - vehicleNames를 펼쳐도 스크롤이 매끄럽다.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 파일 제목·요약과 항목 설명 표시`
+- [x] **Step 5:** 커밋 `feat(xvm-app): 파일 제목·요약과 항목 설명 표시`
 
 ### Task 9: 수동 체크리스트와 문서
 
