@@ -169,7 +169,7 @@
     - 기존 파일이 TOML로 해석되지 않으면 덮어쓰지 않고 오류를 낸다.
   - `PrefsError`(thiserror): `Io { path, source }`, `Parse { path, message }`. 사용자 문구는 카탈로그 키 `prefs_save_failed`(`{detail}`)다. Task 1의 ui.toml 5개에 이 키를 더한다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** (TempDir)
+- [x] **Step 1: 실패하는 테스트 작성** (TempDir)
   - `defaults_when_keys_missing`: `root`만 있는 파일 → `theme == System`, `language == None`
   - `reads_valid_values`: `theme = "dark"`, `language = "ja"` → `Dark`, `Some(Ja)`
   - `unknown_values_fall_back`: `theme = "blue"`, `language = "de"` → `System`, `None`. `Ok`로 열린다.
@@ -182,11 +182,11 @@
   - `save_creates_missing_file`: 없는 경로 → 생성된다. `root` 키는 없다.
   - `save_refuses_unparseable_file`: 내용이 `root = [`인 파일 → `Err(Parse{..})`, 파일 바이트가 그대로다.
   - `save_to_readonly_file_errors_without_panic`: 읽기 전용 속성 파일 → `Err(Io{..})`, 파일 바이트가 그대로다.
-- [ ] **Step 2:** `cargo test -p xvm-app --test prefs` → 실패
-- [ ] **Step 3:** 구현한다. `AGENTS.md` 코드 규칙의 "실제 파일시스템에 쓰는 계층은 `xvm-store`뿐이다."를 다음 문장으로 바꾼다.
+- [x] **Step 2:** `cargo test -p xvm-app --test prefs` → 실패
+- [x] **Step 3:** 구현한다. `AGENTS.md` 코드 규칙의 "실제 파일시스템에 쓰는 계층은 `xvm-store`뿐이다."를 다음 문장으로 바꾼다.
   > 실제 XVM 폴더(와 샌드박스 XVM 사본의 편집 저장)에 쓰는 계층은 `xvm-store`뿐이다. 앱 자체 파일(`<base>`의 설정·로그·샌드박스 준비 복사)은 `xvm-app`이 쓴다.
-- [ ] **Step 4:** 테스트 PASS, clippy 경고 0
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 읽기와 주석 보존 쓰기`
+- [x] **Step 4:** 테스트 PASS, clippy 경고 0
+- [x] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 읽기와 주석 보존 쓰기`
 
 ### Task 4: 층별 설명 조회(`describe`)
 
