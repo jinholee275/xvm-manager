@@ -265,7 +265,7 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 - `filter`가 비어 있지 않으면 `session.search(q)` 결과 가운데 이 파일 노드와 그 조상만 보인다. 이때 조상은 `state`와 상관없이 펼친 상태로 그린다.
 - 파싱에 실패한 파일은 `ParseFailed { message: messages::parse_error(..) }`다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn number_input_rules() { /* "10"→Ok("10"), " -2.5 "→Ok("-2.5"), "1e5"/"abc"/""/"1."→Err */ }
@@ -284,8 +284,8 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 #[test] fn reveal_expands_ancestors() { /* reveal(a.b.c) 후 is_expanded(a), is_expanded(a.b) */ }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-app` PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 트리 행 모델과 입력 규칙`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-app` PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-app): 트리 행 모델과 입력 규칙`
 
 ---
 
