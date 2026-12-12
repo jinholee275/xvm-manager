@@ -45,8 +45,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
             Button::new("show-changes")
                 .label(messages::BUTTON_SHOW_CHANGES)
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.state.open_diff_preview();
-                    this.after_change(window, cx);
+                    this.show_changes(window, cx);
                 })),
         )
         .child(
@@ -55,8 +54,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
                 .label(messages::BUTTON_SAVE)
                 .disabled(!state.can_save())
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.state.open_diff_preview();
-                    this.after_change(window, cx);
+                    this.show_changes(window, cx);
                 })),
         )
         .child(

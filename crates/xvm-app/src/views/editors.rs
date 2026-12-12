@@ -34,6 +34,7 @@ enum Editor {
 
 struct InputEditor {
     state: Entity<InputState>,
+    ty: ValueType,
     /// 마지막으로 입력창에 넣은 모델 값.
     model: String,
     /// 그때 입력창에 실제로 들어간 글자. 사용자가 고치지 않았으면 확정하지 않는다.
@@ -155,6 +156,7 @@ impl MainView {
             key.clone(),
             Editor::Input(InputEditor {
                 state: state.clone(),
+                ty,
                 model: display.to_string(),
                 buffer,
                 commit_after_compose: false,
@@ -317,6 +319,37 @@ impl MainView {
             ed.pending = None;
         }
         self.after_change(window, cx);
+    }
+
+    /// 포커스가 있는 입력창에 확정하지 않은 글자가 있으면 지금 확정한다. 변경 내역 대화상자를
+    /// 열기 전에 불러, 미리보기가 입력 중이던 값까지 담게 한다. 조합 중이면 건드리지 않는다.
+    pub(super) fn commit_focused_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focused = self.editors.map.iter().find_map(|(k, ed)| match ed {
+            Editor::Input(i) if i.state.focus_handle(cx).is_focused(window) => {
+                Some((k.clone(), i.ty, i.state.clone(), i.buffer.clone()))
+            }
+            _ => None,
+        });
+        let Some((key, ty, state, buffer)) = focused else {
+            return;
+        };
+        let input = state.read(cx);
+        if input.is_composing() {
+            return;
+        }
+        let value = input.value();
+        if value == buffer {
+            return;
+        }
+        self.state.commit_input_at(&key.0, &key.1, ty, &value);
+        if !self.state.input_errors.contains_key(&key) {
+            self.show_model_value(&key, &state, window, cx);
+        }
+    }
+
+    /// 세션 내용이 통째로 바뀌었을 때(다시 불러오기, 프로필 전환) 편집기 상태를 모두 버린다.
+    pub(super) fn clear_editors(&mut self) {
+        self.editors.map.clear();
     }
 
     /// 편집기가 너무 많아지면 지금 보이는 행과 포커스가 있는 입력창만 남긴다.

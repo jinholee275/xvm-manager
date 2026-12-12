@@ -1,7 +1,8 @@
 //! 앱 화면 상태. GPUI에 의존하지 않으므로 화면 없이 테스트한다.
 //!
-//! GPUI 뷰(`main.rs`, `views/`)는 이 상태를 감싸서 그리기만 한다. 대화상자(`Dialog`)는
-//! 여기서 요청만 기록하고, 그리기와 처리는 대화상자 계층이 맡는다.
+//! GPUI 뷰(`main.rs`, `views/`)는 이 상태를 감싸서 그리기만 한다. 대화상자(`Dialog`)를 열지,
+//! 확인했을 때 무엇을 할지(저장, 다시 불러오기, 프로필 전환, 닫기)도 여기서 정한다.
+//! 파일 쓰기는 세션(`Session::save`, `switch_profile`)만 한다.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,22 @@ pub enum Dialog {
     Conflict,
     SwitchProfile(String),
     CloseConfirm,
+}
+
+/// 창 닫기 요청에 대한 결정.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseDecision {
+    CloseNow,
+    AskConfirm,
+}
+
+/// 저장하지 않은 변경이 있으면 닫기 전에 묻는다.
+pub fn close_guard(pending_count: usize) -> CloseDecision {
+    if pending_count == 0 {
+        CloseDecision::CloseNow
+    } else {
+        CloseDecision::AskConfirm
+    }
 }
 
 /// 왼쪽 파일 목록의 한 항목.
@@ -93,6 +110,11 @@ pub struct AppState {
     pub scroll_to: Option<NodePath>,
     /// 편집기 입력 오류(파일, 경로별). 다음 편집까지 입력창 아래에 보인다.
     pub input_errors: HashMap<(String, NodePath), String>,
+    /// 마지막 저장 결과 글(요약 + 파일별 결과). 충돌 대화상자도 이 글을 보여 준다.
+    pub last_save_text: Option<String>,
+    /// 세션 내용을 통째로 바꾼 횟수(다시 불러오기, 프로필 전환). 뷰는 이 값이 바뀌면
+    /// 들고 있던 편집기 상태를 버린다.
+    pub view_generation: u64,
 }
 
 impl AppState {
@@ -139,6 +161,8 @@ impl AppState {
             dialog: None,
             scroll_to: None,
             input_errors: HashMap::new(),
+            last_save_text: None,
+            view_generation: 0,
         }
     }
 
@@ -208,7 +232,11 @@ impl AppState {
     }
 
     /// `file`의 `path` 값을 바꾼다. 실패하면 `toast`에 한국어 메시지를 넣는다.
+    /// 대화상자가 열려 있으면 바꾸지 않는다(미리보기와 다른 내용을 저장하지 않게 한다).
     pub fn set_value_at(&mut self, file: &str, path: &NodePath, v: NewValue) {
+        if self.dialog.is_some() {
+            return;
+        }
         let Some(session) = self.session.as_mut() else {
             return;
         };
@@ -316,13 +344,21 @@ impl AppState {
         }
     }
 
+    /// 대화상자가 열려 있으면 되돌리지 않는다. 미리보기와 다른 내용을 저장하지 않게 한다.
     pub fn undo(&mut self) {
+        if self.dialog.is_some() {
+            return;
+        }
         if let Some(s) = self.session.as_mut() {
             s.undo();
         }
     }
 
+    /// 대화상자가 열려 있으면 다시 실행하지 않는다.
     pub fn redo(&mut self) {
+        if self.dialog.is_some() {
+            return;
+        }
         if let Some(s) = self.session.as_mut() {
             s.redo();
         }
@@ -333,7 +369,7 @@ impl AppState {
         let Some(session) = &self.session else {
             return;
         };
-        if session.profile() == name {
+        if session.profile() == name || self.dialog.is_some() {
             return;
         }
         if session.pending_count() > 0 {
@@ -343,11 +379,121 @@ impl AppState {
         self.dialog = Some(Dialog::SwitchProfile(name.to_string()));
     }
 
-    /// 변경 내역(저장 전 미리보기) 대화상자를 요청한다.
-    pub fn open_diff_preview(&mut self) {
-        if self.session.is_some() {
-            self.dialog = Some(Dialog::DiffPreview);
+    /// 프로필 전환 대화상자에서 확인을 눌렀을 때. 결과 처리는 `finish_switch`가 한다.
+    pub fn confirm_switch(&mut self) {
+        let Some(Dialog::SwitchProfile(name)) = self.dialog.clone() else {
+            return;
+        };
+        let Some(session) = self.session.as_mut() else {
+            self.dialog = None;
+            return;
+        };
+        let result = session.switch_profile(&name);
+        self.finish_switch(result);
+    }
+
+    /// 전환 결과를 화면 상태에 반영한다. 백업 마무리만 실패했으면 전환은 유지하고 경고를 띄운다.
+    pub fn finish_switch(&mut self, result: Result<(), SessionError>) {
+        self.dialog = None;
+        match result {
+            Ok(()) => self.refresh_after_profile_change(),
+            Err(e @ SessionError::SwitchedBackupIncomplete(_)) => {
+                tracing::warn!("프로필 전환 백업 마무리 실패: {e}");
+                self.refresh_after_profile_change();
+                self.toast = Some(messages::session_error(&e));
+            }
+            Err(e) => {
+                tracing::warn!("프로필 전환 실패: {e}");
+                self.toast = Some(messages::session_error(&e));
+            }
         }
+    }
+
+    /// 변경 내역(저장 전 미리보기) 대화상자를 연다. 변경이 없으면 알림만 띄우고,
+    /// 다른 대화상자가 열려 있으면 아무것도 하지 않는다.
+    pub fn open_diff_preview(&mut self) {
+        if self.session.is_none() || self.dialog.is_some() {
+            return;
+        }
+        if self.pending_count() == 0 {
+            self.toast = Some(messages::NO_CHANGES.to_string());
+            return;
+        }
+        self.dialog = Some(Dialog::DiffPreview);
+    }
+
+    /// 변경 내역을 파일별로 묶는다. 각 줄은 `"{path}: {old} → {new}"`다.
+    pub fn diff_sections(&self) -> Vec<(String, Vec<String>)> {
+        let Some(session) = &self.session else {
+            return Vec::new();
+        };
+        session
+            .diff_preview()
+            .into_iter()
+            .map(|d| {
+                let lines = d
+                    .changes
+                    .iter()
+                    .map(|c| messages::diff_line(&c.path, &c.old_text, &c.new_text))
+                    .collect();
+                (d.file, lines)
+            })
+            .collect()
+    }
+
+    /// 변경 내역 대화상자에서 [저장]을 눌렀을 때. 세션이 백업한 뒤 쓴다.
+    /// 충돌한 파일이 있으면 충돌 대화상자를, 아니면 결과 대화상자를 띄운다.
+    pub fn confirm_save(&mut self) {
+        if self.dialog != Some(Dialog::DiffPreview) {
+            return;
+        }
+        let Some(session) = self.session.as_mut() else {
+            self.dialog = None;
+            return;
+        };
+        let report = session.save();
+        let mut text = messages::save_summary(&report);
+        for (file, r) in &report.results {
+            text.push('\n');
+            text.push_str(&messages::save_result(file, r));
+        }
+        tracing::info!("저장 결과: {text}");
+        self.dialog = Some(if report.has_conflict() {
+            Dialog::Conflict
+        } else {
+            Dialog::SaveResult(text.clone())
+        });
+        self.last_save_text = Some(text);
+    }
+
+    /// 충돌 대화상자에서 [다시 불러오기(편집 버림)]를 눌렀을 때. 편집을 모두 버리고
+    /// 디스크에서 다시 읽는다. 읽지 못하면 세션은 그대로이고 알림을 띄운다.
+    pub fn reload_after_conflict(&mut self) {
+        self.dialog = None;
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        match session.reload_discarding() {
+            Ok(()) => self.reset_view(),
+            Err(e) => {
+                tracing::warn!("다시 불러오기 실패: {e}");
+                self.toast = Some(messages::session_error(&e));
+            }
+        }
+    }
+
+    /// 창 닫기 요청. 변경이 남아 있으면 확인 대화상자를 띄운다.
+    pub fn request_close(&mut self) -> CloseDecision {
+        let decision = close_guard(self.pending_count());
+        if decision == CloseDecision::AskConfirm {
+            self.dialog = Some(Dialog::CloseConfirm);
+        }
+        decision
+    }
+
+    /// 열린 대화상자를 취소로 닫는다(Esc, [취소], 결과 대화상자의 [확인]).
+    pub fn cancel_dialog(&mut self) {
+        self.dialog = None;
     }
 
     /// 탐색기로 백업 폴더를 연다. 실패하면 `toast`에 넣는다.
@@ -358,15 +504,21 @@ impl AppState {
         }
     }
 
-    /// 프로필이 바뀐 뒤(대화상자 계층이 전환한 뒤) 목록과 선택을 다시 맞춘다.
+    /// 프로필이 바뀐 뒤 목록과 선택을 다시 맞춘다.
     pub fn refresh_after_profile_change(&mut self) {
         if let Some(root) = &self.root {
             self.profiles = read_profiles(root);
         }
+        self.reset_view();
+    }
+
+    /// 세션 내용이 통째로 바뀐 뒤 선택, 펼침, 입력 오류를 비우고 뷰에 편집기를 버리라고 알린다.
+    fn reset_view(&mut self) {
         self.selected_file = None;
         self.trees.clear();
         self.scroll_to = None;
         self.input_errors.clear();
+        self.view_generation += 1;
     }
 
     /// 알림을 꺼내고 비운다. 화면이 한 번 보여 준 뒤 다시 띄우지 않는다.

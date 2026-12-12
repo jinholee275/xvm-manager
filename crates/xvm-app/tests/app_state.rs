@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, ValueType};
-use xvm_app::app_state::{AppState, Dialog, FileEntry, file_label, window_title};
+use xvm_app::app_state::{
+    AppState, CloseDecision, Dialog, FileEntry, close_guard, file_label, window_title,
+};
 use xvm_app::env::{AppPaths, RunMode};
 use xvm_app::input_rules::parse_number_input;
 use xvm_app::messages::{self, GAME_RUNNING_BANNER};
@@ -224,6 +226,8 @@ fn profile_switch_request() {
 #[test]
 fn diff_preview_request_and_banner() {
     let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    app.set_value(&p("hangar.showBuyPremiumButton"), NewValue::Bool(false));
     app.open_diff_preview();
     assert_eq!(app.dialog, Some(Dialog::DiffPreview));
     assert_eq!(app.banner(), None);
@@ -409,4 +413,299 @@ fn commit_input_at_other_file_and_current_display() {
     );
     assert_eq!(app.pending_count(), 1);
     assert!(app.input_errors.is_empty());
+}
+
+// ---- Task 9: 저장 흐름과 대화상자 ----
+
+const PREMIUM: &str = "hangar.showBuyPremiumButton";
+
+/// `alt` 프로필(default 사본)이 있는 루트로 앱을 연다.
+fn open_app_with_alt() -> (TempDir, PathBuf, AppState) {
+    let (tmp, src, paths) = home_with(|src| copy_dir(&src.join("default"), &src.join("alt")));
+    let app = AppState::open(paths, &[], true);
+    assert!(app.open_error.is_none(), "{:?}", app.open_error);
+    (tmp, src, app)
+}
+
+fn edit_premium(app: &mut AppState) {
+    app.select_file("hangar.xc");
+    app.set_value(&p(PREMIUM), NewValue::Bool(false));
+    assert_eq!(app.pending_count(), 1);
+}
+
+fn backup_dirs(app: &AppState) -> Vec<PathBuf> {
+    let Ok(rd) = fs::read_dir(&app.paths.backups_dir) else {
+        return Vec::new();
+    };
+    rd.map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .collect()
+}
+
+fn sandbox_file(app: &AppState, rel: &str) -> PathBuf {
+    app.paths.sandbox_root.join(rel)
+}
+
+#[test]
+fn close_guard_by_pending_count() {
+    assert_eq!(close_guard(0), CloseDecision::CloseNow);
+    assert_eq!(close_guard(3), CloseDecision::AskConfirm);
+}
+
+#[test]
+fn request_close_asks_only_with_changes() {
+    let (_tmp, _src, mut app) = open_app();
+    assert_eq!(app.request_close(), CloseDecision::CloseNow);
+    assert_eq!(app.dialog, None);
+    edit_premium(&mut app);
+    assert_eq!(app.request_close(), CloseDecision::AskConfirm);
+    assert_eq!(app.dialog, Some(Dialog::CloseConfirm));
+    app.cancel_dialog();
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn diff_preview_without_changes_shows_toast() {
+    let (_tmp, _src, mut app) = open_app();
+    app.open_diff_preview();
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.toast.as_deref(), Some(messages::NO_CHANGES));
+    assert_eq!(messages::NO_CHANGES, "저장할 변경이 없습니다.");
+}
+
+#[test]
+fn diff_sections_group_by_file() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    app.commit_input(&alpha, ValueType::Number { quoted: false }, "55");
+    let sections = app.diff_sections();
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0].0, "hangar.xc");
+    assert_eq!(sections[0].1.len(), 2);
+    assert!(
+        sections[0].1.contains(&format!("{PREMIUM}: true → false")),
+        "{:?}",
+        sections[0].1
+    );
+    assert!(sections[0].1.contains(&format!("{alpha}: 70 → 55")));
+}
+
+#[test]
+fn diff_line_format() {
+    assert_eq!(messages::diff_line(&p("a.b"), "1", "2"), "a.b: 1 → 2");
+}
+
+#[test]
+fn open_diff_preview_does_not_replace_open_dialog() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    app.dialog = Some(Dialog::Conflict);
+    app.open_diff_preview();
+    assert_eq!(app.dialog, Some(Dialog::Conflict));
+}
+
+#[test]
+fn undo_redo_blocked_while_dialog_open() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    app.open_diff_preview();
+    app.undo();
+    assert_eq!(app.pending_count(), 1);
+    app.cancel_dialog();
+    app.undo();
+    assert_eq!(app.pending_count(), 0);
+    app.dialog = Some(Dialog::CloseConfirm);
+    app.redo();
+    assert_eq!(app.pending_count(), 0);
+    app.cancel_dialog();
+    app.redo();
+    assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn confirm_save_writes_only_sandbox_and_backs_up() {
+    let (_tmp, src, mut app) = open_app();
+    let src_before = fs::read(src.join("default/hangar.xc")).unwrap();
+    let sandbox = sandbox_file(&app, "default/hangar.xc");
+    let sandbox_before = fs::read(&sandbox).unwrap();
+    assert_eq!(src_before, sandbox_before);
+    let backups_before = backup_dirs(&app).len();
+
+    edit_premium(&mut app);
+    app.open_diff_preview();
+    app.confirm_save();
+
+    let expected = "1개 파일 저장, 0개 실패\nhangar.xc: 저장했습니다.";
+    assert_eq!(app.dialog, Some(Dialog::SaveResult(expected.into())));
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(entry(&app.file_entries(), "hangar.xc").label, "hangar.xc");
+    assert_eq!(messages::pending_status(app.pending_count()), "변경 0건");
+
+    let sandbox_after = fs::read(&sandbox).unwrap();
+    assert_ne!(sandbox_after, sandbox_before);
+    assert_eq!(fs::read(src.join("default/hangar.xc")).unwrap(), src_before);
+    assert_eq!(backup_dirs(&app).len(), backups_before + 1);
+    assert_eq!(
+        app.current_display("hangar.xc", &p(PREMIUM)).as_deref(),
+        Some("false")
+    );
+}
+
+#[test]
+fn confirm_save_conflict_leaves_file_untouched() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    let sandbox = sandbox_file(&app, "default/hangar.xc");
+    let mut bytes = fs::read(&sandbox).unwrap();
+    bytes.push(b' ');
+    fs::write(&sandbox, &bytes).unwrap();
+
+    app.open_diff_preview();
+    app.confirm_save();
+
+    assert_eq!(app.dialog, Some(Dialog::Conflict));
+    assert_eq!(fs::read(&sandbox).unwrap(), bytes);
+    assert_eq!(app.pending_count(), 1);
+    let text = app.last_save_text.clone().unwrap();
+    assert!(text.starts_with("0개 파일 저장, 1개 실패"), "{text}");
+    assert!(
+        text.contains("hangar.xc: 다른 프로그램이 파일을 바꿨습니다"),
+        "{text}"
+    );
+}
+
+#[test]
+fn reload_after_conflict_discards_edits_and_resets_view() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    app.commit_input(&alpha, ValueType::Number { quoted: false }, "x");
+    assert!(!app.input_errors.is_empty());
+    let sandbox = sandbox_file(&app, "default/hangar.xc");
+    let mut bytes = fs::read(&sandbox).unwrap();
+    bytes.push(b' ');
+    fs::write(&sandbox, &bytes).unwrap();
+    app.open_diff_preview();
+    app.confirm_save();
+    assert_eq!(app.dialog, Some(Dialog::Conflict));
+    let generation = app.view_generation;
+
+    app.reload_after_conflict();
+
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 0);
+    assert!(!app.can_undo());
+    assert_eq!(app.selected_file, None);
+    assert!(app.trees.is_empty());
+    assert!(app.input_errors.is_empty());
+    assert!(app.view_generation > generation);
+    assert_eq!(fs::read(&sandbox).unwrap(), bytes);
+    // 다시 불러온 뒤에는 바뀐 디스크 내용 기준으로 저장할 수 있다.
+    edit_premium(&mut app);
+    app.open_diff_preview();
+    app.confirm_save();
+    assert!(matches!(app.dialog, Some(Dialog::SaveResult(_))));
+}
+
+#[test]
+fn switch_prompt_text() {
+    assert_eq!(
+        messages::switch_profile_prompt("alt"),
+        "'alt' 프로필로 전환합니다. xvm.xc를 바꾸기 전에 백업합니다."
+    );
+}
+
+#[test]
+fn switch_dirty_shows_toast_without_dialog() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    edit_premium(&mut app);
+    app.request_profile_switch("alt");
+    assert_eq!(app.dialog, None);
+    assert_eq!(
+        app.toast.as_deref(),
+        Some(messages::session_error(&SessionError::Dirty).as_str())
+    );
+}
+
+#[test]
+fn switch_clean_confirms_and_changes_profile() {
+    let (_tmp, src, mut app) = open_app_with_alt();
+    assert_eq!(app.profiles, vec!["alt".to_string(), "default".to_string()]);
+    let src_boot = fs::read(src.join("xvm.xc")).unwrap();
+    app.select_file("hangar.xc");
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    app.commit_input(&alpha, ValueType::Number { quoted: false }, "x");
+    let generation = app.view_generation;
+    let backups_before = backup_dirs(&app).len();
+
+    app.request_profile_switch("alt");
+    assert_eq!(app.dialog, Some(Dialog::SwitchProfile("alt".into())));
+    app.confirm_switch();
+
+    assert_eq!(app.dialog, None);
+    assert!(app.toast.is_none(), "{:?}", app.toast);
+    assert_eq!(app.session.as_ref().unwrap().profile(), "alt");
+    assert_eq!(app.title(), "XVM Manager — alt (샌드박스)");
+    assert_eq!(app.selected_file, None);
+    assert!(app.trees.is_empty());
+    assert!(app.input_errors.is_empty());
+    assert!(app.view_generation > generation);
+    assert_eq!(backup_dirs(&app).len(), backups_before + 1);
+    let boot = fs::read_to_string(sandbox_file(&app, "xvm.xc")).unwrap();
+    assert!(boot.contains("alt/@xvm.xc"), "{boot}");
+    assert_eq!(fs::read(src.join("xvm.xc")).unwrap(), src_boot);
+}
+
+#[test]
+fn switch_unknown_profile_keeps_session() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    app.request_profile_switch("nope");
+    app.confirm_switch();
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.session.as_ref().unwrap().profile(), "default");
+    assert!(app.toast.is_some());
+}
+
+#[test]
+fn switch_backup_incomplete_keeps_switch_and_warns() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    app.select_file("hangar.xc");
+    app.dialog = Some(Dialog::SwitchProfile("alt".into()));
+    let generation = app.view_generation;
+    let err = SessionError::SwitchedBackupIncomplete("manifest".into());
+    let expected = messages::session_error(&err);
+    app.finish_switch(Err(err));
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.toast.as_deref(), Some(expected.as_str()));
+    assert_eq!(app.selected_file, None);
+    assert!(app.view_generation > generation);
+}
+
+#[test]
+fn cancel_switch_keeps_profile() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    app.request_profile_switch("alt");
+    app.cancel_dialog();
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.session.as_ref().unwrap().profile(), "default");
+}
+
+#[test]
+fn edits_blocked_while_dialog_open() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    app.open_diff_preview();
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    app.commit_input(&alpha, ValueType::Number { quoted: false }, "55");
+    assert_eq!(app.pending_count(), 1);
+    app.set_value(&p(PREMIUM), NewValue::Bool(true));
+    assert_eq!(
+        app.diff_sections(),
+        vec![(
+            "hangar.xc".to_string(),
+            vec![format!("{PREMIUM}: true → false")]
+        )]
+    );
 }

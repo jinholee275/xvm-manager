@@ -102,6 +102,36 @@ pub const TREE_PLACEHOLDER: &str = "왼쪽에서 파일을 고르세요.";
 pub const OPEN_FAILED_TITLE: &str = "XVM 설정을 열지 못했습니다.";
 pub const NOTHING_WRITTEN: &str = "아무 파일도 변경하지 않았습니다.";
 
+/// 변경이 없는데 변경 내역 보기나 저장을 눌렀을 때.
+pub const NO_CHANGES: &str = "저장할 변경이 없습니다.";
+
+pub const DIALOG_DIFF_TITLE: &str = "변경 내역";
+pub const DIALOG_SAVE_RESULT_TITLE: &str = "저장 결과";
+pub const DIALOG_CONFLICT_TITLE: &str = "저장 충돌";
+pub const DIALOG_CONFLICT_BODY: &str = "앱이 파일을 읽은 뒤 다른 프로그램이 파일을 바꿔 저장하지 못한 파일이 있습니다. 다시 불러오면 지금까지의 편집을 버리고 디스크의 내용을 읽습니다.";
+pub const DIALOG_SWITCH_TITLE: &str = "프로필 전환";
+pub const DIALOG_CLOSE_TITLE: &str = "저장하지 않은 변경";
+pub const BUTTON_CANCEL: &str = "취소";
+pub const BUTTON_OK: &str = "확인";
+pub const BUTTON_SWITCH: &str = "전환";
+pub const BUTTON_RELOAD_DISCARD: &str = "다시 불러오기(편집 버림)";
+pub const BUTTON_CLOSE_WITHOUT_SAVE: &str = "저장하지 않고 닫기";
+
+/// 변경 내역 한 줄: `"{path}: {old} → {new}"`.
+pub fn diff_line(path: &xc_core::NodePath, old: &str, new: &str) -> String {
+    format!("{path}: {old} → {new}")
+}
+
+/// 프로필 전환 확인 문구.
+pub fn switch_profile_prompt(name: &str) -> String {
+    format!("'{name}' 프로필로 전환합니다. xvm.xc를 바꾸기 전에 백업합니다.")
+}
+
+/// 창을 닫을 때 저장하지 않은 변경이 남아 있다는 문구.
+pub fn close_confirm_body(pending: usize) -> String {
+    format!("저장하지 않은 변경 {pending}건이 있습니다. 저장하지 않고 닫으면 변경 내용을 잃습니다.")
+}
+
 /// 오류 창에 보이는 설정 파일 경로 줄.
 pub fn config_file_line(path: &std::path::Path) -> String {
     format!("설정 파일: {}", path.display())
