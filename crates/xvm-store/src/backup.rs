@@ -58,6 +58,24 @@ fn is_timestamp_dir(name: &str) -> bool {
     }
 }
 
+/// `base/stem`, 이미 있으면 `stem-1`, `stem-2`, ... 를 만들어 돌려준다.
+fn unique_dir(base: &Path, stem: &str) -> Result<PathBuf, StoreError> {
+    let mut n = 0u32;
+    loop {
+        let name = if n == 0 {
+            stem.to_string()
+        } else {
+            format!("{stem}-{n}")
+        };
+        let dir = base.join(name);
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(StoreError::io(dir, e)),
+        }
+    }
+}
+
 /// 백업 폴더 모음(`initial`과 타임스탬프 폴더들).
 #[derive(Debug, Clone)]
 pub struct BackupStore {
@@ -90,33 +108,25 @@ impl BackupStore {
     }
 
     /// 새 타임스탬프 백업 세션을 시작한다.
-    pub fn begin(&self) -> Result<BackupSession, StoreError> {
+    pub fn begin(&self, root: &XvmRoot) -> Result<BackupSession, StoreError> {
         fs::create_dir_all(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
-        let base = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f").to_string();
-        let mut n = 0u32;
-        loop {
-            let name = if n == 0 {
-                base.clone()
-            } else {
-                format!("{base}-{n}")
-            };
-            let dir = self.dir.join(name);
-            match fs::create_dir(&dir) {
-                Ok(()) => {
-                    return Ok(BackupSession {
-                        store: self.clone(),
-                        dir,
-                        entries: Vec::new(),
-                    });
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
-                Err(e) => return Err(StoreError::io(dir, e)),
-            }
-        }
+        let stem = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f").to_string();
+        let dir = unique_dir(&self.dir, &stem)?;
+        Ok(BackupSession {
+            store: self.clone(),
+            dir,
+            root: root.path().to_string_lossy().into_owned(),
+            entries: Vec::new(),
+        })
     }
 
     /// `initial`을 뺀 타임스탬프 폴더 중 이름순으로 최근 `keep`개만 남긴다.
     pub fn prune(&self, keep: usize) -> Result<(), StoreError> {
+        self.prune_excluding(keep, None)
+    }
+
+    /// `prune`과 같지만 `protect` 폴더는 어떤 경우에도 지우지 않는다.
+    fn prune_excluding(&self, keep: usize, protect: Option<&Path>) -> Result<(), StoreError> {
         let rd = fs::read_dir(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
         let mut names = Vec::new();
         for ent in rd {
@@ -133,6 +143,9 @@ impl BackupStore {
         let remove = names.len().saturating_sub(keep);
         for name in &names[..remove] {
             let p = self.dir.join(name);
+            if protect == Some(p.as_path()) {
+                continue;
+            }
             fs::remove_dir_all(&p).map_err(|e| StoreError::io(p, e))?;
         }
         Ok(())
@@ -184,6 +197,7 @@ fn copy_xc(
 pub struct BackupSession {
     store: BackupStore,
     dir: PathBuf,
+    root: String,
     entries: Vec<(String, String)>,
 }
 
@@ -211,8 +225,24 @@ impl BackupSession {
             .into_iter()
             .map(|(path, sha256)| Entry { path, sha256 })
             .collect();
-        write_manifest(&self.dir, "", entries)?;
-        self.store.prune(KEEP)?;
+        write_manifest(&self.dir, &self.root, entries)?;
+        self.store.prune_excluding(KEEP, Some(&self.dir))?;
         Ok(self.dir)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unique_dir_appends_suffix_on_collision() {
+        let t = tempfile::TempDir::new().unwrap();
+        fs::create_dir(t.path().join("s")).unwrap();
+        fs::create_dir(t.path().join("s-1")).unwrap();
+        let d = unique_dir(t.path(), "s").unwrap();
+        assert_eq!(d, t.path().join("s-2"));
+        assert!(d.is_dir());
     }
 }

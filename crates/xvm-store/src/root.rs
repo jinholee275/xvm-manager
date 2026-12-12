@@ -46,21 +46,23 @@ impl XvmRoot {
     pub fn resolve(&self, rel: &str) -> Result<PathBuf, StoreError> {
         validate_rel(rel)?;
         let joined = self.path.join(rel);
-        let canon = if joined.exists() {
-            fs::canonicalize(&joined).map_err(|e| StoreError::io(&joined, e))?
+        // 끊어진 심볼릭 링크/정션은 exists()가 false이므로 symlink_metadata로 따로 막는다.
+        let canon = if fs::symlink_metadata(&joined).is_ok() {
+            fs::canonicalize(&joined).map_err(|_| StoreError::OutsideRoot(rel.to_string()))?
         } else {
             let (Some(parent), Some(name)) = (joined.parent(), joined.file_name()) else {
                 return Err(StoreError::OutsideRoot(rel.to_string()));
             };
             // 부모가 없으면 가장 가까운 존재하는 조상을 기준으로 검사한다.
             let mut anc = parent;
-            while !anc.exists() {
+            while fs::symlink_metadata(anc).is_err() {
                 match anc.parent() {
                     Some(p) => anc = p,
                     None => return Err(StoreError::OutsideRoot(rel.to_string())),
                 }
             }
-            let canon_anc = fs::canonicalize(anc).map_err(|e| StoreError::io(anc, e))?;
+            let canon_anc =
+                fs::canonicalize(anc).map_err(|_| StoreError::OutsideRoot(rel.to_string()))?;
             if !canon_anc.starts_with(&self.path) {
                 return Err(StoreError::OutsideRoot(rel.to_string()));
             }
