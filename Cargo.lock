@@ -7601,6 +7601,9 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "xc-core",
+ "xvm-session",
+ "xvm-store",
 ]
 
 [[package]]
