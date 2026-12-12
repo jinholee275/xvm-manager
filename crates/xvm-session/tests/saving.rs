@@ -389,3 +389,64 @@ fn switch_profile_unreadable_target_writes_nothing() {
     assert_eq!(s.files().count(), 46);
     assert!(backup_sessions(&tmp).is_empty());
 }
+
+#[test]
+fn bom_crlf_file_saves_only_edited_token() {
+    let (tmp, xvm) = common::temp_xvm();
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/synthetic/bom_crlf.xc");
+    let disk = xvm.join("default/bomcrlf.xc");
+    fs::copy(&fixture, &disk).unwrap();
+    let original = fs::read(&disk).unwrap();
+    let original_str = String::from_utf8(original.clone()).unwrap();
+    assert!(original.starts_with(&[0xEF, 0xBB, 0xBF]));
+    let crlf = original_str.matches("\r\n").count();
+    assert!(crlf > 0);
+
+    let mut s = open_at(&xvm, &tmp);
+    s.set_value(
+        "bomcrlf.xc",
+        &NodePath::from_dotted("n"),
+        NewValue::Number("90".into()),
+    )
+    .unwrap();
+    let report = s.save();
+
+    assert!(report.all_saved(), "{report:?}");
+    let after = fs::read(&disk).unwrap();
+    let expected = replaced_once(&original_str, "\"n\": \"100\"", "\"n\": \"90\"");
+    assert_eq!(after, expected.as_bytes());
+    assert!(after.starts_with(&[0xEF, 0xBB, 0xBF]));
+    assert_eq!(
+        String::from_utf8(after).unwrap().matches("\r\n").count(),
+        crlf
+    );
+}
+
+#[test]
+fn backup_finish_failure_is_reported_neutrally() {
+    let (tmp, _xvm, mut s) = open();
+    // 정리 대상이 될 오래된 백업 폴더를 보관 한도보다 많이 만들고, 가장 오래된 폴더의 파일을
+    // 잠가 정리(prune)가 실패하게 한다.
+    let backups = tmp.path().join("backups");
+    for n in 0..60 {
+        fs::create_dir_all(backups.join(format!("20000101-000000-000-{n:02}"))).unwrap();
+    }
+    let oldest = backups.join("20000101-000000-000-00/locked.xc");
+    fs::write(&oldest, b"x").unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&oldest)
+        .unwrap();
+
+    s.set_value("hangar.xc", &key(), NewValue::Bool(false))
+        .unwrap();
+    let report = s.save();
+    drop(lock);
+
+    assert!(report.all_saved(), "{report:?}");
+    let msg = report.backup_error.expect("정리 실패가 보고돼야 한다");
+    assert!(msg.contains("백업 기록을 마무리하지 못했습니다"), "{msg}");
+    assert!(!msg.contains("manifest"), "{msg}");
+}

@@ -99,7 +99,7 @@ impl Session {
             backup.close()
         };
         let backup_error = end.err().map(|e| {
-            format!("백업 기록(manifest)을 마무리하지 못했습니다: {e}. 파일별 저장 결과는 그대로이고, 백업 폴더에 기록된 원본 사본은 남아 있습니다")
+            format!("백업 기록을 마무리하지 못했습니다: {e}. 파일별 저장 결과는 그대로이고, 백업 폴더에 기록된 원본 사본은 남아 있습니다")
         });
 
         if saved_any {
@@ -151,7 +151,9 @@ impl Session {
                 }
             };
 
-        // verify가 돌려준 문서는 방금 쓴 바이트를 다시 파싱한 결과다.
+        // verify가 돌려준 문서는 방금 쓴 바이트를 다시 파싱한 결과다. fingerprint도 디스크를 다시
+        // 읽은 값이 아니라 이 바이트를 기준으로 만든 것이라, 그사이 다른 프로그램이 쓴 변경은
+        // 다음 저장에서 Conflict로 드러난다.
         let descriptions = extract(&new_doc);
         self.files.insert(
             name.to_string(),
