@@ -1,10 +1,11 @@
 //! 왼쪽 사이드바: 검색창과 파일 목록.
 
 use gpui::{
-    Context, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    Context, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 use gpui_component::input::Input;
+use gpui_component::scroll::ScrollableElement;
 use gpui_component::{ActiveTheme, v_flex};
 
 use super::MainView;
@@ -48,11 +49,19 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
         .border_r_1()
         .border_color(border)
         .child(div().p_2().child(Input::new(&view.search)))
+        // 목록은 휠로 스크롤하고 세로 스크롤바를 보인다. 목록을 누르기 직전에 포커스를
+        // 창 루트로 옮겨 단축키가 계속 동작하게 한다.
         .child(
             div()
                 .id("file-list")
                 .flex_1()
-                .overflow_y_scroll()
-                .children(items),
+                .min_h_0()
+                .capture_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                    if ev.button == MouseButton::Left {
+                        this.focus_root_on_mouse_down(window, cx);
+                    }
+                }))
+                .children(items)
+                .overflow_y_scrollbar(),
         )
 }

@@ -6,12 +6,14 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use xc_core::{NewValue, NodePath};
+use xc_core::{Location, NewValue, NodePath, ValueType};
 use xvm_session::{Session, SessionError};
 use xvm_store::{BackupStore, XvmRoot, list_profiles};
 
 use crate::env::{AppConfig, AppPaths, EnvError, RunMode, resolve_root};
+use crate::input_rules::{normalize_color_input, parse_number_input};
 use crate::messages;
+use crate::row_text::display_value;
 use crate::tree_model::TreeState;
 
 /// 창 제목의 앱 이름.
@@ -87,6 +89,10 @@ pub struct AppState {
     /// 다음 화면 갱신 때 한 번 보여 줄 알림.
     pub toast: Option<String>,
     pub dialog: Option<Dialog>,
+    /// 다음 화면 갱신 때 트리가 이 경로의 행으로 스크롤한다(`go_to`가 요청).
+    pub scroll_to: Option<NodePath>,
+    /// 편집기 입력 오류(파일, 경로별). 다음 편집까지 입력창 아래에 보인다.
+    pub input_errors: HashMap<(String, NodePath), String>,
 }
 
 impl AppState {
@@ -131,6 +137,8 @@ impl AppState {
             game_running: false,
             toast: None,
             dialog: None,
+            scroll_to: None,
+            input_errors: HashMap::new(),
         }
     }
 
@@ -194,12 +202,117 @@ impl AppState {
 
     /// 선택한 파일의 `path` 값을 바꾼다. 실패하면 `toast`에 한국어 메시지를 넣는다.
     pub fn set_value(&mut self, path: &NodePath, v: NewValue) {
-        let (Some(session), Some(file)) = (self.session.as_mut(), self.selected_file.as_deref())
-        else {
+        if let Some(file) = self.selected_file.clone() {
+            self.set_value_at(&file, path, v);
+        }
+    }
+
+    /// `file`의 `path` 값을 바꾼다. 실패하면 `toast`에 한국어 메시지를 넣는다.
+    pub fn set_value_at(&mut self, file: &str, path: &NodePath, v: NewValue) {
+        let Some(session) = self.session.as_mut() else {
             return;
         };
         if let Err(e) = session.set_value(file, path, v) {
             self.toast = Some(messages::session_error(&e));
+        }
+    }
+
+    /// 선택한 파일 트리에서 컨테이너 `path`를 펼치거나 접는다.
+    pub fn toggle(&mut self, path: &NodePath) {
+        if let Some(file) = &self.selected_file {
+            self.trees.entry(file.clone()).or_default().toggle(path);
+        }
+    }
+
+    /// `target` 파일을 선택하고 그 경로가 보이도록 조상을 펼친 뒤 스크롤을 요청한다.
+    /// 세션에 없는 파일이면 아무것도 하지 않는다.
+    pub fn go_to(&mut self, target: &Location) {
+        self.select_file(&target.file);
+        if self.selected_file.as_deref() != Some(target.file.as_str()) {
+            return;
+        }
+        self.trees
+            .entry(target.file.clone())
+            .or_default()
+            .reveal(&target.path);
+        self.scroll_to = Some(target.path.clone());
+    }
+
+    /// 스크롤 요청을 꺼내고 비운다.
+    pub fn take_scroll_to(&mut self) -> Option<NodePath> {
+        self.scroll_to.take()
+    }
+
+    /// 선택한 파일의 머리 설명.
+    pub fn file_description(&self) -> Option<String> {
+        let file = self.selected_file.as_deref()?;
+        self.session
+            .as_ref()?
+            .files()
+            .find(|f| f.name == file)?
+            .descriptions
+            .file
+            .clone()
+    }
+
+    /// `file`의 `path` 값을 편집기에 보일 글자로 돌려준다(pending 편집이 있으면 그 값).
+    pub fn current_display(&self, file: &str, path: &NodePath) -> Option<String> {
+        let session = self.session.as_ref()?;
+        if let Some(t) = session.pending_text(file, path) {
+            return Some(display_value(t));
+        }
+        let loaded = session.files().find(|f| f.name == file)?;
+        let doc = loaded.doc.as_ref().ok()?;
+        doc.get(path).map(|n| display_value(doc.text(n.span)))
+    }
+
+    /// 선택한 파일에서 편집기 입력을 확정한다. `commit_input_at` 참고.
+    pub fn commit_input(&mut self, path: &NodePath, ty: ValueType, input: &str) {
+        if let Some(file) = self.selected_file.clone() {
+            self.commit_input_at(&file, path, ty, input);
+        }
+    }
+
+    /// 편집기 입력을 확정한다. 지금 보이는 값과 같으면 아무것도 하지 않는다.
+    /// 숫자·색상 입력이 틀리면 값을 바꾸지 않고 `input_errors`에 문구를 남긴다.
+    /// 포커스 이탈은 파일을 바꾼 뒤에 올 수 있으므로 파일을 직접 받는다.
+    pub fn commit_input_at(&mut self, file: &str, path: &NodePath, ty: ValueType, input: &str) {
+        let key = (file.to_string(), path.clone());
+        if self.current_display(file, path).as_deref() == Some(input) {
+            self.input_errors.remove(&key);
+            return;
+        }
+        let value = match ty {
+            ValueType::Number { .. } => parse_number_input(input).map(NewValue::Number),
+            ValueType::Color => normalize_color_input(input).map(NewValue::Color),
+            ValueType::Text => Ok(NewValue::Text(input.to_string())),
+            ValueType::Bool | ValueType::Null | ValueType::Macro | ValueType::Container => {
+                return;
+            }
+        };
+        match value {
+            Ok(v) => {
+                self.input_errors.remove(&key);
+                self.set_value_at(file, path, v);
+            }
+            Err(msg) => {
+                self.input_errors.insert(key, msg);
+            }
+        }
+    }
+
+    /// 선택한 파일 `path`의 입력 오류 문구.
+    pub fn input_error(&self, path: &NodePath) -> Option<&str> {
+        let file = self.selected_file.clone()?;
+        self.input_errors
+            .get(&(file, path.clone()))
+            .map(String::as_str)
+    }
+
+    /// 입력창 내용이 바뀌면 오류 문구를 지운다.
+    pub fn clear_input_error(&mut self, path: &NodePath) {
+        if let Some(file) = self.selected_file.clone() {
+            self.input_errors.remove(&(file, path.clone()));
         }
     }
 
@@ -252,6 +365,8 @@ impl AppState {
         }
         self.selected_file = None;
         self.trees.clear();
+        self.scroll_to = None;
+        self.input_errors.clear();
     }
 
     /// 알림을 꺼내고 비운다. 화면이 한 번 보여 준 뒤 다시 띄우지 않는다.

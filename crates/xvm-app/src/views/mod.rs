@@ -1,13 +1,17 @@
 //! 앱 창의 GPUI 뷰. 상태와 규칙은 `xvm_app::app_state`에 있고, 여기서는 그리기와 입력 연결만 한다.
 
+mod editors;
 mod sidebar;
 mod status;
+mod tree_view;
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyBinding,
-    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, actions, div, px,
+    ParentElement, Render, SharedString, Styled, Subscription, Task, UniformListScrollHandle,
+    Window, actions, div, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::notification::Notification;
@@ -16,6 +20,7 @@ use gpui_component::{ActiveTheme, IndexPath, WindowExt, h_flex, v_flex};
 use xvm_app::app_state::AppState;
 use xvm_app::game::{SysinfoProbe, game_running};
 use xvm_app::messages;
+use xvm_app::tree_model::FileView;
 
 /// 창 수준 단축키 문맥 이름.
 const KEY_CONTEXT: &str = "XvmManager";
@@ -43,6 +48,13 @@ pub struct MainView {
     focus: FocusHandle,
     /// 마지막으로 창에 적용한 제목. 바뀔 때만 다시 적용한다.
     applied_title: String,
+    /// 선택한 파일의 행. 상태가 바뀐 뒤(`tree_dirty`) 한 번만 다시 만든다.
+    tree: Option<Rc<FileView>>,
+    tree_dirty: bool,
+    /// 지금 `tree`가 보이는 파일. 파일이 바뀌면 맨 위로 스크롤한다.
+    shown_file: Option<String>,
+    tree_scroll: UniformListScrollHandle,
+    editors: editors::Editors,
     _subscriptions: Vec<Subscription>,
     _game_poll: Task<()>,
 }
@@ -91,6 +103,11 @@ impl MainView {
             search,
             profile_select,
             focus,
+            tree: None,
+            tree_dirty: true,
+            shown_file: None,
+            tree_scroll: UniformListScrollHandle::new(),
+            editors: editors::Editors::default(),
             _subscriptions: subscriptions,
             _game_poll: game_poll,
         }
@@ -98,6 +115,7 @@ impl MainView {
 
     /// 상태가 바뀐 뒤 공통 처리: 알림을 한 번 띄우고, 제목을 맞추고, 다시 그린다.
     pub(crate) fn after_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tree_dirty = true;
         if let Some(msg) = self.state.take_toast() {
             window.push_notification(Notification::warning(msg), cx);
         }
@@ -145,6 +163,7 @@ impl MainView {
     ) {
         if let InputEvent::Change = event {
             self.state.filter = state.read(cx).value().to_string();
+            self.tree_dirty = true;
             cx.notify();
         }
     }
@@ -246,7 +265,8 @@ impl Render for MainView {
         if self.state.session.is_none() {
             return self.render_error(cx);
         }
-        let muted = cx.theme().muted_foreground;
+        self.refresh_tree();
+        let tree = self.render_tree(cx);
         v_flex()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
@@ -262,15 +282,7 @@ impl Render for MainView {
                     .w_full()
                     .overflow_hidden()
                     .child(sidebar::render(self, cx))
-                    // 가운데 트리 자리. 트리는 다음 단계에서 그린다.
-                    .child(
-                        div()
-                            .flex_1()
-                            .h_full()
-                            .p_4()
-                            .text_color(muted)
-                            .child(messages::TREE_PLACEHOLDER),
-                    ),
+                    .child(tree),
             )
             .child(status::render(self, cx))
             .into_any_element()

@@ -4,9 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
-use xc_core::{Location, NewValue, NodePath};
+use xc_core::{Location, NewValue, NodePath, ValueType};
 use xvm_app::app_state::{AppState, Dialog, FileEntry, file_label, window_title};
 use xvm_app::env::{AppPaths, RunMode};
+use xvm_app::input_rules::parse_number_input;
 use xvm_app::messages::{self, GAME_RUNNING_BANNER};
 use xvm_session::SessionError;
 
@@ -252,4 +253,160 @@ fn failed_state_has_no_session() {
     assert!(app.session.is_none());
     assert_eq!(app.open_error.as_deref(), Some("오류"));
     assert_eq!(app.title(), "XVM Manager (샌드박스)");
+}
+
+fn find_path(app: &AppState, file: &str, key: &str) -> NodePath {
+    app.session
+        .as_ref()
+        .unwrap()
+        .search(key)
+        .into_iter()
+        .find(|l| l.file == file && l.path.to_string().ends_with(key))
+        .unwrap()
+        .path
+}
+
+#[test]
+fn go_to_selects_reveals_and_requests_scroll() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("@xvm.xc");
+    let target = Location {
+        file: "hangar.xc".into(),
+        path: p("hangar.showBuyPremiumButton"),
+    };
+    app.go_to(&target);
+    assert_eq!(app.selected_file.as_deref(), Some("hangar.xc"));
+    assert!(app.trees["hangar.xc"].is_expanded(&p("hangar")));
+    assert_eq!(app.take_scroll_to(), Some(target.path.clone()));
+    assert_eq!(app.take_scroll_to(), None);
+}
+
+#[test]
+fn go_to_unknown_file_is_ignored() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    app.go_to(&Location {
+        file: "nope.xc".into(),
+        path: p("a"),
+    });
+    assert_eq!(app.selected_file.as_deref(), Some("hangar.xc"));
+    assert_eq!(app.take_scroll_to(), None);
+}
+
+#[test]
+fn toggle_flips_selected_file_tree() {
+    let (_tmp, _src, mut app) = open_app();
+    app.toggle(&p("hangar"));
+    app.select_file("hangar.xc");
+    app.toggle(&p("hangar"));
+    assert!(app.trees["hangar.xc"].is_expanded(&p("hangar")));
+    app.toggle(&p("hangar"));
+    assert!(!app.trees["hangar.xc"].is_expanded(&p("hangar")));
+}
+
+#[test]
+fn file_description_of_selected_file() {
+    let (_tmp, _src, mut app) = open_app();
+    assert_eq!(app.file_description(), None);
+    app.select_file("hangar.xc");
+    let expected = app
+        .session
+        .as_ref()
+        .unwrap()
+        .files()
+        .find(|f| f.name == "hangar.xc")
+        .unwrap()
+        .descriptions
+        .file
+        .clone();
+    assert!(expected.is_some());
+    assert_eq!(app.file_description(), expected);
+}
+
+#[test]
+fn commit_number_valid_and_invalid() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    let path = find_path(&app, "hangar.xc", "shadow.alpha");
+    app.commit_input(&path, ValueType::Number { quoted: false }, "abc");
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.input_error(&path),
+        Some(parse_number_input("abc").unwrap_err().as_str())
+    );
+    app.commit_input(&path, ValueType::Number { quoted: false }, " 55 ");
+    assert_eq!(app.pending_count(), 1);
+    assert_eq!(app.input_error(&path), None);
+    let s = app.session.as_ref().unwrap();
+    assert_eq!(s.pending_text("hangar.xc", &path), Some("55"));
+}
+
+#[test]
+fn clear_input_error_on_edit() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    let path = find_path(&app, "hangar.xc", "shadow.alpha");
+    app.commit_input(&path, ValueType::Number { quoted: false }, "x");
+    assert!(app.input_error(&path).is_some());
+    app.clear_input_error(&path);
+    assert_eq!(app.input_error(&path), None);
+}
+
+#[test]
+fn commit_unchanged_text_makes_no_edit() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    let path = find_path(&app, "hangar.xc", "lockerIconsFolder");
+    app.commit_input(&path, ValueType::Text, "xvm://res/locker/");
+    assert_eq!(app.pending_count(), 0);
+    assert!(!app.can_undo());
+    app.commit_input(&path, ValueType::Text, "a\"b");
+    let s = app.session.as_ref().unwrap();
+    assert_eq!(s.pending_text("hangar.xc", &path), Some("\"a\\\"b\""));
+}
+
+#[test]
+fn commit_color_keeps_prefix() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    let path = find_path(&app, "hangar.xc", "shadow.color");
+    app.commit_input(&path, ValueType::Color, "#ff6655");
+    let s = app.session.as_ref().unwrap();
+    assert_eq!(s.pending_text("hangar.xc", &path), Some("\"0xFF6655\""));
+    app.commit_input(&path, ValueType::Color, "zz");
+    assert!(app.input_error(&path).is_some());
+    assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn commit_input_at_other_file_and_current_display() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("@xvm.xc");
+    let path = find_path(&app, "hangar.xc", "shadow.alpha");
+    assert_eq!(
+        app.current_display("hangar.xc", &path).as_deref(),
+        Some("70")
+    );
+    app.commit_input_at(
+        "hangar.xc",
+        &path,
+        ValueType::Number { quoted: false },
+        "abc",
+    );
+    assert!(
+        app.input_errors
+            .contains_key(&("hangar.xc".to_string(), path.clone()))
+    );
+    app.commit_input_at(
+        "hangar.xc",
+        &path,
+        ValueType::Number { quoted: false },
+        "71",
+    );
+    assert_eq!(
+        app.current_display("hangar.xc", &path).as_deref(),
+        Some("71")
+    );
+    assert_eq!(app.pending_count(), 1);
+    assert!(app.input_errors.is_empty());
 }
