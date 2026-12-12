@@ -65,6 +65,7 @@ fn save_writes_only_edited_token() {
 
     assert!(report.all_saved(), "{report:?}");
     assert!(!report.has_conflict());
+    assert!(report.backup_error.is_none(), "{report:?}");
     assert_eq!(report.results.len(), 1);
     assert!(matches!(&report.results[0], (f, FileSaveResult::Saved) if f == "hangar.xc"));
     let expected = replaced_once(&original, BOOL_TOKEN, BOOL_TOKEN_NEW);
@@ -339,4 +340,52 @@ fn multi_edit_same_file_with_korean_text() {
         doc.get(&key()).unwrap().value,
         Value::Scalar(Scalar::Bool(false))
     );
+}
+
+/// default를 복사해 alt 프로필을 만든다.
+fn add_alt(xvm: &Path) {
+    common::copy_dir(&xvm.join("default"), &xvm.join("alt"));
+}
+
+#[test]
+fn switch_profile_with_unparsable_files_loads_them_read_only() {
+    let (_tmp, xvm, mut s) = open();
+    add_alt(&xvm);
+    fs::write(xvm.join("alt/bad.xc"), [0xFF, 0xFE, b'{', b'}']).unwrap();
+    fs::write(xvm.join("alt/broken.xc"), "{ \"a\": ").unwrap();
+
+    s.switch_profile("alt").unwrap();
+    assert_eq!(s.profile(), "alt");
+    assert_eq!(s.files().count(), 48);
+    for name in ["bad.xc", "broken.xc"] {
+        assert!(s.files().find(|f| f.name == name).unwrap().doc.is_err());
+        let e = s
+            .set_value(name, &NodePath::from_dotted("a"), NewValue::Bool(true))
+            .unwrap_err();
+        assert!(matches!(e, SessionError::ReadOnlyFile(_)), "{e:?}");
+    }
+    assert!(!s.workspace().docs.contains_key("bad.xc"));
+}
+
+#[test]
+fn switch_profile_unreadable_target_writes_nothing() {
+    let (tmp, xvm, mut s) = open();
+    add_alt(&xvm);
+    let boot = xvm.join("xvm.xc");
+    let boot_before = fs::read(&boot).unwrap();
+
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(xvm.join("alt/hangar.xc"))
+        .unwrap();
+    let r = s.switch_profile("alt");
+    drop(lock);
+
+    let e = r.unwrap_err();
+    assert!(matches!(e, SessionError::Store(_)), "{e:?}");
+    assert_eq!(fs::read(&boot).unwrap(), boot_before);
+    assert_eq!(s.profile(), "default");
+    assert_eq!(s.files().count(), 46);
+    assert!(backup_sessions(&tmp).is_empty());
 }

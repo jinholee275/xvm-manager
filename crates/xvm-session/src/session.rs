@@ -84,10 +84,12 @@ pub(crate) struct Loaded {
 impl Loaded {
     /// `xvm.xc`에서 활성 프로필을 찾고 그 폴더의 `*.xc`를 모두 로드한다.
     pub(crate) fn read(root: &XvmRoot) -> Result<Loaded, SessionError> {
-        let (bytes, _) = read_with_fingerprint(root, BOOT_FILE)?;
-        let boot = String::from_utf8(bytes)
-            .map_err(|_| StoreError::BadBootFile("UTF-8이 아닙니다".into()))?;
-        let profile = active_profile(&boot)?;
+        Self::read_profile(root, read_active_profile(root)?)
+    }
+
+    /// `xvm.xc`를 거치지 않고 `profile` 폴더의 `*.xc`를 모두 로드한다.
+    /// UTF-8이 아니거나 파싱에 실패한 파일은 읽기 전용으로 담고, 읽지 못한 파일이 있으면 실패한다.
+    pub(crate) fn read_profile(root: &XvmRoot, profile: String) -> Result<Loaded, SessionError> {
         let mut files = BTreeMap::new();
         for name in profile_file_names(root, &profile)? {
             let f = load_file(root, &profile, &name)?;
@@ -95,6 +97,14 @@ impl Loaded {
         }
         Ok(Loaded { profile, files })
     }
+}
+
+/// `xvm.xc`가 가리키는 활성 프로필 이름.
+pub(crate) fn read_active_profile(root: &XvmRoot) -> Result<String, SessionError> {
+    let (bytes, _) = read_with_fingerprint(root, BOOT_FILE)?;
+    let boot =
+        String::from_utf8(bytes).map_err(|_| StoreError::BadBootFile("UTF-8이 아닙니다".into()))?;
+    Ok(active_profile(&boot)?)
 }
 
 fn load_file(root: &XvmRoot, profile: &str, name: &str) -> Result<LoadedFile, SessionError> {

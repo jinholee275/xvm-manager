@@ -8,12 +8,15 @@ use xc_core::{Edit, VerifyError, apply_edits, extract, verify};
 use xvm_store::{BackupSession, SaveError, save_file};
 
 use crate::SessionError;
-use crate::session::{Loaded, LoadedFile, Session};
+use crate::session::{Loaded, LoadedFile, Session, read_active_profile};
 
 /// 저장 한 번의 결과. dirty였던 파일만 이름순으로 담는다.
 #[derive(Debug)]
 pub struct SaveReport {
     pub results: Vec<(String, FileSaveResult)>,
+    /// 저장 뒤 백업 세션을 마무리(manifest 기록, 오래된 백업 정리)하지 못했으면 그 한국어 메시지.
+    /// 파일별 결과는 이미 확정된 상태이고, 원본 백업 파일 자체는 디스크에 남아 있다.
+    pub backup_error: Option<String>,
 }
 
 /// 파일 하나의 저장 결과.
@@ -53,7 +56,10 @@ impl Session {
         let dirty = self.dirty_files();
         let mut results = Vec::with_capacity(dirty.len());
         if dirty.is_empty() {
-            return SaveReport { results };
+            return SaveReport {
+                results,
+                backup_error: None,
+            };
         }
 
         let mut backup = match self.backups.begin(&self.root) {
@@ -71,7 +77,10 @@ impl Session {
                         },
                     ));
                 }
-                return SaveReport { results };
+                return SaveReport {
+                    results,
+                    backup_error: None,
+                };
             }
         };
 
@@ -83,17 +92,23 @@ impl Session {
         }
 
         // 원본 백업 파일은 record 시점에 이미 디스크에 있다. 여기서의 실패는 manifest 기록이나
-        // 오래된 백업 정리 실패뿐이라 저장 결과를 바꾸지 않는다.
-        let _ = if saved_any {
+        // 오래된 백업 정리 실패뿐이라 파일별 결과는 바꾸지 않고 따로 알린다.
+        let end = if saved_any {
             backup.finish().map(|_| ())
         } else {
             backup.close()
         };
+        let backup_error = end.err().map(|e| {
+            format!("백업 기록(manifest)을 마무리하지 못했습니다: {e}. 파일별 저장 결과는 그대로이고, 백업 폴더에 기록된 원본 사본은 남아 있습니다")
+        });
 
         if saved_any {
             self.rebuild_semantics();
         }
-        SaveReport { results }
+        SaveReport {
+            results,
+            backup_error,
+        }
     }
 
     /// 파일 하나를 저장한다. 성공하면 그 파일을 다시 로드하고 편집 기록을 지운다.
@@ -162,15 +177,31 @@ impl Session {
         Ok(())
     }
 
-    /// 저장하지 않은 편집이 있으면 `Dirty`로 거절한다. 아니면 `xvm.xc`를 백업 후 바꾸고
-    /// 새 프로필을 로드한다. 사용자 확인은 UI가 먼저 받는다.
-    /// `xvm.xc` 교체에 실패하면 세션은 이전 프로필 그대로다.
+    /// 저장하지 않은 편집이 있으면 `Dirty`로 거절한다. 사용자 확인은 UI가 먼저 받는다.
+    ///
+    /// 새 프로필 파일을 먼저 모두 읽어 두고(실패하면 아무것도 쓰지 않는다), 그다음 `xvm.xc`를
+    /// 백업 후 바꾼다. 그래서 디스크의 `xvm.xc`와 세션의 프로필이 어긋나지 않는다.
+    /// - 교체에 실패했고 `xvm.xc`가 여전히 이전 프로필이면 세션도 이전 프로필 그대로다.
+    /// - 교체는 끝났는데 백업 마무리 등이 실패했으면 새 프로필로 바꾸고
+    ///   `SwitchedBackupIncomplete`를 돌려준다.
     pub fn switch_profile(&mut self, target: &str) -> Result<(), SessionError> {
         if !self.pending.is_empty() {
             return Err(SessionError::Dirty);
         }
-        xvm_store::switch_profile(&self.root, &self.backups, target)?;
-        self.reload_discarding()
+        let preloaded = Loaded::read_profile(&self.root, target.to_string())?;
+        match xvm_store::switch_profile(&self.root, &self.backups, target) {
+            Ok(()) => {
+                self.replace_with(preloaded);
+                Ok(())
+            }
+            Err(e) => match read_active_profile(&self.root) {
+                Ok(active) if active == target => {
+                    self.replace_with(preloaded);
+                    Err(SessionError::SwitchedBackupIncomplete(e.to_string()))
+                }
+                _ => Err(e.into()),
+            },
+        }
     }
 }
 

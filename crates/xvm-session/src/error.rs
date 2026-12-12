@@ -16,4 +16,7 @@ pub enum SessionError {
     Encode(#[from] EncodeError),
     #[error("저장하지 않은 편집이 있습니다")]
     Dirty,
+    /// `xvm.xc`는 새 프로필로 바뀌었고 세션도 새 프로필을 로드했지만, 백업 기록이 완전하지 않다.
+    #[error("프로필은 전환되었지만 백업 기록을 마무리하지 못했습니다: {0}")]
+    SwitchedBackupIncomplete(String),
 }
