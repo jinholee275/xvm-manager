@@ -400,19 +400,19 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 - Consumes: `Session::{diff_preview, save, reload_discarding, switch_profile, pending_count}`, `SaveReport::has_conflict`, `messages::*`, `Dialog`
 - Produces: `pub fn close_guard(pending_count: usize) -> CloseDecision`, `pub enum CloseDecision { CloseNow, AskConfirm }`(app_state.rs, 단위 테스트 대상)
 
-- [ ] **Step 1: 실패하는 테스트** — `close_guard(0) == CloseNow`, `close_guard(3) == AskConfirm`.
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현**
+- [x] **Step 1: 실패하는 테스트** — `close_guard(0) == CloseNow`, `close_guard(3) == AskConfirm`.
+- [x] **Step 2: 실패 확인** → **Step 3: 구현**
   - **변경 내역 보기** (Ctrl+S, [변경 내역 보기]): `diff_preview()`를 파일별로 묶어 `path: old → new`로 보여 준다. 게임이 실행 중이면 맨 위에 배너 문구를 반복한다. 버튼은 [저장]과 [취소]다.
   - **저장:** `save()` → `SaveResult(messages::save_summary + 파일별 messages::save_result)`. `has_conflict()`면 이어서 `Conflict` 대화상자를 띄운다. 버튼은 [다시 불러오기(편집 버림)](→ `reload_discarding`, 트리 상태 초기화)와 [취소]다.
   - **프로필 전환:** 변경이 있으면 바로 `toast(session_error(Dirty))`를 띄우고 선택을 되돌린다. 변경이 없으면 `SwitchProfile(name)` 확인 대화상자를 띄운다. 문구는 `"'{name}' 프로필로 전환합니다. xvm.xc를 바꾸기 전에 백업합니다."`이고, 확인하면 `switch_profile` → 트리와 선택 초기화, 창 제목 갱신. `SwitchedBackupIncomplete`면 전환을 유지하고 경고를 띄운다.
   - **창 닫기:** 닫기 요청을 가로채 `close_guard`가 `AskConfirm`이면 `CloseConfirm` 대화상자를 띄운다. 버튼은 [저장하지 않고 닫기]와 [취소]다.
-- [ ] **Step 4: 확인**
+- [x] **Step 4: 확인**
   - Run: `cargo test -p xvm-app`, build, clippy → 통과
   - 샌드박스로 실행해 다음을 확인한다.
     - **저장:** 편집 후 저장하면 샌드박스 파일만 바뀌고 `backups`에 새 폴더가 생긴다.
     - **충돌:** 편집한 뒤 메모장으로 같은 샌드박스 파일을 고치고 저장하면 충돌 대화상자가 뜬다.
     - **창 닫기:** 변경이 있는 채로 창을 닫으면 확인 대화상자가 뜬다.
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 저장 흐름과 대화상자`
+- [x] **Step 5: 커밋** — `feat(xvm-app): 저장 흐름과 대화상자`
 
 ---
 
