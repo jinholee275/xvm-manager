@@ -92,3 +92,32 @@ fn hangar_descriptions_are_extracted() {
         "Path to locker icons.\nПуть к иконкам замков."
     );
 }
+
+#[test]
+fn default_profile_references_all_resolve() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/xvm/default");
+    let mut docs = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "xc") {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let src = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
+            docs.insert(name, parse(&src).unwrap());
+        }
+    }
+    let ws = xc_core::Workspace { docs };
+    let sem = ws.analyze();
+    let listing: Vec<String> = sem
+        .diagnostics
+        .iter()
+        .map(|(at, e)| format!("{at}: {e}"))
+        .collect();
+    assert!(sem.diagnostics.is_empty(), "진단:\n{}", listing.join("\n"));
+    // 매크로(약 300개)와 `$ref`(약 50개)가 모두 간선이 된다.
+    assert!(sem.edges.len() >= 300, "간선 수: {}", sem.edges.len());
+    assert!(
+        sem.edges
+            .iter()
+            .any(|e| e.from.file == "minimapAlt.xc" && e.to.file == "minimap.xc")
+    );
+}

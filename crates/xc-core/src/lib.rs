@@ -4,10 +4,12 @@ pub mod comments;
 pub mod cst;
 pub mod encode;
 pub mod lexer;
+pub mod semantic;
 
 pub use comments::{Descriptions, extract};
 pub use cst::{Document, Member, Node, NodePath, ParseError, Scalar, Seg, Value, parse};
 pub use encode::{EncodeError, NewValue, ValueType, classify, encode_value};
+pub use semantic::{Inherited, Location, RefEdge, ResolveError, Semantic, Workspace};
 
 pub use lexer::{LexError, LexErrorKind, MacroRef, Token, TokenKind, lex, parse_macro, unescape};
 
