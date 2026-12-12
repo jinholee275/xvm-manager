@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use xc_core::lexer::lex;
+use xc_core::parse;
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -57,4 +58,19 @@ fn every_fixture_lexes_with_contiguous_spans() {
         assert_eq!(joined, src, "{}", path.display());
     }
     assert!(files.len() >= 48, "fixture 수: {}", files.len());
+}
+
+#[test]
+fn every_fixture_parses() {
+    for path in &fixture_files() {
+        let src = String::from_utf8(std::fs::read(path).unwrap()).unwrap();
+        let doc = parse(&src).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let min = if path.file_name().is_some_and(|n| n == "xvm.xc") {
+            1
+        } else {
+            2
+        };
+        assert!(doc.walk().len() >= min, "{}", path.display());
+        assert_eq!(doc.src, src);
+    }
 }
