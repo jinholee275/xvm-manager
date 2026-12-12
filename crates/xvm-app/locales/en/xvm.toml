@@ -1,15 +1,1957 @@
 [glossary]
-x = "Horizontal position"
+"align" = "Sets the horizontal alignment."
+"alpha" = "Sets the opacity."
+"antiAliasType" = "Selects the text antialiasing mode."
+"bgColor" = "Sets the background color."
+"bindToIcon" = "Controls whether horizontal placement is relative to the vehicle icon."
+"blowupMessage" = "Sets the text shown when a vehicle's ammo rack explodes."
+"blur" = "Sets the shadow blur."
+"bold" = "Controls whether text is bold."
+"borderColor" = "Sets the border color."
+"damageMessage" = "Sets the text shown when a vehicle takes damage."
+"dx" = "Sets the horizontal shift."
+"dy" = "Sets the vertical shift."
+"enabled" = "Turns this feature on or off."
+"font" = "Selects the font."
+"height" = "Sets the height."
+"HT" = "Sets the entry for heavy tanks."
+"italic" = "Controls whether text is italic."
+"keyCode" = "Sets the key code for the shortcut."
+"layer" = "Sets the drawing order for overlapping elements."
+"LT" = "Sets the entry for light tanks."
+"moveInBattle" = "Allows the display to be moved during battle."
+"MT" = "Sets the entry for medium tanks."
+"offsetX" = "Sets the horizontal offset from the anchor."
+"offsetY" = "Sets the vertical offset from the anchor."
+"onHold" = "Activates the feature only while the key is held."
+"removeSquadIcon" = "Controls whether platoon icons are hidden."
+"scale" = "Sets the display scale."
+"scaleX" = "Sets the horizontal scale."
+"scaleY" = "Sets the vertical scale."
+"screenHAlign" = "Sets the horizontal screen anchor."
+"screenVAlign" = "Sets the vertical screen anchor."
+"shadow" = "Defines the shadow settings."
+"showSpeaker" = "Controls whether the voice chat speaker indicator is shown."
+"SPG" = "Sets the entry for self-propelled guns."
+"src" = "Sets the path to the image."
+"strength" = "Sets the shadow intensity."
+"TD" = "Sets the entry for tank destroyers."
+"textFormat" = "Defines text style and alignment."
+"thickness" = "Sets the line thickness."
+"updateEvent" = "Selects the event that refreshes the display."
+"valign" = "Sets the vertical alignment."
+"vehicleIconOffsetXLeft" = "Sets the horizontal offset of the left team's vehicle icons."
+"vehicleIconOffsetXRight" = "Sets the horizontal offset of the right team's vehicle icons."
+"width" = "Sets the width."
+"x" = "Sets the horizontal position."
+"y" = "Sets the vertical position."
+
+[[file]]
+name = "@xvm.xc"
+title = "XVM profile"
+summary = "Defines profile details and links to the other settings files."
+
+[[file.entry]]
+path = ["configVersion"]
+text = "Identifies the version of the XVM configuration format."
+
+[[file.entry]]
+path = ["autoReloadConfig"]
+text = "Enables automatic reloading of the configuration."
+
+[[file.entry]]
+path = ["language"]
+text = "Selects the language XVM uses in the game."
+
+[[file.entry]]
+path = ["userLanguageFolder"]
+text = "Sets the custom translation folder relative to the profile."
+
+[[file.entry]]
+path = ["region"]
+text = "Selects the game region used by XVM."
+
+[[file.entry]]
+path = ["definition", "author"]
+text = "Identifies the author or team that made this profile."
+
+[[file.entry]]
+path = ["definition", "description"]
+text = "Describes this configuration profile."
+
+[[file.entry]]
+path = ["definition", "url"]
+text = "Sets the address where profile updates are published."
+
+[[file]]
+name = "alpha.xc"
+title = "Dynamic opacity"
+summary = "Sets opacity based on spotting status, statistics, and vehicle HP."
+
+[[file.entry]]
+path = ["alpha", "*", "*", "value"]
+text = "Sets the upper limit for this opacity band."
+
+[[file.entry]]
+path = ["alpha", "*", "*", "alpha"]
+text = "Sets the opacity for this statistics or HP band."
+
+[[file.entry]]
+path = ["alpha", "x"]
+text = "Sets opacity by XVM Scale band."
+
+[[file.entry]]
+path = ["alpha", "spotted", "*"]
+text = "Sets opacity for this vehicle spotting state."
+
+[[file.entry]]
+path = ["def", "alphaRating", "*"]
+text = "Sets a reusable opacity value for this statistics band."
+
+[[file.entry]]
+path = ["def", "alphaHP", "*"]
+text = "Sets a reusable opacity value for this HP band."
+
+[[file]]
+name = "battle.xc"
+title = "Battle interface"
+summary = "Configures battle interface behavior and the Sixth Sense indicator."
+
+[[file.entry]]
+path = ["battle", "mirroredVehicleIcons"]
+text = "Mirrors vehicle icons on one side of the interface."
+
+[[file.entry]]
+path = ["battle", "showPostmortemTips"]
+text = "Shows the tips panel at the bottom after your vehicle is destroyed."
+
+[[file.entry]]
+path = ["battle", "showPrebattleDogTags"]
+text = "Shows the ally dog tag animation before battle starts."
+
+[[file.entry]]
+path = ["battle", "showPostmortemDogTag"]
+text = "Shows the enemy dog tag after your vehicle is destroyed."
+
+[[file.entry]]
+path = ["battle", "showBattleHint"]
+text = "Shows hints during battle."
+
+[[file.entry]]
+path = ["battle", "highlightVehicleIcon"]
+text = "Highlights vehicle icons for you and your platoon."
+
+[[file.entry]]
+path = ["battle", "clockFormat"]
+text = "Sets the format of the clock next to the FPS counter."
+
+[[file.entry]]
+path = ["battle", "clanIconsFolder"]
+text = "Sets the clan icon folder relative to the XVM resource folder."
+
+[[file.entry]]
+path = ["battle", "sixthSense", "icon"]
+text = "Sets the path to the Sixth Sense icon image."
+
+[[file.entry]]
+path = ["battle", "sixthSense", "duration"]
+text = "Sets the Sixth Sense indicator duration in milliseconds."
+
+[[file.entry]]
+path = ["battle", "minimapDeadSwitch"]
+text = "Allows switching the spectated player on the minimap."
+
+[[file.entry]]
+path = ["fragCorrelation", "showAliveNotFrags"]
+text = "Shows how many vehicles are still alive instead of how many were destroyed."
+
+[[file]]
+name = "battleLabels.xc"
+title = "Battle labels"
+summary = "Selects the information widgets shown in battle."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "Links a widget template to display in battle."
+
+[[file]]
+name = "battleLabelsTemplates.xc"
+title = "Battle label templates"
+summary = "Styles battle widgets such as damage logs and team HP."
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "Sets the content and markup of this battle widget."
+
+[[file.entry]]
+path = ["def", "hitLogBackground", "format"]
+text = "Sets the background markup for the hit log."
+
+[[file.entry]]
+path = ["def", "damageLogBackground", "format"]
+text = "Sets the background markup for the damage received log."
+
+[[file.entry]]
+path = ["def", "lastHitBackground", "format"]
+text = "Sets the background markup for the last hit widget."
+
+[[file.entry]]
+path = ["def", "totalHP", "format"]
+text = "Sets the display format of total ally and enemy HP."
+
+[[file.entry]]
+path = ["def", "avgDamage", "format"]
+text = "Sets the format of damage dealt relative to average damage."
+
+[[file.entry]]
+path = ["def", "mainGun", "format"]
+text = "Sets the damage progress format for the High Caliber award."
+
+[[file.entry]]
+path = ["def", "fire", "format"]
+text = "Sets the text shown when the vehicle is on fire."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseDown"]
+text = "Sets the event for pressing the mouse button on the widget."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseUp"]
+text = "Sets the event for releasing the mouse button on the widget."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseMove"]
+text = "Sets the event for moving the mouse over the widget."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseWheel"]
+text = "Sets the event for scrolling the mouse wheel over the widget."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size."
+
+[[file]]
+name = "battleLoading.xc"
+title = "Battle loading screen"
+summary = "Configures team rosters and statistics on the battle loading screen."
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "Sets the clock format on the battle loading screen."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "Hides the class icon to make room for the formatted vehicle field."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "Sets the format of player names and stats for the left team."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "Sets the format of player names and stats for the right team."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "Sets the vehicle name column format for the left team."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "Sets the vehicle name column format for the right team."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "Shows a border around the player name field."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "Shows a border around the vehicle name field."
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "Dims the icons of players still loading into battle."
+
+[[file]]
+name = "battleLoadingTips.xc"
+title = "Battle loading screen with tips"
+summary = "Configures team rosters on the loading screen with tips."
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "Sets the clock format on the battle loading screen."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "Hides the class icon to make room for the formatted vehicle field."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "Sets the format of player names and stats for the left team."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "Sets the format of player names and stats for the right team."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "Sets the vehicle name column format for the left team."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "Sets the vehicle name column format for the right team."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "Shows a border around the player name field."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "Shows a border around the vehicle name field."
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "Dims the icons of players still loading into battle."
+
+[[file]]
+name = "battleResults.xc"
+title = "Battle results"
+summary = "Configures rewards and result details in the battle results window."
+
+[[file.entry]]
+path = ["battleResults", "startPage"]
+text = "Selects the first page shown in the battle results window."
+
+[[file.entry]]
+path = ["battleResults", "showTotalExperience"]
+text = "Shows total XP on the first page of the battle results."
+
+[[file.entry]]
+path = ["battleResults", "showCrewExperience"]
+text = "Shows crew XP on the first page of the battle results."
+
+[[file.entry]]
+path = ["battleResults", "showNetIncome"]
+text = "Shows net credit income on the first page of the battle results."
+
+[[file.entry]]
+path = ["battleResults", "showExtendedInfo"]
+text = "Shows hit rate and damage on the first page of the battle results."
+
+[[file.entry]]
+path = ["battleResults", "showStandardFrontLineInterface"]
+text = "Uses the standard results interface for Frontline battles."
+
+[[file.entry]]
+path = ["battleResults", "showPlayerSatisfactionWidget"]
+text = "Shows the player satisfaction widget for rating the battle."
+
+[[file.entry]]
+path = ["battleResults", "bonusState", "backgroundAlpha"]
+text = "Sets the bonus status panel background opacity as a percentage."
+
+[[file]]
+name = "camera.xc"
+title = "Battle camera"
+summary = "Configures zoom and camera movement for each battle view."
+
+[[file.entry]]
+path = ["camera", "*", "shotRecoilEffect"]
+text = "Shows the shot recoil effect when the dynamic camera is enabled."
+
+[[file.entry]]
+path = ["camera", "sniper", "zooms", "*"]
+text = "Sets one of the available sniper mode zoom levels."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "format"]
+text = "Sets how the zoom level is displayed in sniper mode."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "size"]
+text = "Sets the font size of the zoom indicator."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "color"]
+text = "Sets the text color of the zoom indicator."
+
+[[file]]
+name = "captureBar.xc"
+title = "Base capture bar"
+summary = "Styles base capture progress, vehicle count, and remaining time."
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "format"]
+text = "Sets the title format for the current capture state."
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "done"]
+text = "Sets the title format shown when a capture is complete."
+
+[[file.entry]]
+path = ["captureBar", "*", "players", "format"]
+text = "Sets the display format for the number of vehicles capturing."
+
+[[file.entry]]
+path = ["captureBar", "*", "timer", "format"]
+text = "Sets the display format for the time remaining until capture."
+
+[[file.entry]]
+path = ["captureBar", "*", "background", "format"]
+text = "Sets the background markup of the base capture bar."
+
+[[file]]
+name = "carousel.xc"
+title = "Vehicle carousel"
+summary = "Configures the layout, filters, and sorting of the vehicle carousel."
+
+[[file.entry]]
+path = ["carousel", "rows"]
+text = "Sets the row count. Zero uses the game settings."
+
+[[file.entry]]
+path = ["carousel", "showTotalSlots"]
+text = "Shows the total number of slots on the Buy Vehicle tile."
+
+[[file.entry]]
+path = ["carousel", "showUsedSlots"]
+text = "Shows the number of occupied slots on the Buy Slot tile."
+
+[[file.entry]]
+path = ["carousel", "types_order", "*"]
+text = "Sets the vehicle class at this position in the sort order."
+
+[[file.entry]]
+path = ["carousel", "sorting_criteria", "*"]
+text = "Selects a vehicle sort criterion at this priority."
+
+[[file]]
+name = "carouselNormal.xc"
+title = "Standard vehicle cards"
+summary = "Styles the fields on standard vehicle cards in the Garage."
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "Sets the content and markup shown in this extra vehicle card field."
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "Sets the text shadow color on vehicle cards."
+
+[[file]]
+name = "carouselSmall.xc"
+title = "Compact vehicle cards"
+summary = "Styles the fields on compact vehicle cards in the Garage."
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "Sets the content and markup shown in this extra vehicle card field."
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "Sets the text shadow color on vehicle cards."
+
+[[file]]
+name = "colors.xc"
+title = "Dynamic colors"
+summary = "Sets colors based on team, damage cause, statistics, and HP."
+
+[[file.entry]]
+path = ["colors", "*", "*", "value"]
+text = "Sets the upper limit for this color band."
+
+[[file.entry]]
+path = ["colors", "*", "*", "color"]
+text = "Sets the color for this statistics or HP band."
+
+[[file.entry]]
+path = ["colors", "x"]
+text = "Sets colors by XVM Scale band."
+
+[[file.entry]]
+path = ["def", "colorRating", "*"]
+text = "Sets a reusable color for this statistics band."
+
+[[file.entry]]
+path = ["def", "colorHP", "*"]
+text = "Sets a reusable color for this HP band."
+
+[[file.entry]]
+path = ["colors", "system", "*"]
+text = "Sets the system color for this team and vehicle state."
+
+[[file.entry]]
+path = ["colors", "dmg_kind", "*"]
+text = "Sets the display color for this type of damage."
+
+[[file.entry]]
+path = ["colors", "damage", "*"]
+text = "Sets the color for this combination of attacker, target, and damage outcome."
+
+[[file.entry]]
+path = ["colors", "spotted", "*"]
+text = "Sets the display color for this vehicle spotting state."
+
+[[file.entry]]
+path = ["colors", "totalHP", "*"]
+text = "Sets the color for this relative team HP state."
+
+[[file.entry]]
+path = ["colors", "vtype", "premium"]
+text = "Sets the display color for premium vehicles."
+
+[[file.entry]]
+path = ["colors", "vtype", "usePremiumColor"]
+text = "Controls whether premium vehicles use a dedicated color."
+
+[[file.entry]]
+path = ["def", "al"]
+text = "Sets the reusable color for allies."
+
+[[file.entry]]
+path = ["def", "sq"]
+text = "Sets the reusable color for platoon members."
+
+[[file.entry]]
+path = ["def", "tk"]
+text = "Sets the reusable color for teamkillers."
+
+[[file.entry]]
+path = ["def", "en"]
+text = "Sets the reusable color for enemies."
+
+[[file.entry]]
+path = ["def", "pl"]
+text = "Sets the reusable color for the player."
+
+[[file.entry]]
+path = ["def", "self"]
+text = "Sets the reusable color for damage to one's own vehicle."
+
+[[file]]
+name = "damageLog.xc"
+title = "Damage received log"
+summary = "Displays damage received and details of the last hit."
+
+[[file.entry]]
+path = ["damageLog", "disabledDetailStats"]
+text = "Hides the standard detailed damage display."
+
+[[file.entry]]
+path = ["damageLog", "disabledSummaryStats"]
+text = "Hides the standard damage summary."
+
+[[file.entry]]
+path = ["damageLog", "*", "showHitNoDamage"]
+text = "Shows hits that deal no damage."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromFire"]
+text = "Combines damage received from fire."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromRamming_WorldCollision"]
+text = "Combines multiple hits in one second from ramming, collisions, or falls."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromShots"]
+text = "Combines multiple hits from shots received within one second."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromArtAndAirstrike"]
+text = "Combines multiple artillery or airstrike hits received within one second."
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "timeDisplayLastHit"]
+text = "Sets how long the last hit is displayed in seconds."
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "formatLastHit"]
+text = "Sets the contents and layout of the last hit display."
+
+[[file.entry]]
+path = ["damageLog", "lastHitBackground", "formatLastHit"]
+text = "Sets the background layout of the last hit display."
+
+[[file.entry]]
+path = ["damageLog", "*", "formatHistory"]
+text = "Sets the layout for each line of the received damage log."
+
+[[file.entry]]
+path = ["damageLog", "logBackground", "formatHistory"]
+text = "Sets the background layout for rows in the received damage log."
+
+[[file.entry]]
+path = ["damageLog", "logAltBackground", "formatHistory"]
+text = "Sets the background layout for rows in the alternate received damage log."
+
+[[file.entry]]
+path = ["damageLog", "*", "dmg-kind", "*"]
+text = "Sets text or an icon for this cause of received damage."
+
+[[file.entry]]
+path = ["damageLog", "log", "splash-hit", "*"]
+text = "Sets text or an icon based on whether shell splinters caused damage."
+
+[[file.entry]]
+path = ["damageLog", "log", "hit-effects", "*"]
+text = "Sets text or an icon for this hit outcome."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:hit-effects", "*"]
+text = "Sets the display color for this hit outcome."
+
+[[file.entry]]
+path = ["damageLog", "log", "critical-hit", "*"]
+text = "Sets the symbol for whether a module or crew member was hit."
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "*"]
+text = "Sets the display for this damaged module or injured crew member."
+
+[[file.entry]]
+path = ["damageLog", "log", "team-dmg", "*"]
+text = "Sets text or an icon based on the attacker's team."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:team-dmg", "*"]
+text = "Sets the display color based on the attacker's team."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:dmg-kind", "*"]
+text = "Sets the display color for this type of damage."
+
+[[file.entry]]
+path = ["damageLog", "log", "type-shell", "*"]
+text = "Sets text or an icon for this shell type."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:type-shell", "*"]
+text = "Sets the display color for this shell type."
+
+[[file.entry]]
+path = ["damageLog", "log", "vtype", "*"]
+text = "Sets text or an icon for this vehicle class."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:vtype", "*"]
+text = "Sets the display color for this vehicle class."
+
+[[file.entry]]
+path = ["damageLog", "log", "comp-name", "*"]
+text = "Sets the text for the vehicle part that was hit."
+
+[[file.entry]]
+path = ["damageLog", "log", "costShell", "*"]
+text = "Sets the text for the currency used to buy the shell."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:costShell", "*"]
+text = "Sets the display color based on the shell's currency."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "color"]
+text = "Sets the text shadow color for the damage display."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "angle"]
+text = "Sets the direction of the shadow behind damage text."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "distance"]
+text = "Sets the distance from the text to its shadow."
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "no-critical"]
+text = "Sets what to show when there is no module damage or crew injury."
+
+[[file]]
+name = "elements.xc"
+title = "Battle UI elements"
+summary = "Sets properties to apply to individual battle UI elements."
+
+[[file.entry]]
+path = ["elements"]
+text = "Lists properties to apply to battle UI elements."
+
+[[file]]
+name = "hangar.xc"
+title = "Garage"
+summary = "Configures Garage elements and server information."
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "Sets horizontal screen alignment for the server display."
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "Sets vertical screen alignment for the server display."
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "Sets how often ping is refreshed, in milliseconds."
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "Sets the separator between the server name and ping."
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "Sets the separator between the server name and player count."
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "Sets the maximum number of rows per server list column."
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "Sets the gap between server list columns."
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "Sets the spacing between server list rows."
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "Shows the title of the server list."
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "Shows the server name for each entry."
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "Sets the minimum display length of server names."
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "Sets the minimum display length of server values."
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "Sets the text shown when server information is unavailable."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "Sets the font of the server list."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "Sets the font size of the server list."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "Sets the color of server names and separators."
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "Sets the text color for this ping band."
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "Sets the text color for this player count band."
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "Sets a threshold for a server ping band."
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "Sets a threshold for a server player count band."
+
+[[file.entry]]
+path = ["*", "*", "currentServerFormat"]
+text = "Sets how the current server is formatted in the list."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "Sets the text shadow color for the server list."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "Sets the text shadow direction for the server list."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "Sets the text shadow offset for the server list."
+
+[[file.entry]]
+path = ["hangar", "notificationCounter", "*"]
+text = "Shows a notification count for this Garage menu item."
+
+[[file.entry]]
+path = ["hangar", "*", "rotation"]
+text = "Sets the rotation angle in degrees of the Garage element."
+
+[[file.entry]]
+path = ["hangar", "lowAmmoPercentage"]
+text = "Sets the ammo percentage below which ammo is considered low."
+
+[[file.entry]]
+path = ["hangar", "blockVehicleIfLowAmmo"]
+text = "Marks a vehicle as not ready for battle if its ammo is low."
 
 [[file]]
 name = "hitLog.xc"
-title = "Damage Dealt Log"
-summary = "Configures the log of damage dealt."
+title = "Hit log"
+summary = "Configures the battle log of damage you dealt."
+
+[[file.entry]]
+path = ["hitLog", "showSelfDamage"]
+text = "Shows damage dealt to your own vehicle."
+
+[[file.entry]]
+path = ["hitLog", "showAllyDamage"]
+text = "Shows damage dealt to allied vehicles."
 
 [[file.entry]]
 path = ["hitLog", "log", "scrollLog"]
-text = "Allows scrolling through the damage log."
+text = "Allows scrolling through the hit log."
+
+[[file.entry]]
+path = ["hitLog", "log", "groupHitsByPlayer"]
+text = "Groups hits by the target player's name."
+
+[[file.entry]]
+path = ["hitLog", "log", "lines"]
+text = "Sets the number of lines shown in the hit log."
+
+[[file.entry]]
+path = ["hitLog", "log", "addToEnd"]
+text = "Adds new hits to the bottom of the list."
+
+[[file.entry]]
+path = ["hitLog", "*", "formatHistory"]
+text = "Sets the layout for each line of the hit log."
+
+[[file.entry]]
+path = ["hitLog", "logBackground", "formatHistory"]
+text = "Sets the background layout for rows in the hit log."
+
+[[file.entry]]
+path = ["hitLog", "logAltBackground", "formatHistory"]
+text = "Sets the background layout for rows in the alternate hit log."
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind", "*"]
+text = "Sets text or an icon for this cause of damage dealt."
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind-player", "*"]
+text = "Sets how this damage type is shown in per-target damage totals."
+
+[[file.entry]]
+path = ["hitLog", "log", "team-dmg", "*"]
+text = "Sets the text shown based on the target's team."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:team-dmg", "*"]
+text = "Sets the display color based on the target's team."
 
 [[file.entry]]
 path = ["hitLog", "log", "c:dmg-kind"]
-text = "Sets colors by damage type."
+text = "Configures colors by damage type."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind", "*"]
+text = "Sets the display color for this type of damage."
+
+[[file.entry]]
+path = ["hitLog", "log", "type-shell", "*"]
+text = "Sets text or an icon for this shell type."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:type-shell", "*"]
+text = "Sets the display color for this shell type."
+
+[[file.entry]]
+path = ["hitLog", "log", "vtype", "*"]
+text = "Sets text or an icon for this vehicle class."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:vtype", "*"]
+text = "Sets the display color for this vehicle class."
+
+[[file.entry]]
+path = ["hitLog", "log", "comp-name", "*"]
+text = "Sets the text for the vehicle part that was hit."
+
+[[file.entry]]
+path = ["hitLog", "log", "costShell", "*"]
+text = "Sets the text for the currency used to buy the shell."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:costShell", "*"]
+text = "Sets the display color based on the shell's currency."
+
+[[file]]
+name = "hotkeys.xc"
+title = "Hotkeys"
+summary = "Configures shortcuts for map zoom and alternate battle displays."
+
+[[file.entry]]
+path = ["hotkeys", "minimapZoom"]
+text = "Configures the minimap zoom shortcut."
+
+[[file.entry]]
+path = ["hotkeys", "minimapAltMode"]
+text = "Configures the shortcut for the alternate minimap."
+
+[[file.entry]]
+path = ["hotkeys", "markersAltMode"]
+text = "Configures the shortcut for extended vehicle markers."
+
+[[file.entry]]
+path = ["hotkeys", "playersPanelAltMode"]
+text = "Configures the shortcut for alternate player panels."
+
+[[file.entry]]
+path = ["hotkeys", "hitLogAltMode"]
+text = "Configures the shortcut for the alternate hit log."
+
+[[file.entry]]
+path = ["hotkeys", "damageLogAltMode"]
+text = "Configures the shortcut for the alternate damage received log."
+
+[[file]]
+name = "iconset.xc"
+title = "Icon sets"
+summary = "Sets paths to vehicle icon sets for each screen."
+
+[[file.entry]]
+path = ["iconset", "battleLoadingLeftAtlas"]
+text = "Selects the icon atlas for the left team on the battle loading screen."
+
+[[file.entry]]
+path = ["iconset", "battleLoadingRightAtlas"]
+text = "Selects the icon atlas for the right team on the battle loading screen."
+
+[[file.entry]]
+path = ["iconset", "playersPanelLeftAtlas"]
+text = "Selects the icon atlas for the left player panel."
+
+[[file.entry]]
+path = ["iconset", "playersPanelRightAtlas"]
+text = "Selects the icon atlas for the right player panel."
+
+[[file.entry]]
+path = ["iconset", "fullStatsLeftAtlas"]
+text = "Selects the icon atlas for the left team in the battle statistics screen."
+
+[[file.entry]]
+path = ["iconset", "fullStatsRightAtlas"]
+text = "Selects the icon atlas for the right team in the battle statistics screen."
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerAllyAtlas"]
+text = "Selects the overhead marker icon atlas for allies."
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerEnemyAtlas"]
+text = "Selects the overhead marker icon atlas for enemies."
+
+[[file]]
+name = "login.xc"
+title = "Login screen"
+summary = "Configures server information and startup options on the login screen."
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "Sets horizontal screen alignment for the server display."
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "Sets vertical screen alignment for the server display."
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "Sets how often ping is refreshed, in milliseconds."
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "Sets the separator between the server name and ping."
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "Sets the separator between the server name and player count."
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "Sets the maximum number of rows per server list column."
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "Sets the gap between server list columns."
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "Sets the spacing between server list rows."
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "Shows the title of the server list."
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "Shows the server name for each entry."
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "Sets the minimum display length of server names."
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "Sets the minimum display length of server values."
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "Sets the text shown when server information is unavailable."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "Sets the font of the server list."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "Sets the font size of the server list."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "Sets the color of server names and separators."
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "Sets the text color for this ping band."
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "Sets the text color for this player count band."
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "Sets a threshold for a server ping band."
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "Sets a threshold for a server player count band."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "Sets the text shadow color for the server list."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "Sets the text shadow direction for the server list."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "Sets the text shadow offset for the server list."
+
+[[file.entry]]
+path = ["login", "autologin"]
+text = "Enables automatic login."
+
+[[file.entry]]
+path = ["login", "confirmOldReplays"]
+text = "Automatically confirms playback of older replays."
+
+[[file]]
+name = "markers.xc"
+title = "Vehicle markers"
+summary = "Configures overhead vehicle markers and stock turret indicators."
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "highVulnerability"]
+text = "Sets the symbol for a stock turret that cannot mount the top gun."
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "lowVulnerability"]
+text = "Sets the symbol for a stock turret that can mount the top gun."
+
+[[file]]
+name = "markersAliveExtended.xc"
+title = "Extended markers for surviving vehicles"
+summary = "Styles overhead labels and HP bars for surviving vehicles in extended mode."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "Sets the text and markup shown in the overhead vehicle marker."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "Sets the label used to identify this marker in the configuration."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Sets how far the floating damage text rises."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Sets the maximum scale of the vehicle class icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Sets the tint of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Sets the tint intensity of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Shows text alongside the damage outcome icon."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Sets the border size of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Sets the border color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Sets the base color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Sets the secondary gradient color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Sets the animation color for HP lost."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Sets the fade duration in seconds for the HP loss animation."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Sets the text color of the overhead vehicle marker."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size of the overhead vehicle marker."
+
+[[file]]
+name = "markersAliveNormal.xc"
+title = "Standard markers for surviving vehicles"
+summary = "Styles standard overhead labels and HP bars for surviving vehicles."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "Sets the text and markup shown in the overhead vehicle marker."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "Sets the label used to identify this marker in the configuration."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Sets how far the floating damage text rises."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Sets the maximum scale of the vehicle class icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Sets the tint of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Sets the tint intensity of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Shows text alongside the damage outcome icon."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Sets the border size of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Sets the border color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Sets the base color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Sets the secondary gradient color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Sets the animation color for HP lost."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Sets the fade duration in seconds for the HP loss animation."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Sets the text color of the overhead vehicle marker."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size of the overhead vehicle marker."
+
+[[file]]
+name = "markersDeadExtended.xc"
+title = "Extended markers for destroyed vehicles"
+summary = "Styles overhead markers for destroyed vehicles in extended mode."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "Sets the text and markup shown in the overhead vehicle marker."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "Sets the label used to identify this marker in the configuration."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Sets how far the floating damage text rises."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Sets the maximum scale of the vehicle class icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Sets the tint of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Sets the tint intensity of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Shows text alongside the damage outcome icon."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Sets the border size of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Sets the border color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Sets the base color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Sets the secondary gradient color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Sets the animation color for HP lost."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Sets the fade duration in seconds for the HP loss animation."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Sets the text color of the overhead vehicle marker."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size of the overhead vehicle marker."
+
+[[file]]
+name = "markersDeadNormal.xc"
+title = "Standard markers for destroyed vehicles"
+summary = "Styles standard overhead markers for destroyed vehicles."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Sets how far the floating damage text rises."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Sets the maximum scale of the vehicle class icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Sets the tint of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Sets the tint intensity of the vehicle contour icon."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Shows text alongside the damage outcome icon."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Sets the border size of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Sets the border color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Sets the base color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Sets the secondary gradient color of the HP bar."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Sets the animation color for HP lost."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Sets the fade duration in seconds for the HP loss animation."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Sets the text color of the overhead vehicle marker."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size of the overhead vehicle marker."
+
+[[file]]
+name = "minimap.xc"
+title = "Minimap"
+summary = "Configures minimap markers, zoom, direction lines, and range indicators."
+
+[[file.entry]]
+path = ["minimap", "mapBackgroundImageAlpha"]
+text = "Sets opacity of the minimap background image."
+
+[[file.entry]]
+path = ["minimap", "selfIconColor"]
+text = "Sets the color of your vehicle arrow on the minimap."
+
+[[file.entry]]
+path = ["minimap", "selfIconAlpha"]
+text = "Sets opacity of your vehicle arrow on the minimap."
+
+[[file.entry]]
+path = ["minimap", "selfIconScale"]
+text = "Sets the display scale of your vehicle arrow on the minimap."
+
+[[file.entry]]
+path = ["minimap", "iconAlpha"]
+text = "Sets opacity of vehicle class icons on the minimap."
+
+[[file.entry]]
+path = ["minimap", "deadAnimationAlpha"]
+text = "Sets opacity of the minimap animation for vehicle destruction."
+
+[[file.entry]]
+path = ["minimap", "iconScale"]
+text = "Sets the display scale of vehicle icons on the minimap."
+
+[[file.entry]]
+path = ["minimap", "directionTriangleAlpha"]
+text = "Sets opacity of the green triangle showing camera direction."
+
+[[file.entry]]
+path = ["minimap", "directionLineAlpha"]
+text = "Sets opacity of the standard camera direction line."
+
+[[file.entry]]
+path = ["minimap", "showDirectionLineAfterDeath"]
+text = "Shows the camera direction line after your vehicle is destroyed."
+
+[[file.entry]]
+path = ["minimap", "showCellClickAnimation"]
+text = "Animates clicks on minimap cells."
+
+[[file.entry]]
+path = ["minimap", "minimapAimIcon"]
+text = "Sets the path to the artillery aim icon on the minimap."
+
+[[file.entry]]
+path = ["minimap", "minimapAimIconScale"]
+text = "Sets the artillery aim icon scale on the minimap as a percentage."
+
+[[file.entry]]
+path = ["minimap", "zoom", "index"]
+text = "Selects the minimap zoom step (0–5) used by the shortcut."
+
+[[file.entry]]
+path = ["minimap", "zoom", "centered"]
+text = "Centers the zoomed minimap on the screen."
+
+[[file.entry]]
+path = ["minimap", "circlesEnabled"]
+text = "Uses XVM minimap range circles."
+
+[[file.entry]]
+path = ["minimap", "labelsEnabled"]
+text = "Uses XVM minimap labels."
+
+[[file.entry]]
+path = ["minimap", "linesEnabled"]
+text = "Uses XVM minimap direction lines."
+
+[[file.entry]]
+path = ["minimap", "healthPointsEnabled"]
+text = "Uses XVM vehicle HP displays on the minimap."
+
+[[file]]
+name = "minimapAlt.xc"
+title = "Alternate minimap"
+summary = "Links the settings used by the alternate minimap display."
+
+[[file.entry]]
+path = ["minimap", "labels"]
+text = "Links the labels used in the alternate minimap mode."
+
+[[file]]
+name = "minimapCircles.xc"
+title = "Minimap range circles"
+summary = "Styles circles for view range, shell range, and related limits."
+
+[[file.entry]]
+path = ["circles", "view", "*", "distance"]
+text = "Selects a view distance or range type for this circle."
+
+[[file.entry]]
+path = ["circles", "view", "*", "color"]
+text = "Sets the color of the view range circle."
+
+[[file.entry]]
+path = ["circles", "artillery"]
+text = "Configures the circle showing the maximum artillery range."
+
+[[file.entry]]
+path = ["circles", "artillery", "color"]
+text = "Sets the color of the artillery range circle."
+
+[[file.entry]]
+path = ["circles", "shell"]
+text = "Configures the circle showing the maximum machine gun shell range."
+
+[[file.entry]]
+path = ["circles", "shell", "color"]
+text = "Sets the color of the machine gun shell range circle."
+
+[[file]]
+name = "minimapLabels.xc"
+title = "Standard minimap labels"
+summary = "Selects vehicle labels for the standard minimap."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "Links a label template to display on the minimap."
+
+[[file]]
+name = "minimapLabelsAlt.xc"
+title = "Alternate minimap labels"
+summary = "Selects vehicle labels for the alternate minimap."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "Links a label template to display on the minimap."
+
+[[file]]
+name = "minimapLabelsData.xc"
+title = "Minimap label colors and symbols"
+summary = "Sets label colors by team and state, plus symbols by vehicle class."
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt", "*"]
+text = "Sets the label text color for this team and vehicle state."
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot", "*"]
+text = "Sets the map marker color for this team and vehicle state."
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot", "*"]
+text = "Sets the last known position marker color for this team and vehicle state."
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt"]
+text = "Configures minimap vehicle label text colors."
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot"]
+text = "Configures minimap vehicle marker colors."
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot"]
+text = "Configures colors of last known position markers."
+
+[[file]]
+name = "minimapLabelsTemplates.xc"
+title = "Minimap label templates"
+summary = "Styles labels for vehicle names, classes, and spotting states."
+
+[[file.entry]]
+path = ["def", "*", "flags"]
+text = "Configures the teams and vehicle states that show this label."
+
+[[file.entry]]
+path = ["def", "*", "flags", "*"]
+text = "Sets a team or vehicle state condition for showing this label."
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "Sets the content and markup of this minimap label."
+
+[[file.entry]]
+path = ["def", "*", "textFormat", "color"]
+text = "Sets the text color of the minimap label."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size."
+
+[[file]]
+name = "minimapLines.xc"
+title = "Minimap direction lines"
+summary = "Styles vehicle and camera direction lines and gun traverse limits."
+
+[[file.entry]]
+path = ["def", "*", "color"]
+text = "Sets the color of the minimap direction line or dot."
+
+[[file.entry]]
+path = ["def", "*", "inmeters"]
+text = "Controls whether line distances are interpreted in meters."
+
+[[file.entry]]
+path = ["lines", "*", "*"]
+text = "Configures a segment of a minimap direction line."
+
+[[file.entry]]
+path = ["lines", "*", "*", "from"]
+text = "Sets the distance from the vehicle to the start of the segment."
+
+[[file.entry]]
+path = ["lines", "*", "*", "to"]
+text = "Sets the distance from the vehicle to the end of the segment."
+
+[[file.entry]]
+path = ["lines", "vehicle"]
+text = "Configures the line showing your hull direction."
+
+[[file.entry]]
+path = ["lines", "camera"]
+text = "Configures the line showing your camera direction."
+
+[[file.entry]]
+path = ["lines", "traverseAngle"]
+text = "Configures lines showing the gun's horizontal traverse limits."
+
+[[file]]
+name = "minimapMapSize.xc"
+title = "Minimap map size"
+summary = "Styles the map dimensions shown on the minimap."
+
+[[file.entry]]
+path = ["mapSize", "format"]
+text = "Sets the text and markup of the minimap dimensions."
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "size"]
+text = "Sets the font size of the map dimensions."
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "color"]
+text = "Sets the text color of the map dimensions."
+
+[[file]]
+name = "playersPanel.xc"
+title = "Battle player panels"
+summary = "Styles columns, markers, and HP in the two team panels."
+
+[[file.entry]]
+path = ["playersPanel", "iconAlpha"]
+text = "Sets the opacity of icons in the player panels."
+
+[[file.entry]]
+path = ["playersPanel", "removeSelectedBackground"]
+text = "Hides the background highlight for the selected player."
+
+[[file.entry]]
+path = ["playersPanel", "removePanelsModeSwitcher"]
+text = "Hides the player panel size controls."
+
+[[file.entry]]
+path = ["playersPanel", "removeHealthPoints"]
+text = "Hides the standard vehicle HP numbers."
+
+[[file.entry]]
+path = ["playersPanel", "startMode"]
+text = "Selects the player panel mode used at the start of battle."
+
+[[file.entry]]
+path = ["playersPanel", "*", "standardFields", "*"]
+text = "Selects a standard column to show in this panel mode."
+
+[[file.entry]]
+path = ["playersPanel", "*", "squadIconAlpha"]
+text = "Sets opacity of platoon icons."
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleLevelAlpha"]
+text = "Sets opacity of vehicle tier labels."
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeAlpha"]
+text = "Sets opacity of player badges."
+
+[[file.entry]]
+path = ["playersPanel", "*", "fragsWidth"]
+text = "Sets the width of the kills column."
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeWidth"]
+text = "Sets the width of the player badge column."
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMinWidth"]
+text = "Sets the minimum width of the player name column."
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMaxWidth"]
+text = "Sets the maximum width of the player name column."
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleWidth"]
+text = "Sets the width of the vehicle name column."
+
+[[file.entry]]
+path = ["playersPanel", "*", "removeSpottedIndicator"]
+text = "Hides enemy spotting status icons."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorAlpha"]
+text = "Sets opacity of enemy spotting status icons."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetX"]
+text = "Sets the horizontal offset of enemy spotting icons."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetY"]
+text = "Sets the vertical offset of enemy spotting icons."
+
+[[file.entry]]
+path = ["playersPanel", "*", "fixedPosition"]
+text = "Keeps players in place when their vehicles are destroyed."
+
+[[file.entry]]
+path = ["def", "*", "hotKeyCode"]
+text = "Sets the key code for toggling the HP display."
+
+[[file.entry]]
+path = ["def", "*", "visibleOnHotKey"]
+text = "Controls whether the shortcut shows the HP field."
+
+[[file.entry]]
+path = ["def", "enemySpottedMarker", "format"]
+text = "Sets the display format of the enemy spotting marker."
+
+[[file.entry]]
+path = ["def", "xmqpServiceMarker", "format"]
+text = "Sets the display format of the XMQP status marker."
+
+[[file.entry]]
+path = ["def", "hp", "format"]
+text = "Sets the format of HP numbers in the player panels."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size."
+
+[[file]]
+name = "sounds.xc"
+title = "Game sounds"
+summary = "Maps sound banks and sound events for battle and the Garage."
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "battle", "*"]
+text = "Sets the path to a sound bank loaded in battle."
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "hangar", "*"]
+text = "Sets the path to a sound bank loaded in the Garage."
+
+[[file.entry]]
+path = ["sounds", "soundMapping", "*"]
+text = "Maps a replacement sound event. Leave blank to silence it."
+
+[[file.entry]]
+path = ["sounds", "logSoundEvents"]
+text = "Records sound events in the XVM log."
+
+[[file.entry]]
+path = ["sounds", "remote_communication"]
+text = "Enables remote communication between WoT and Wwise Authoring Tools."
+
+[[file]]
+name = "statisticForm.xc"
+title = "Battle team statistics"
+summary = "Configures team rosters and statistics on the in-battle statistics screen."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Sets the font size."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "Hides the class icon to make room for the formatted vehicle field."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "Sets the format of player names and stats for the left team."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "Sets the format of player names and stats for the right team."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "Sets the vehicle name column format for the left team."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "Sets the vehicle name column format for the right team."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "Shows a border around the player name field."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "Shows a border around the vehicle name field."
+
+[[file.entry]]
+path = ["statisticForm", "formatLeftFrags"]
+text = "Sets the kills column format for the left team."
+
+[[file.entry]]
+path = ["statisticForm", "formatRightFrags"]
+text = "Sets the kills column format for the right team."
+
+[[file]]
+name = "texts.xc"
+title = "Battle labels and text"
+summary = "Sets text for vehicle classes, battle types, spotting states, and more."
+
+[[file.entry]]
+path = ["texts", "battletype", "*"]
+text = "Sets the macro text for this battle type."
+
+[[file.entry]]
+path = ["texts", "spotted", "*"]
+text = "Sets the display text for this spotting state."
+
+[[file.entry]]
+path = ["texts", "marksOnGun", "*"]
+text = "Sets the display text for this number of Marks of Excellence."
+
+[[file.entry]]
+path = ["texts", "topclan", "*"]
+text = "Sets the display text for this clan classification."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "on"]
+text = "Sets the text for XVM users with statistics enabled."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "off"]
+text = "Sets the text for XVM users with statistics disabled."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "none"]
+text = "Sets the text for players without XVM."
+
+[[file]]
+name = "tooltips.xc"
+title = "Garage tooltips"
+summary = "Chooses vehicle characteristics and tooltips shown in the Garage."
+
+[[file.entry]]
+path = ["tooltips", "lightTank", "*"]
+text = "A characteristic or heading shown in the light tank tooltip."
+
+[[file.entry]]
+path = ["tooltips", "mediumTank", "*"]
+text = "A characteristic or heading shown in the medium tank tooltip."
+
+[[file.entry]]
+path = ["tooltips", "heavyTank", "*"]
+text = "A characteristic or heading shown in the heavy tank tooltip."
+
+[[file.entry]]
+path = ["tooltips", "TD", "*"]
+text = "A characteristic or heading shown in the tank destroyer tooltip."
+
+[[file.entry]]
+path = ["tooltips", "SPG", "*"]
+text = "A characteristic or heading shown in the artillery tooltip."
+
+[[file.entry]]
+path = ["tooltips", "hideTooltips", "*"]
+text = "Sets the ID of a tooltip to hide."
+
+[[file.entry]]
+path = ["tooltips", "tooltipsDelay"]
+text = "Sets the delay in seconds before a tooltip appears."
+
+[[file.entry]]
+path = ["tooltips", "combineIcons"]
+text = "Combines equipment and optional device icons into one row."
+
+[[file.entry]]
+path = ["tooltips", "hideSimplifiedVehParams"]
+text = "Hides simplified vehicle characteristics."
+
+[[file.entry]]
+path = ["tooltips", "hideCrystalBlock"]
+text = "Hides the weekly bonds earning limit."
+
+[[file.entry]]
+path = ["tooltips", "hideBottomText"]
+text = "Hides the equipment and crew counts at the bottom of the tooltip."
+
+[[file.entry]]
+path = ["tooltips", "showXpToUnlockVeh"]
+text = "Shows the XP still needed to research vehicles in the Tech Tree."
+
+[[file.entry]]
+path = ["tooltips", "fontSize"]
+text = "Sets the vehicle tooltip font size."
+
+[[file.entry]]
+path = ["tooltips", "fontName"]
+text = "Sets the vehicle tooltip font."
+
+[[file.entry]]
+path = ["tooltips", "goldColor"]
+text = "Sets the tooltip color for premium shells and similar items."
+
+[[file.entry]]
+path = ["tooltips", "logLocalization"]
+text = "Logs localization keys to the XVM log."
+
+[[file]]
+name = "tweaks.xc"
+title = "Game tweaks"
+summary = "Configures additional game behavior."
+
+[[file.entry]]
+path = ["tweaks", "allowMultipleWotInstances"]
+text = "Allows multiple WoT clients to run at the same time."
+
+[[file]]
+name = "userInfo.xc"
+title = "Player statistics"
+summary = "Configures vehicle statistics and filters in the player record window."
+
+[[file.entry]]
+path = ["userInfo", "profileStartPage"]
+text = "Selects the first page in your own Service Record."
+
+[[file.entry]]
+path = ["userInfo", "contactsStartPage"]
+text = "Selects the first page in another player's Service Record."
+
+[[file.entry]]
+path = ["userInfo", "showXTEColumn"]
+text = "Shows the xTE column in the vehicle list."
+
+[[file.entry]]
+path = ["userInfo", "inHangarFilterEnabled"]
+text = "Enables the filter for vehicles in the Garage by default."
+
+[[file.entry]]
+path = ["userInfo", "showFilters"]
+text = "Shows the vehicle filters in the Service Record."
+
+[[file.entry]]
+path = ["userInfo", "filterFocused"]
+text = "Focuses the filter field when the Service Record opens."
+
+[[file.entry]]
+path = ["userInfo", "defaultFilterValue"]
+text = "Sets the default vehicle filter text."
+
+[[file]]
+name = "vehicleNames.xc"
+title = "Vehicle names"
+summary = "Sets display names and short names for vehicles."
+
+[[file.entry]]
+path = ["vehicleNames", "*"]
+text = "Configures this vehicle's display name and short name."
+
+[[file.entry]]
+path = ["vehicleNames", "*", "name"]
+text = "Sets the display name. Null keeps the default name."
+
+[[file.entry]]
+path = ["vehicleNames", "*", "short"]
+text = "Sets the short name. Null keeps the default name."
+
+[[file]]
+name = "widgets.xc"
+title = "Garage widgets"
+summary = "Selects widgets to display in the Garage."
+
+[[file.entry]]
+path = ["widgets", "*", "*"]
+text = "Links a widget template to display on this screen."
+
+[[file]]
+name = "widgetsTemplates.xc"
+title = "Garage widget templates"
+summary = "Styles the clock and session statistics widgets in the Garage."
+
+[[file.entry]]
+path = ["*", "formats", "*", "format"]
+text = "Sets the content and markup of this Garage widget element."
+
+[[file.entry]]
+path = ["clock", "formats", "0", "format"]
+text = "Sets the background image markup for the Garage clock."
+
+[[file.entry]]
+path = ["clock", "formats", "1", "format"]
+text = "Sets the format of the date and time shown on the Garage clock."
+
+[[file.entry]]
+path = ["statistics", "formats", "2", "format"]
+text = "Sets the text and number formats of the Garage session statistics widget."
+
+[[file]]
+name = "xmqp.xc"
+title = "XMQP battle sharing"
+summary = "Configures battle information shared with allies through XMQP."
+
+[[file.entry]]
+path = ["xmqp", "spottedTime"]
+text = "Sets how long XMQP spotting status is displayed, in seconds."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawTime"]
+text = "Sets how long minimap drawings stay visible, in seconds."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawLineThickness"]
+text = "Sets the thickness of lines drawn on the minimap."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawColor"]
+text = "Sets the color of lines drawn on the minimap."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawAlpha"]
+text = "Sets opacity of lines drawn on the minimap."

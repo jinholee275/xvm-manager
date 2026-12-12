@@ -256,20 +256,20 @@
 **Interfaces:**
 - Consumes: Task 4 전체
 
-- [ ] **Step 1: 실패하는 테스트 작성** (default fixture를 TempDir에 복사해 세션을 연다. 기존 테스트의 fixture 헬퍼를 쓴다)
+- [x] **Step 1: 실패하는 테스트 작성** (default fixture를 TempDir에 복사해 세션을 연다. 기존 테스트의 fixture 헬퍼를 쓴다)
   - `every_pattern_hits_fixture`: ko와 en의 모든 `file.entry` 패턴이 fixture의 실제 경로 하나 이상에 맞는다(설계 테스트 (c)).
   - `every_default_file_has_title_and_summary`: fixture의 46개 파일 모두 ko·en에 `title`과 `summary`가 있다.
   - `coverage_at_least_80_percent`: ko와 en 각각 `described * 100 >= total * 80`. 실패 메시지에 비율과 설명이 없는 상위 경로 20개를 찍는다.
   - `ko_en_same_entries`: ko와 en의 (file, path) 집합과 glossary 키 집합이 같다.
   - `glossary_excludes_context_dependent_keys`: glossary에 `format`, `color`가 없다.
-- [ ] **Step 2:** 실패 확인. 비율이 기준보다 낮다.
-- [ ] **Step 3:** 내용을 쓴다.
+- [x] **Step 2:** 실패 확인. 비율이 기준보다 낮다.
+- [x] **Step 3:** 내용을 쓴다.
   - **근거:** fixture `.xc`의 영어·러시아어 주석과 공개 XVM 문서. 확신이 없는 키는 쓰지 않는다.
   - **용어집:** 40~60개 키. fixture에서 자주 나오는 키 중 뜻이 보편적인 것만 넣는다.
   - **파일:** 46개 파일 모두 제목과 요약 1~2문장을 쓴다. 제목은 게임 화면 이름(예: `hitLog.xc` → "피격 로그" / "Hit log")이다.
   - **분량:** 문장은 한 줄 안에 들어가게 짧게(대략 40자 / 80 chars 이내) 쓴다.
-- [ ] **Step 4:** PASS. 마지막 비율을 보고서에 적는다.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 파일 제목과 항목 설명(한국어·영어)`
+- [x] **Step 4:** PASS. 마지막 비율을 보고서에 적는다.
+- [x] **Step 5:** 커밋 `feat(xvm-app): 파일 제목과 항목 설명(한국어·영어)`
 
 ### Task 6: 설명 내용 — 러시아어·일본어·중국어
 
