@@ -9,10 +9,11 @@ use xvm_app::app_state::{
     AppState, CloseDecision, CommitOutcome, Dialog, EditOutcome, EditorSnapshot, FileEntry,
     GateDecision, GateRequest, close_guard, file_label, gate, save_button_enabled, window_title,
 };
-use xvm_app::env::{AppPaths, RunMode};
-use xvm_app::i18n::{Catalog, Lang};
+use xvm_app::env::{AppConfig, AppPaths, EnvError, RunMode};
+use xvm_app::i18n::{Catalog, Lang, detect_system_lang};
 use xvm_app::input_rules::parse_number_input;
 use xvm_app::messages;
+use xvm_app::prefs::ThemePref;
 use xvm_session::SessionError;
 
 fn fixtures() -> PathBuf {
@@ -41,7 +42,11 @@ fn home_with(prepare: impl FnOnce(&Path)) -> (TempDir, PathBuf, AppPaths) {
     prepare(&src);
     let paths = AppPaths::new(tmp.path().join("home"));
     fs::create_dir_all(&paths.base).unwrap();
-    fs::write(&paths.config_file, format!("root = '{}'\n", src.display())).unwrap();
+    fs::write(
+        &paths.config_file,
+        format!("root = '{}'\nlanguage = 'ko'\n", src.display()),
+    )
+    .unwrap();
     (tmp, src, paths)
 }
 
@@ -62,18 +67,21 @@ fn entry<'a>(entries: &'a [FileEntry], name: &str) -> &'a FileEntry {
 #[test]
 fn title_has_profile_and_sandbox_suffix() {
     assert_eq!(
-        window_title(Some("default"), RunMode::Sandbox),
+        window_title(Catalog::get(Lang::Ko), Some("default"), RunMode::Sandbox),
         "XVM Manager — default (샌드박스)"
     );
     assert_eq!(
-        window_title(Some("default"), RunMode::Real),
+        window_title(Catalog::get(Lang::Ko), Some("default"), RunMode::Real),
         "XVM Manager — default (실제 폴더)"
     );
     assert_eq!(
-        window_title(None, RunMode::Sandbox),
+        window_title(Catalog::get(Lang::Ko), None, RunMode::Sandbox),
         "XVM Manager (샌드박스)"
     );
-    assert_eq!(window_title(None, RunMode::Real), "XVM Manager (실제 폴더)");
+    assert_eq!(
+        window_title(Catalog::get(Lang::Ko), None, RunMode::Real),
+        "XVM Manager (실제 폴더)"
+    );
 }
 
 #[test]
@@ -130,10 +138,13 @@ fn open_bad_config_shows_error_and_writes_nothing() {
     let app = AppState::open(paths.clone(), &[], true);
     assert!(app.session.is_none());
     let msg = app.open_error.clone().unwrap();
-    assert!(msg.contains("설정 파일 형식이 올바르지 않습니다"), "{msg}");
+    assert!(
+        msg.starts_with(app.cat().ui("env_bad_config").split('{').next().unwrap()),
+        "{msg}"
+    );
     assert!(!paths.sandbox_root.exists());
     assert!(!paths.backups_dir.exists());
-    assert_eq!(app.title(), "XVM Manager (샌드박스)");
+    assert_eq!(app.title(), window_title(app.cat(), None, RunMode::Sandbox));
     assert!(app.file_entries().is_empty());
 }
 
@@ -146,7 +157,7 @@ fn open_missing_root_shows_error() {
     fs::create_dir_all(&empty).unwrap();
     fs::write(
         &paths.config_file,
-        format!("root = '{}'\n", empty.display()),
+        format!("root = '{}'\nlanguage = 'ko'\n", empty.display()),
     )
     .unwrap();
     let app = AppState::open(paths.clone(), &[], true);
@@ -187,6 +198,99 @@ fn edit_marks_file_dirty_and_undo_redo() {
     assert!(app.can_redo());
     app.redo();
     assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn set_language_keeps_session_state() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    let selected_file = app.selected_file.clone();
+
+    app.set_language(Lang::En);
+
+    assert_eq!(app.pending_count(), 1);
+    assert!(app.can_undo());
+    assert_eq!(app.selected_file, selected_file);
+    assert_eq!(app.title(), "XVM Manager — default (Sandbox)");
+}
+
+#[test]
+fn set_language_persists() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::Ja);
+    let config = AppConfig::load(&app.paths.config_file).unwrap();
+    assert_eq!(config.language, Some(Lang::Ja));
+}
+
+#[test]
+fn set_theme_persists() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_theme(ThemePref::Dark);
+    let config = AppConfig::load(&app.paths.config_file).unwrap();
+    assert_eq!(config.theme, ThemePref::Dark);
+}
+
+#[cfg(windows)]
+#[test]
+fn prefs_save_failure_shows_toast_and_applies() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::En);
+    let path = app.paths.config_file.clone();
+    let writable = fs::metadata(&path).unwrap().permissions();
+    let mut readonly = writable.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&path, readonly).unwrap();
+
+    app.set_theme(ThemePref::Light);
+
+    fs::set_permissions(&path, writable).unwrap();
+    assert_eq!(app.theme, ThemePref::Light);
+    let toast = app.take_toast().unwrap();
+    assert!(toast.starts_with("Could not save settings:"), "{toast}");
+    assert_eq!(
+        toast
+            .matches(Catalog::get(Lang::En).ui("untouched"))
+            .count(),
+        1
+    );
+    assert_eq!(AppConfig::load(&path).unwrap().theme, ThemePref::System);
+}
+
+#[test]
+fn settings_dialog_goes_through_gate() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::En);
+    app.request_settings(snap(true, true, true));
+    assert_eq!(app.dialog, None);
+    assert_eq!(
+        app.take_toast().as_deref(),
+        Some(Catalog::get(Lang::En).ui("finish_input_first"))
+    );
+
+    app.request_settings(snap(false, false, true));
+    assert_eq!(app.dialog, None);
+    app.request_settings(snap(false, true, false));
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+}
+
+#[test]
+fn language_from_config_or_system() {
+    let (_tmp, _src, paths) = home_with(|_| {});
+    let original = fs::read_to_string(&paths.config_file).unwrap();
+    fs::write(
+        &paths.config_file,
+        original.replace("language = 'ko'", "language = 'ru'"),
+    )
+    .unwrap();
+    assert_eq!(AppState::open(paths.clone(), &[], true).lang, Lang::Ru);
+
+    fs::write(
+        &paths.config_file,
+        original.replace("language = 'ko'\n", ""),
+    )
+    .unwrap();
+    let system = detect_system_lang(sys_locale::get_locale().as_deref());
+    assert_eq!(AppState::open(paths, &[], true).lang, system);
 }
 
 #[test]
@@ -264,13 +368,16 @@ fn take_toast_clears() {
 #[test]
 fn failed_state_has_no_session() {
     let app = AppState::failed(
-        "오류".into(),
+        &EnvError::NoAppData,
         AppPaths::new(PathBuf::from("h")),
         RunMode::Sandbox,
     );
     assert!(app.session.is_none());
-    assert_eq!(app.open_error.as_deref(), Some("오류"));
-    assert_eq!(app.title(), "XVM Manager (샌드박스)");
+    assert_eq!(
+        app.open_error.as_deref(),
+        Some(app.cat().ui("env_no_app_data"))
+    );
+    assert_eq!(app.title(), window_title(app.cat(), None, RunMode::Sandbox));
 }
 
 fn find_path(app: &AppState, file: &str, key: &str) -> NodePath {
@@ -350,7 +457,7 @@ fn commit_number_valid_and_invalid() {
     assert_eq!(app.pending_count(), 0);
     assert_eq!(
         app.input_error(&path),
-        Some(parse_number_input("abc").unwrap_err().as_str())
+        Some(parse_number_input("abc").unwrap_err().message(app.cat()))
     );
     app.commit_input(&path, ValueType::Number { quoted: false }, " 55 ");
     assert_eq!(app.pending_count(), 1);
@@ -946,7 +1053,7 @@ fn backup_folder_target_existing_and_missing() {
 
     let tmp = TempDir::new().unwrap();
     let paths = AppPaths::new(tmp.path().join("home"));
-    let failed = AppState::failed("x".into(), paths.clone(), RunMode::Sandbox);
+    let failed = AppState::failed(&EnvError::NoAppData, paths.clone(), RunMode::Sandbox);
     let msg = failed.backup_folder_target().unwrap_err();
     assert!(msg.contains("백업 폴더가 아직 없습니다"), "{msg}");
     assert!(!paths.base.exists());

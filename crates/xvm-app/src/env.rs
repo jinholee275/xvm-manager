@@ -12,23 +12,21 @@ pub const DEFAULT_ROOT: &str = r"C:\Games\World_of_Tanks_ASIA\res_mods\configs\x
 
 #[derive(Debug, Error)]
 pub enum EnvError {
-    #[error("APPDATA 환경 변수를 찾을 수 없습니다")]
+    #[error("APPDATA environment variable is missing")]
     NoAppData,
-    #[error("설정 파일 형식이 올바르지 않습니다: {path}: {message}")]
+    #[error("Invalid config at {path}: {message}")]
     BadConfig { path: PathBuf, message: String },
-    #[error(
-        "설정 파일 형식이 올바르지 않습니다: {path}: root는 비어 있지 않은 절대 경로여야 합니다: '{value}'"
-    )]
+    #[error("Invalid config at {path}: root must be a non-empty absolute path: '{value}'")]
     BadRoot { path: PathBuf, value: String },
-    #[error("XVM 루트에서 xvm.xc를 찾을 수 없습니다: {0}")]
+    #[error("xvm.xc not found in XVM root: {0}")]
     MissingRoot(PathBuf),
-    #[error("파일 처리에 실패했습니다: {path}: {source}")]
+    #[error("File operation failed at {path}: {source}")]
     Io {
         path: PathBuf,
         #[source]
         source: std::io::Error,
     },
-    #[error("로그 초기화에 실패했습니다: {0}")]
+    #[error("Could not initialize logging: {0}")]
     Logging(String),
 }
 
@@ -139,7 +137,7 @@ fn read_preference<T>(
     let value = value?;
     let preference = value.as_str().and_then(from_code);
     if preference.is_none() {
-        tracing::warn!(key, %value, "지원하지 않는 설정 값이므로 기본값을 사용합니다");
+        tracing::warn!(key, %value, "Unknown setting value, using the default");
     }
     preference
 }
@@ -458,9 +456,7 @@ mod tests {
         for text in ["root = ''\n", "root = '   '\n", "root = 'relative\\xvm'\n"] {
             std::fs::write(&f, text).unwrap();
             match AppConfig::load(&f) {
-                Err(e @ EnvError::BadRoot { .. }) => {
-                    assert!(e.to_string().contains("절대 경로"), "{text}: {e}");
-                }
+                Err(EnvError::BadRoot { path, .. }) => assert_eq!(path, f),
                 other => panic!("{text}: {other:?}"),
             }
         }

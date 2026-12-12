@@ -77,12 +77,13 @@ impl MainView {
     ) -> AnyElement {
         let key: EditorKey = (file.to_string(), row.path.clone());
         let display = display_value(token);
-        let error = self
-            .state
-            .input_errors
-            .get(&key)
-            .cloned()
-            .map(|e| div().text_xs().text_color(cx.theme().danger).child(e));
+        let cat = self.state.cat();
+        let error = self.state.input_errors.get(&key).cloned().map(|error| {
+            div()
+                .text_xs()
+                .text_color(cx.theme().danger)
+                .child(error.message(cat))
+        });
         match ty {
             ValueType::Bool => {
                 let path = row.path.clone();

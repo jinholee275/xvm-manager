@@ -9,21 +9,24 @@ mod tree_view;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::{apply_locale, apply_theme};
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyBinding,
     ParentElement, Render, SharedString, Styled, Subscription, Task, UniformListScrollHandle,
     Window, actions, div, px,
 };
+use gpui_component::button::Button;
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::notification::Notification;
 use gpui_component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{ActiveTheme, IndexPath, WindowExt, h_flex, v_flex};
 use xvm_app::app_state::{
-    AppState, CloseDecision, EditorSnapshot, GateDecision, GateRequest, gate,
+    AppState, CloseDecision, Dialog, EditorSnapshot, GateDecision, GateRequest,
 };
 use xvm_app::game::{SysinfoProbe, game_running};
-use xvm_app::i18n::{Catalog, Lang};
+use xvm_app::i18n::Lang;
 use xvm_app::messages;
+use xvm_app::prefs::ThemePref;
 use xvm_app::tree_model::FileView;
 
 /// 창 수준 단축키 문맥 이름.
@@ -36,7 +39,7 @@ actions!(
     [Undo, Redo, ShowChanges, FocusSearch, CancelDialog]
 );
 
-type ProfileSelect = SelectState<SearchableVec<SharedString>>;
+type TextSelect = SelectState<SearchableVec<SharedString>>;
 
 /// 창 수준 키 바인딩을 등록한다. IME 확정 뒤 오는 Enter/Esc와 겹치지 않도록 창 문맥에는
 /// 둘을 묶지 않는다. Esc는 입력창이 없는 대화상자 문맥에서만 취소로 쓴다.
@@ -53,7 +56,8 @@ pub fn bind_keys(cx: &mut App) {
 pub struct MainView {
     pub(crate) state: AppState,
     pub(crate) search: Entity<InputState>,
-    profile_select: Entity<ProfileSelect>,
+    profile_select: Entity<TextSelect>,
+    language_select: Entity<TextSelect>,
     focus: FocusHandle,
     /// 대화상자 층의 포커스. 대화상자가 열려 있는 동안 Esc를 받는다.
     dialog_focus: FocusHandle,
@@ -78,8 +82,9 @@ pub struct MainView {
 
 impl MainView {
     pub fn new(state: AppState, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        apply_theme(state.theme, window, cx);
         let search = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(Catalog::get(Lang::Ko).ui("search_placeholder"))
+            InputState::new(window, cx).placeholder(state.cat().ui("search_placeholder"))
         });
 
         let profiles: Vec<SharedString> = state
@@ -100,10 +105,29 @@ impl MainView {
                 cx,
             )
         });
+        let language_select = cx.new(|cx| {
+            let names = Lang::ALL.map(|lang| SharedString::from(lang.native_name()));
+            SelectState::new(
+                SearchableVec::new(names.to_vec()),
+                Lang::ALL
+                    .iter()
+                    .position(|&lang| lang == state.lang)
+                    .map(|index| IndexPath::default().row(index)),
+                window,
+                cx,
+            )
+            .searchable(false)
+        });
 
         let subscriptions = vec![
             cx.subscribe_in(&search, window, Self::on_search_event),
             cx.subscribe_in(&profile_select, window, Self::on_profile_event),
+            cx.subscribe_in(&language_select, window, Self::on_language_event),
+            cx.observe_window_appearance(window, |this, window, cx| {
+                if this.state.theme == ThemePref::System {
+                    apply_theme(this.state.theme, window, cx);
+                }
+            }),
         ];
 
         let focus = cx.focus_handle();
@@ -129,6 +153,7 @@ impl MainView {
             state,
             search,
             profile_select,
+            language_select,
             focus,
             dialog_focus,
             close_confirmed: false,
@@ -174,10 +199,10 @@ impl MainView {
     /// 대화상자가 열리면 대화상자 층에 포커스를 주어 Esc를 받고, 닫히면 창 루트로 돌려준다.
     fn sync_dialog_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.dialog.is_some() {
-            if !self.dialog_focus.is_focused(window) {
+            if !self.dialog_focus.contains_focused(window, cx) {
                 window.focus(&self.dialog_focus, cx);
             }
-        } else if self.dialog_focus.is_focused(window) {
+        } else if self.dialog_focus.contains_focused(window, cx) {
             window.focus(&self.focus, cx);
         }
     }
@@ -213,10 +238,7 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> (GateDecision, EditorSnapshot) {
         let snap = self.commit_before_dialog(window, cx);
-        let decision = gate(req, snap, self.state.pending_count());
-        if decision == GateDecision::RefuseComposing {
-            self.state.toast = Some(Catalog::get(Lang::Ko).ui("finish_input_first").to_string());
-        }
+        let decision = self.state.gate_request(req, snap);
         (decision, snap)
     }
 
@@ -249,6 +271,41 @@ impl MainView {
         {
             self.state.open_diff_preview();
         }
+        self.after_change(window, cx);
+    }
+
+    fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.dialog.is_none() {
+            let snapshot = self.commit_before_dialog(window, cx);
+            self.state.request_settings(snapshot);
+        }
+        self.after_change(window, cx);
+    }
+
+    fn on_language_event(
+        &mut self,
+        _: &Entity<TextSelect>,
+        event: &SelectEvent<SearchableVec<SharedString>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.state.dialog != Some(Dialog::Settings) {
+            return;
+        }
+        let SelectEvent::Confirm(Some(name)) = event else {
+            return;
+        };
+        let Some(lang) = Lang::ALL
+            .into_iter()
+            .find(|lang| lang.native_name() == name.as_ref())
+        else {
+            return;
+        };
+        self.state.set_language(lang);
+        apply_locale(lang);
+        self.search.update(cx, |input, cx| {
+            input.set_placeholder(self.state.cat().ui("search_placeholder"), window, cx);
+        });
         self.after_change(window, cx);
     }
 
@@ -295,7 +352,7 @@ impl MainView {
 
     fn on_profile_event(
         &mut self,
-        select: &Entity<ProfileSelect>,
+        select: &Entity<TextSelect>,
         event: &SelectEvent<SearchableVec<SharedString>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -349,21 +406,21 @@ impl MainView {
                 div()
                     .text_lg()
                     .text_color(theme.danger)
-                    .child(Catalog::get(Lang::Ko).ui("open_failed_title")),
+                    .child(self.state.cat().ui("open_failed_title")),
             )
             .child(div().child(message))
             .child(
                 div()
                     .text_color(theme.muted_foreground)
                     .child(messages::config_file_line(
-                        Catalog::get(Lang::Ko),
+                        self.state.cat(),
                         &self.state.paths.config_file,
                     )),
             )
             .child(
                 div()
                     .text_color(theme.muted_foreground)
-                    .child(Catalog::get(Lang::Ko).ui("nothing_written")),
+                    .child(self.state.cat().ui("nothing_written")),
             )
             .into_any_element()
     }
@@ -377,7 +434,7 @@ impl MainView {
             .py_2()
             .border_b_1()
             .border_color(theme.border)
-            .child(div().child(Catalog::get(Lang::Ko).ui("profile_label")))
+            .child(div().child(self.state.cat().ui("profile_label")))
             .child(div().w(px(200.)).child(Select::new(&self.profile_select)));
         if let Some(banner) = self.state.banner() {
             top = top.child(
@@ -390,7 +447,11 @@ impl MainView {
                     .child(banner),
             );
         }
-        top
+        top.child(div().flex_1()).child(
+            Button::new("open-settings")
+                .label(self.state.cat().ui("button_settings"))
+                .on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))),
+        )
     }
 }
 

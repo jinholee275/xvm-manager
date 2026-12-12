@@ -311,20 +311,20 @@
     - 창 제목은 언어를 바꿀 때 `window.set_window_title`로 갱신한다.
   - 새 ui 키: `settings_title`, `settings_theme`, `theme_system`, `theme_light`, `theme_dark`, `settings_language`, `button_settings`, `button_close`. 5개 언어 모두에 넣는다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`tests/app_state.rs`, TempDir 샌드박스 홈)
+- [x] **Step 1: 실패하는 테스트 작성** (`tests/app_state.rs`, TempDir 샌드박스 홈)
   - `set_language_keeps_session_state`: 값 하나를 편집하고 `set_language(En)`을 한다. `pending_count() == 1`, `can_undo()`, 선택 파일이 같고, `title()`에 한글이 없다.
   - `set_language_persists`: `set_language(Ja)` 뒤 `config.toml`을 다시 읽으면 `language == Some(Ja)`다.
   - `set_theme_persists`: `set_theme(Dark)` → `theme == Dark`
   - `prefs_save_failure_shows_toast_and_applies`: `config_path`를 읽기 전용 파일로 두고 `set_theme(Light)` → `self.theme == Light`, 알림 문구에 `prefs_save_failed`의 접두가 들어 있다.
   - `settings_dialog_goes_through_gate`: 조합 중 스냅샷이면 열리지 않고 `FINISH_INPUT_FIRST`에 해당하는 알림이 뜬다(기존 gate 테스트와 같은 방식).
   - `language_from_config_or_system`: config에 `language = "ru"`가 있으면 `lang == Ru`다.
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** 구현한다. 뷰 코드에 남은 한국어 문자열 리터럴을 없앤다.
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** 구현한다. 뷰 코드에 남은 한국어 문자열 리터럴을 없앤다.
   - 확인: `grep -rnP "\"[^\"]*[\x{AC00}-\x{D7A3}]" crates/xvm-app/src --include=*.rs`에서 테스트와 주석 밖의 결과가 없어야 한다.
-- [ ] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
+- [x] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
   - `XVM_MANAGER_HOME=<scratch> cargo run -p xvm-app`
   - 다크와 영어로 바꾸면 화면이 즉시 바뀐다. 다시 실행해도 유지된다.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 대화상자와 즉시 적용`
+- [x] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 대화상자와 즉시 적용`
 
 ### Task 8: 사이드바 제목, 파일 요약, 행 설명, 검색, 다듬기 2건
 

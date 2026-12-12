@@ -54,16 +54,19 @@ pub fn save_prefs(config_path: &Path, theme: ThemePref, lang: Lang) -> Result<()
         path: config_path.to_path_buf(),
         source,
     };
-    let mut doc = match fs::read_to_string(config_path) {
-        Ok(text) => text
-            .parse::<DocumentMut>()
-            .map_err(|error| PrefsError::Parse {
-                path: config_path.to_path_buf(),
-                message: error.to_string(),
-            })?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => DocumentMut::new(),
+    let text = match fs::read_to_string(config_path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(io_error(error)),
     };
+    let has_bom = text.starts_with('\u{feff}');
+    let has_crlf = text.contains("\r\n");
+    let mut doc = text
+        .parse::<DocumentMut>()
+        .map_err(|error| PrefsError::Parse {
+            path: config_path.to_path_buf(),
+            message: error.to_string(),
+        })?;
     set_preference(&mut doc["theme"], theme.code());
     set_preference(&mut doc["language"], lang.code());
 
@@ -73,8 +76,16 @@ pub fn save_prefs(config_path: &Path, theme: ThemePref, lang: Lang) -> Result<()
         .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(io_error)?;
     let mut temp = NamedTempFile::new_in(parent).map_err(io_error)?;
-    temp.write_all(doc.to_string().as_bytes())
-        .map_err(io_error)?;
+    let output = doc.to_string();
+    let output = if has_crlf {
+        output.replace("\r\n", "\n").replace('\n', "\r\n")
+    } else {
+        output
+    };
+    if has_bom {
+        temp.write_all("\u{feff}".as_bytes()).map_err(io_error)?;
+    }
+    temp.write_all(output.as_bytes()).map_err(io_error)?;
     temp.as_file().sync_all().map_err(io_error)?;
     // 이름 변경이 실패하면 오류가 소유한 임시 파일을 버리면서 지운다.
     temp.persist(config_path)

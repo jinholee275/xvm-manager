@@ -15,12 +15,12 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
 use xc_core::Location;
-use xvm_app::i18n::{Catalog, Lang};
+use xvm_app::messages;
 
 use xvm_app::row_text::{
-    GO_TO_SOURCE, NULL_TEXT, inherited_text, macro_text, ref_source_text, row_label, usages_text,
+    NULL_TEXT, inherited_text, macro_text, ref_source_text, row_label, usages_text,
 };
-use xvm_app::tree_model::{FileView, Row, RowKind, rows};
+use xvm_app::tree_model::{FileView, Row, RowKind, localized_rows};
 
 use super::MainView;
 
@@ -49,7 +49,13 @@ impl MainView {
         };
         let state = self.state.trees.get(file).cloned().unwrap_or_default();
         let filter = Some(self.state.filter.as_str()).filter(|f| !f.is_empty());
-        let view = Rc::new(rows(session, file, &state, filter));
+        let view = Rc::new(localized_rows(
+            self.state.cat(),
+            session,
+            file,
+            &state,
+            filter,
+        ));
         let file_changed = self.shown_file.as_deref() != Some(file.as_str());
         self.shown_file = Some(file.clone());
         let target = self.state.take_scroll_to();
@@ -84,7 +90,7 @@ impl MainView {
                 .h_full()
                 .p_4()
                 .text_color(muted)
-                .child(Catalog::get(Lang::Ko).ui("tree_placeholder"))
+                .child(self.state.cat().ui("tree_placeholder"))
                 .into_any_element();
         };
 
@@ -225,10 +231,10 @@ impl MainView {
 
         match &row.kind {
             RowKind::Object { expanded, len } | RowKind::Array { expanded, len } => {
-                let (open, close) = if matches!(row.kind, RowKind::Object { .. }) {
-                    ("{", "}")
+                let shape = if matches!(row.kind, RowKind::Object { .. }) {
+                    "{…}"
                 } else {
-                    ("[", "]")
+                    "[…]"
                 };
                 let chevron = if *expanded { "▾" } else { "▸" };
                 let path = row.path.clone();
@@ -243,7 +249,7 @@ impl MainView {
                             .w(px(EDITOR_WIDTH))
                             .flex_none()
                             .text_color(muted)
-                            .child(format!("{open}…{close} {len}개")),
+                            .child(messages::container_preview(self.state.cat(), shape, *len)),
                     )
                     .children(description)
                     .into_any_element()
@@ -255,7 +261,7 @@ impl MainView {
                         .flex_none()
                         .text_sm()
                         .text_color(muted)
-                        .child(usages_text(row.usages))
+                        .child(usages_text(self.state.cat(), row.usages))
                 });
                 base.child(label(row_label(&row.label, *dirty)))
                     .child(div().w(px(EDITOR_WIDTH)).flex_none().child(editor))
@@ -279,7 +285,7 @@ impl MainView {
                 preview,
                 error,
             } => {
-                let mut line = base.child(
+                let mut line = base.text_color(muted).child(
                     div()
                         .flex_none()
                         .max_w(px(LABEL_WIDTH + EDITOR_WIDTH))
@@ -289,7 +295,12 @@ impl MainView {
                         .child(macro_text(&row.label, preview)),
                 );
                 if let Some(target) = target.clone() {
-                    line = line.child(go_to_button(ix, target, cx));
+                    line = line.child(go_to_button(
+                        ix,
+                        target,
+                        self.state.cat().ui("button_go_to_source"),
+                        cx,
+                    ));
                 }
                 if let Some(error) = error {
                     line = line.child(
@@ -331,14 +342,19 @@ impl MainView {
 }
 
 /// 매크로 행의 [원본으로 이동] 버튼.
-fn go_to_button(ix: usize, target: Location, cx: &mut Context<MainView>) -> impl IntoElement {
+fn go_to_button(
+    ix: usize,
+    target: Location,
+    label: &'static str,
+    cx: &mut Context<MainView>,
+) -> impl IntoElement {
     Button::new(ElementId::NamedInteger(
         SharedString::from("go-to"),
         ix as u64,
     ))
     .ghost()
     .xsmall()
-    .label(GO_TO_SOURCE)
+    .label(label)
     .on_click(cx.listener(move |this, _, window, cx| {
         this.state.go_to(&target);
         this.after_change(window, cx);

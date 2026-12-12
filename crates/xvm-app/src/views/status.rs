@@ -6,7 +6,6 @@ use gpui_component::{ActiveTheme, Disableable, h_flex};
 
 use super::MainView;
 use xvm_app::app_state::save_button_enabled;
-use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::messages;
 
 pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
@@ -16,7 +15,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
     let border = theme.border;
     let bg = theme.status_bar;
     let state = &view.state;
-    let cat = Catalog::get(Lang::Ko);
+    let cat = state.cat();
 
     h_flex()
         .w_full()

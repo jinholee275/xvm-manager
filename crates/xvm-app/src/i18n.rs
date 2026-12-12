@@ -40,13 +40,7 @@ impl Lang {
     }
 
     pub fn native_name(self) -> &'static str {
-        match self {
-            Self::Ko => "한국어",
-            Self::En => "English",
-            Self::Ru => "Русский",
-            Self::Ja => "日本語",
-            Self::ZhCn => "简体中文",
-        }
+        Catalog::get(self).ui("language_native_name")
     }
 
     fn ui_source(self) -> &'static str {
@@ -89,7 +83,7 @@ impl Catalog {
                 let table = match toml::from_str(lang.ui_source()) {
                     Ok(table) => table,
                     Err(error) => {
-                        tracing::error!(lang = lang.code(), %error, "UI 문구를 읽지 못했습니다");
+                        tracing::error!(lang = lang.code(), %error, "Could not read the UI catalog");
                         UiTable::new()
                     }
                 };
@@ -124,7 +118,7 @@ impl Catalog {
             .get(key)
             .or_else(|| self.en.get(key))
             .or_else(|| self.ko.get(key));
-        debug_assert!(text.is_some(), "UI 문구 키가 없습니다: {key}");
+        debug_assert!(text.is_some(), "Missing UI catalog key: {key}");
         text.map_or(key, String::as_str)
     }
 

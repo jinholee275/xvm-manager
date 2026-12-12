@@ -116,6 +116,16 @@ pub enum FileView {
 /// `filter`가 비어 있지 않으면 `Session::search` 결과 가운데 이 파일의 노드와 그 조상만 보인다.
 /// 조상은 `state`와 상관없이 펼치고, 상속 행은 보이지 않는다.
 pub fn rows(session: &Session, file: &str, state: &TreeState, filter: Option<&str>) -> FileView {
+    localized_rows(Catalog::get(Lang::Ko), session, file, state, filter)
+}
+
+pub fn localized_rows(
+    cat: &Catalog,
+    session: &Session,
+    file: &str,
+    state: &TreeState,
+    filter: Option<&str>,
+) -> FileView {
     let Some(loaded) = session.files().find(|f| f.name == file) else {
         return FileView::Rows(Vec::new());
     };
@@ -123,7 +133,7 @@ pub fn rows(session: &Session, file: &str, state: &TreeState, filter: Option<&st
         Ok(doc) => doc,
         Err(e) => {
             return FileView::ParseFailed {
-                message: messages::parse_error(Catalog::get(Lang::Ko), file, e),
+                message: messages::parse_error(cat, file, e),
             };
         }
     };
@@ -131,6 +141,7 @@ pub fn rows(session: &Session, file: &str, state: &TreeState, filter: Option<&st
         .filter(|q| !q.is_empty())
         .map(|q| Filter::new(session, file, q));
     let b = Builder {
+        cat,
         session,
         workspace: session.workspace(),
         file,
@@ -178,6 +189,7 @@ impl Filter {
 }
 
 struct Builder<'a> {
+    cat: &'a Catalog,
     session: &'a Session,
     workspace: &'a Workspace,
     file: &'a str,
@@ -307,14 +319,14 @@ impl Builder<'_> {
     fn macro_kind(&self, path: &NodePath) -> RowKind {
         match self.workspace.resolve(&self.loc(path)) {
             Ok((target, node)) => RowKind::Macro {
-                preview: preview(self.workspace, &target, node),
+                preview: preview(self.cat, self.workspace, &target, node),
                 target: Some(target),
                 error: None,
             },
             Err(e) => RowKind::Macro {
                 target: None,
                 preview: String::new(),
-                error: Some(e.to_string()),
+                error: Some(messages::resolve_error(self.cat, &e)),
             },
         }
     }
@@ -360,8 +372,8 @@ impl Builder<'_> {
                 path: inh.source.path.child(Seg::Key(inh.key.clone())),
             };
             let preview = match self.workspace.resolve(&source) {
-                Ok((loc, node)) => preview(self.workspace, &loc, node),
-                Err(e) => e.to_string(),
+                Ok((loc, node)) => preview(self.cat, self.workspace, &loc, node),
+                Err(e) => messages::resolve_error(self.cat, &e),
             };
             out.push(Row {
                 path: obj.child(Seg::Key(inh.key.clone())),
@@ -377,10 +389,10 @@ impl Builder<'_> {
 
 /// 해석된(매크로가 아닌) 노드의 한 줄 미리보기.
 /// 스칼라는 토큰 원문, 객체는 `"{…} N개"`, 배열은 `"[…] N개"`다.
-fn preview(ws: &Workspace, loc: &Location, node: &Node) -> String {
+fn preview(cat: &Catalog, ws: &Workspace, loc: &Location, node: &Node) -> String {
     match &node.value {
-        Value::Object(ms) => format!("{{…}} {}개", ms.len()),
-        Value::Array(items) => format!("[…] {}개", items.len()),
+        Value::Object(ms) => messages::container_preview(cat, "{…}", ms.len()),
+        Value::Array(items) => messages::container_preview(cat, "[…]", items.len()),
         Value::Scalar(_) | Value::Macro(_) => ws
             .docs
             .get(&loc.file)

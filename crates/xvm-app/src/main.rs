@@ -11,16 +11,32 @@ mod views;
 use std::io::Write;
 
 use gpui::{App, AppContext, SharedString, TaskExt, TitlebarOptions, WindowOptions};
-use gpui_component::{Root, Theme};
+use gpui_component::{Root, Theme, ThemeMode};
 use xvm_app::app_state::{AppState, expected_mode};
 use xvm_app::env::{AppPaths, init_logging};
-use xvm_app::i18n::{Catalog, Lang};
+use xvm_app::i18n::Lang;
 use xvm_app::messages;
+use xvm_app::prefs::ThemePref;
 
 use views::MainView;
 
 /// 기본 글꼴.
 const FONT_FAMILY: &str = "Malgun Gothic";
+
+fn apply_theme(preference: ThemePref, window: &mut gpui::Window, cx: &mut App) {
+    match preference {
+        ThemePref::System => Theme::sync_system_appearance(Some(window), cx),
+        ThemePref::Light => Theme::change(ThemeMode::Light, Some(window), cx),
+        ThemePref::Dark => Theme::change(ThemeMode::Dark, Some(window), cx),
+    }
+    Theme::update(cx, |theme| {
+        theme.font_family = SharedString::from(FONT_FAMILY);
+    });
+}
+
+fn apply_locale(lang: Lang) {
+    gpui_component::set_locale(if lang == Lang::Ko { "en" } else { lang.code() });
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -30,18 +46,23 @@ fn main() {
     let mut _log_guard = None;
     let state = match AppPaths::from_env() {
         Ok(paths) => {
-            match init_logging(&paths.logs_dir) {
+            let logging_result = init_logging(&paths.logs_dir);
+            let state = AppState::open(paths, &args, debug_build);
+            match logging_result {
                 Ok(guard) => _log_guard = Some(guard),
                 // 로그 없이도 앱은 계속 쓸 수 있다. 콘솔이 없을 수 있으므로(릴리스)
                 // `eprintln!` 대신 쓰기 실패를 무시하는 `writeln!`을 쓴다(패닉하지 않는다).
                 Err(e) => {
-                    let _ = writeln!(std::io::stderr(), "로그 없이 실행합니다: {e}");
+                    let cat = state.cat();
+                    let detail = messages::env_error(cat, &e);
+                    let message = cat.fmt("log_unavailable", &[("detail", &detail)]);
+                    let _ = writeln!(std::io::stderr(), "{message}");
                 }
             }
-            AppState::open(paths, &args, debug_build)
+            state
         }
         Err(e) => AppState::failed(
-            messages::env_error(Catalog::get(Lang::Ko), &e),
+            &e,
             AppPaths::new(std::path::PathBuf::new()),
             expected_mode(&args, debug_build),
         ),
@@ -51,9 +72,7 @@ fn main() {
         .with_assets(gpui_kit_assets::Assets)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
-            Theme::update(cx, |theme| {
-                theme.font_family = SharedString::from(FONT_FAMILY);
-            });
+            apply_locale(state.lang);
             views::bind_keys(cx);
 
             let options = WindowOptions {

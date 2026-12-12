@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use xc_core::{Location, NodePath};
+use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::row_text::{
     NULL_TEXT, color_rgb, display_value, inherited_text, macro_text, ref_source_text, rgb_hex,
     row_label, usages_text,
@@ -42,7 +43,7 @@ fn read_only_row_texts() {
 
 #[test]
 fn usages_text_format() {
-    assert_eq!(usages_text(3), "영향받는 곳 3개");
+    assert_eq!(usages_text(Catalog::get(Lang::Ko), 3), "영향받는 곳 3개");
 }
 
 #[test]

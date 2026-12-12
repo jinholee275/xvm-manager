@@ -134,7 +134,7 @@ fn parse(lang: Lang, source: &str) -> Table {
     match toml::from_str(source) {
         Ok(table) => table,
         Err(error) => {
-            tracing::error!(lang = lang.code(), %error, "항목 설명 카탈로그를 읽지 못했습니다");
+            tracing::error!(lang = lang.code(), %error, "Could not read the description catalog");
             Table::default()
         }
     }

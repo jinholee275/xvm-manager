@@ -67,6 +67,22 @@ fn save_keeps_root_and_comments() {
 }
 
 #[test]
+fn save_keeps_bom_and_crlf() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("config.toml");
+    fs::write(&path, format!("\u{feff}# 설정\r\n{ROOT}\r\n")).unwrap();
+
+    save_prefs(&path, ThemePref::Dark, Lang::En).unwrap();
+
+    let text = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        text,
+        format!("\u{feff}# 설정\r\n{ROOT}\r\ntheme = \"dark\"\r\nlanguage = \"en\"\r\n")
+    );
+    assert_eq!(AppConfig::load(&path).unwrap().language, Some(Lang::En));
+}
+
+#[test]
 fn save_creates_missing_file() {
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("data").join("config.toml");

@@ -3,17 +3,49 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind};
+use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError};
 use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
 use xvm_store::{SaveError, StoreError};
 
 use crate::env::EnvError;
 use crate::i18n::Catalog;
+use crate::prefs::PrefsError;
 
 fn with_untouched(cat: &Catalog, msg: &str) -> String {
     cat.fmt(
         "with_untouched",
         &[("msg", msg), ("untouched", cat.ui("untouched"))],
+    )
+}
+
+pub fn prefs_save_failed(cat: &Catalog, error: &PrefsError) -> String {
+    let message = cat.fmt("prefs_save_failed", &[("detail", &error.to_string())]);
+    with_untouched(cat, &message)
+}
+
+pub fn resolve_error(cat: &Catalog, error: &ResolveError) -> String {
+    let (key, detail) = match error {
+        ResolveError::MissingFile(file) => ("ref_missing_file", Cow::Borrowed(file.as_str())),
+        ResolveError::MissingPath(path) => ("ref_missing_path", Cow::Owned(path.to_string())),
+        ResolveError::Cycle(paths) => (
+            "ref_cycle",
+            Cow::Owned(
+                paths
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" → "),
+            ),
+        ),
+        ResolveError::Escape(file) => ("ref_escape", Cow::Borrowed(file.as_str())),
+    };
+    cat.fmt(key, &[("detail", &detail)])
+}
+
+pub fn container_preview(cat: &Catalog, shape: &str, len: usize) -> String {
+    cat.fmt(
+        "row_container",
+        &[("shape", shape), ("n", &len.to_string())],
     )
 }
 
@@ -411,8 +443,8 @@ mod tests {
     }
 
     #[test]
-    fn env_error_is_display() {
+    fn missing_app_data_error_is_localized() {
         let e = EnvError::NoAppData;
-        assert_eq!(env_error(ko(), &e), e.to_string());
+        assert_eq!(env_error(ko(), &e), "APPDATA 환경 변수를 찾을 수 없습니다");
     }
 }
