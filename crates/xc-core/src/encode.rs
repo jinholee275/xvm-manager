@@ -143,7 +143,9 @@ pub fn encode_value(old_token_text: &str, new: &NewValue) -> Result<String, Enco
         "null" => Err(EncodeError::TypeMismatch {
             expected: ValueType::Null,
         }),
-        _ => match new {
+        // 숫자 토큰(첫 글자가 `-` 또는 ASCII 숫자)만 숫자로 교체한다.
+        // 매크로(`${`)는 Macro, 컨테이너(`{`, `[`)는 Container, 그 밖은 Text로 거절한다.
+        t if t.starts_with(|c: char| c == '-' || c.is_ascii_digit()) => match new {
             NewValue::Number(n) => {
                 check_number(n)?;
                 Ok(n.clone())
@@ -152,6 +154,15 @@ pub fn encode_value(old_token_text: &str, new: &NewValue) -> Result<String, Enco
                 expected: ValueType::Number { quoted: false },
             }),
         },
+        t if t.starts_with("${") => Err(EncodeError::TypeMismatch {
+            expected: ValueType::Macro,
+        }),
+        t if t.starts_with(['{', '[']) => Err(EncodeError::TypeMismatch {
+            expected: ValueType::Container,
+        }),
+        _ => Err(EncodeError::TypeMismatch {
+            expected: ValueType::Text,
+        }),
     }
 }
 
@@ -241,6 +252,18 @@ mod tests {
             encode_value("\"a\"", &NewValue::Text("한\"글\\\n".into())).unwrap(),
             r#""한\"글\\\n""#
         );
+    }
+    #[test]
+    fn macro_and_container_tokens_are_protected() {
+        let mismatch = |old: &str, new: NewValue, expected: ValueType| {
+            assert_eq!(
+                encode_value(old, &new),
+                Err(EncodeError::TypeMismatch { expected })
+            );
+        };
+        mismatch("${\"a\"}", NewValue::Number("5".into()), ValueType::Macro);
+        mismatch("{", NewValue::Number("5".into()), ValueType::Container);
+        mismatch("${\"a\"}", NewValue::Bool(true), ValueType::Macro);
     }
     #[test]
     fn classify_rules() {
