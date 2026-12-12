@@ -52,6 +52,85 @@ pub fn close_guard(pending_count: usize) -> CloseDecision {
     }
 }
 
+/// 값 하나를 바꾼 결과.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditOutcome {
+    Applied,
+    /// 대화상자가 열려 있어 바꾸지 않았다. 닫은 뒤 다시 확정해야 한다.
+    BlockedByDialog,
+    /// 세션이 거절했다(알림을 띄웠다).
+    Failed,
+}
+
+/// 편집기 입력을 확정한 결과.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitOutcome {
+    /// 지금 값과 같아 바꿀 것이 없다.
+    Unchanged,
+    Applied,
+    /// 형식이 틀려 `input_errors`에 문구를 남겼다.
+    Invalid,
+    /// 대화상자가 열려 있어 미뤘다. 입력창 글자는 그대로 둔다.
+    Blocked,
+    /// 세션이 거절했다(알림을 띄웠다).
+    Failed,
+}
+
+impl CommitOutcome {
+    /// 입력창 글자가 모델에 반영되었거나 반영할 것이 없으면 true.
+    pub fn ok(self) -> bool {
+        matches!(self, CommitOutcome::Unchanged | CommitOutcome::Applied)
+    }
+}
+
+/// 대화상자를 열거나 창을 닫기 직전의 편집기 상태. 뷰가 포커스된 입력을 확정한 뒤 만든다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EditorSnapshot {
+    /// 포커스된 입력창이 IME 조합 중이다.
+    pub composing: bool,
+    /// 포커스된 입력(과 열린 색상 선택기)을 확정했거나 확정할 것이 없었다.
+    pub commit_ok: bool,
+    /// 모델과 다른(아직 반영하지 않은) 입력이 남아 있다.
+    pub uncommitted: bool,
+}
+
+/// 무엇을 하려는지.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateRequest {
+    /// 변경 내역, 프로필 전환 같은 대화상자를 연다.
+    OpenDialog,
+    /// 창을 닫는다.
+    Close,
+}
+
+/// 대화상자를 열거나 창을 닫아도 되는지에 대한 결정.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateDecision {
+    OpenDialog,
+    /// 조합 중이라 열지(닫지) 않는다. 조합 중인 글자를 지키기 위해서다.
+    RefuseComposing,
+    /// 입력 형식이 틀려 열지 않는다. 입력 오류 문구가 남아 있다.
+    RefuseInvalid,
+    CloseNow,
+    AskConfirm,
+}
+
+/// 대화상자 열기·창 닫기 직전의 판단. 조합 중이면 언제나 거절한다.
+/// 닫기는 변경이 있거나 반영하지 않은 입력이 남아 있으면(형식이 틀린 입력 포함) 묻는다.
+pub fn gate(req: GateRequest, s: EditorSnapshot, pending_count: usize) -> GateDecision {
+    if s.composing {
+        return GateDecision::RefuseComposing;
+    }
+    match req {
+        GateRequest::OpenDialog if !s.commit_ok => GateDecision::RefuseInvalid,
+        GateRequest::OpenDialog => GateDecision::OpenDialog,
+        GateRequest::Close if pending_count > 0 || s.uncommitted || !s.commit_ok => {
+            GateDecision::AskConfirm
+        }
+        GateRequest::Close => GateDecision::CloseNow,
+    }
+}
+
 /// 왼쪽 파일 목록의 한 항목.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
@@ -115,6 +194,8 @@ pub struct AppState {
     /// 세션 내용을 통째로 바꾼 횟수(다시 불러오기, 프로필 전환). 뷰는 이 값이 바뀌면
     /// 들고 있던 편집기 상태를 버린다.
     pub view_generation: u64,
+    /// 닫기 확인을 띄울 때 아직 반영하지 않은 입력이 있었다.
+    pub close_uncommitted: bool,
 }
 
 impl AppState {
@@ -163,6 +244,7 @@ impl AppState {
             input_errors: HashMap::new(),
             last_save_text: None,
             view_generation: 0,
+            close_uncommitted: false,
         }
     }
 
@@ -227,21 +309,27 @@ impl AppState {
     /// 선택한 파일의 `path` 값을 바꾼다. 실패하면 `toast`에 한국어 메시지를 넣는다.
     pub fn set_value(&mut self, path: &NodePath, v: NewValue) {
         if let Some(file) = self.selected_file.clone() {
-            self.set_value_at(&file, path, v);
+            let _ = self.set_value_at(&file, path, v);
         }
     }
 
     /// `file`의 `path` 값을 바꾼다. 실패하면 `toast`에 한국어 메시지를 넣는다.
-    /// 대화상자가 열려 있으면 바꾸지 않는다(미리보기와 다른 내용을 저장하지 않게 한다).
-    pub fn set_value_at(&mut self, file: &str, path: &NodePath, v: NewValue) {
+    /// 대화상자가 열려 있으면 바꾸지 않고(미리보기와 다른 내용을 저장하지 않게 한다)
+    /// 닫은 뒤 반영된다는 알림을 띄운다. 호출한 쪽은 결과를 보고 입력을 되돌리지 않는다.
+    pub fn set_value_at(&mut self, file: &str, path: &NodePath, v: NewValue) -> EditOutcome {
         if self.dialog.is_some() {
-            return;
+            self.toast = Some(messages::APPLIED_AFTER_DIALOG.to_string());
+            return EditOutcome::BlockedByDialog;
         }
         let Some(session) = self.session.as_mut() else {
-            return;
+            return EditOutcome::Failed;
         };
-        if let Err(e) = session.set_value(file, path, v) {
-            self.toast = Some(messages::session_error(&e));
+        match session.set_value(file, path, v) {
+            Ok(_) => EditOutcome::Applied,
+            Err(e) => {
+                self.toast = Some(messages::session_error(&e));
+                EditOutcome::Failed
+            }
         }
     }
 
@@ -297,34 +385,45 @@ impl AppState {
     /// 선택한 파일에서 편집기 입력을 확정한다. `commit_input_at` 참고.
     pub fn commit_input(&mut self, path: &NodePath, ty: ValueType, input: &str) {
         if let Some(file) = self.selected_file.clone() {
-            self.commit_input_at(&file, path, ty, input);
+            let _ = self.commit_input_at(&file, path, ty, input);
         }
     }
 
     /// 편집기 입력을 확정한다. 지금 보이는 값과 같으면 아무것도 하지 않는다.
     /// 숫자·색상 입력이 틀리면 값을 바꾸지 않고 `input_errors`에 문구를 남긴다.
     /// 포커스 이탈은 파일을 바꾼 뒤에 올 수 있으므로 파일을 직접 받는다.
-    pub fn commit_input_at(&mut self, file: &str, path: &NodePath, ty: ValueType, input: &str) {
+    pub fn commit_input_at(
+        &mut self,
+        file: &str,
+        path: &NodePath,
+        ty: ValueType,
+        input: &str,
+    ) -> CommitOutcome {
         let key = (file.to_string(), path.clone());
         if self.current_display(file, path).as_deref() == Some(input) {
             self.input_errors.remove(&key);
-            return;
+            return CommitOutcome::Unchanged;
         }
         let value = match ty {
             ValueType::Number { .. } => parse_number_input(input).map(NewValue::Number),
             ValueType::Color => normalize_color_input(input).map(NewValue::Color),
             ValueType::Text => Ok(NewValue::Text(input.to_string())),
             ValueType::Bool | ValueType::Null | ValueType::Macro | ValueType::Container => {
-                return;
+                return CommitOutcome::Unchanged;
             }
         };
         match value {
             Ok(v) => {
                 self.input_errors.remove(&key);
-                self.set_value_at(file, path, v);
+                match self.set_value_at(file, path, v) {
+                    EditOutcome::Applied => CommitOutcome::Applied,
+                    EditOutcome::BlockedByDialog => CommitOutcome::Blocked,
+                    EditOutcome::Failed => CommitOutcome::Failed,
+                }
             }
             Err(msg) => {
                 self.input_errors.insert(key, msg);
+                CommitOutcome::Invalid
             }
         }
     }
@@ -482,13 +581,24 @@ impl AppState {
         }
     }
 
-    /// 창 닫기 요청. 변경이 남아 있으면 확인 대화상자를 띄운다.
-    pub fn request_close(&mut self) -> CloseDecision {
-        let decision = close_guard(self.pending_count());
+    /// 창 닫기 요청. 변경이 남아 있거나 아직 반영하지 않은 입력(`uncommitted`)이 있으면
+    /// 확인 대화상자를 띄운다.
+    pub fn request_close(&mut self, uncommitted: bool) -> CloseDecision {
+        let decision = if uncommitted {
+            CloseDecision::AskConfirm
+        } else {
+            close_guard(self.pending_count())
+        };
         if decision == CloseDecision::AskConfirm {
+            self.close_uncommitted = uncommitted;
             self.dialog = Some(Dialog::CloseConfirm);
         }
         decision
+    }
+
+    /// 닫기 확인 대화상자 본문.
+    pub fn close_confirm_text(&self) -> String {
+        messages::close_confirm_body(self.pending_count(), self.close_uncommitted)
     }
 
     /// 열린 대화상자를 취소로 닫는다(Esc, [취소], 결과 대화상자의 [확인]).

@@ -127,10 +127,27 @@ pub fn switch_profile_prompt(name: &str) -> String {
     format!("'{name}' 프로필로 전환합니다. xvm.xc를 바꾸기 전에 백업합니다.")
 }
 
-/// 창을 닫을 때 저장하지 않은 변경이 남아 있다는 문구.
-pub fn close_confirm_body(pending: usize) -> String {
-    format!("저장하지 않은 변경 {pending}건이 있습니다. 저장하지 않고 닫으면 변경 내용을 잃습니다.")
+/// 창을 닫을 때 저장하지 않은 변경이 남아 있다는 문구. `uncommitted`면 입력창에 아직 반영하지
+/// 않은 글자가 있다는 문장을 덧붙인다.
+pub fn close_confirm_body(pending: usize, uncommitted: bool) -> String {
+    if pending == 0 && uncommitted {
+        return "아직 반영하지 않은 입력이 있습니다. 저장하지 않고 닫으면 입력 내용을 잃습니다."
+            .to_string();
+    }
+    let mut s = format!(
+        "저장하지 않은 변경 {pending}건이 있습니다. 저장하지 않고 닫으면 변경 내용을 잃습니다."
+    );
+    if uncommitted {
+        s.push_str(" 아직 반영하지 않은 입력도 함께 사라집니다.");
+    }
+    s
 }
+
+/// IME 조합 중에 대화상자를 열거나 창을 닫으려 할 때.
+pub const FINISH_INPUT_FIRST: &str = "입력을 마친 뒤 다시 시도하세요.";
+
+/// 대화상자가 열린 동안 확정하려던 값. 입력창 글자는 그대로 두고 닫은 뒤 반영한다.
+pub const APPLIED_AFTER_DIALOG: &str = "대화상자를 닫은 뒤 반영됩니다.";
 
 /// 오류 창에 보이는 설정 파일 경로 줄.
 pub fn config_file_line(path: &std::path::Path) -> String {

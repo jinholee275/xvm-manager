@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, ValueType};
 use xvm_app::app_state::{
-    AppState, CloseDecision, Dialog, FileEntry, close_guard, file_label, window_title,
+    AppState, CloseDecision, CommitOutcome, Dialog, EditOutcome, EditorSnapshot, FileEntry,
+    GateDecision, GateRequest, close_guard, file_label, gate, window_title,
 };
 use xvm_app::env::{AppPaths, RunMode};
 use xvm_app::input_rules::parse_number_input;
@@ -455,10 +456,10 @@ fn close_guard_by_pending_count() {
 #[test]
 fn request_close_asks_only_with_changes() {
     let (_tmp, _src, mut app) = open_app();
-    assert_eq!(app.request_close(), CloseDecision::CloseNow);
+    assert_eq!(app.request_close(false), CloseDecision::CloseNow);
     assert_eq!(app.dialog, None);
     edit_premium(&mut app);
-    assert_eq!(app.request_close(), CloseDecision::AskConfirm);
+    assert_eq!(app.request_close(false), CloseDecision::AskConfirm);
     assert_eq!(app.dialog, Some(Dialog::CloseConfirm));
     app.cancel_dialog();
     assert_eq!(app.dialog, None);
@@ -707,5 +708,159 @@ fn edits_blocked_while_dialog_open() {
             "hangar.xc".to_string(),
             vec![format!("{PREMIUM}: true → false")]
         )]
+    );
+}
+
+// ---- Task 9 fix 1: 대화상자 열기 전 입력 확정, 조합 중 입력 보호 ----
+
+fn snap(composing: bool, commit_ok: bool, uncommitted: bool) -> EditorSnapshot {
+    EditorSnapshot {
+        composing,
+        commit_ok,
+        uncommitted,
+    }
+}
+
+#[test]
+fn gate_open_dialog_branches() {
+    let open = GateRequest::OpenDialog;
+    assert_eq!(
+        gate(open, snap(false, true, false), 0),
+        GateDecision::OpenDialog
+    );
+    assert_eq!(
+        gate(open, snap(false, true, false), 2),
+        GateDecision::OpenDialog
+    );
+    assert_eq!(
+        gate(open, snap(true, true, true), 2),
+        GateDecision::RefuseComposing
+    );
+    assert_eq!(
+        gate(open, snap(false, false, true), 2),
+        GateDecision::RefuseInvalid
+    );
+    // 조합 중이 우선한다.
+    assert_eq!(
+        gate(open, snap(true, false, true), 0),
+        GateDecision::RefuseComposing
+    );
+}
+
+#[test]
+fn gate_close_branches() {
+    let close = GateRequest::Close;
+    assert_eq!(
+        gate(close, snap(false, true, false), 0),
+        GateDecision::CloseNow
+    );
+    assert_eq!(
+        gate(close, snap(false, true, false), 3),
+        GateDecision::AskConfirm
+    );
+    // 변경 0건이어도 확정하지 않은 입력이 있으면 묻는다.
+    assert_eq!(
+        gate(close, snap(false, true, true), 0),
+        GateDecision::AskConfirm
+    );
+    // 확정에 실패한(형식이 틀린) 입력은 남아 있으므로 묻는다.
+    assert_eq!(
+        gate(close, snap(false, false, true), 0),
+        GateDecision::AskConfirm
+    );
+    // 조합 중이면 닫지 않는다.
+    assert_eq!(
+        gate(close, snap(true, true, true), 0),
+        GateDecision::RefuseComposing
+    );
+}
+
+#[test]
+fn gate_messages() {
+    assert_eq!(
+        messages::FINISH_INPUT_FIRST,
+        "입력을 마친 뒤 다시 시도하세요."
+    );
+    assert_eq!(
+        messages::APPLIED_AFTER_DIALOG,
+        "대화상자를 닫은 뒤 반영됩니다."
+    );
+}
+
+#[test]
+fn set_value_at_reports_blocked_while_dialog_open() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    app.open_diff_preview();
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let r = app.set_value_at("hangar.xc", &alpha, NewValue::Number("55".into()));
+    assert_eq!(r, EditOutcome::BlockedByDialog);
+    assert_eq!(app.toast.as_deref(), Some(messages::APPLIED_AFTER_DIALOG));
+    assert_eq!(app.pending_count(), 1);
+    assert_eq!(
+        app.current_display("hangar.xc", &alpha).as_deref(),
+        Some("70")
+    );
+    app.cancel_dialog();
+    let r = app.set_value_at("hangar.xc", &alpha, NewValue::Number("55".into()));
+    assert_eq!(r, EditOutcome::Applied);
+    assert_eq!(app.pending_count(), 2);
+}
+
+#[test]
+fn commit_input_at_outcomes() {
+    let (_tmp, _src, mut app) = open_app();
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let num = ValueType::Number { quoted: false };
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "70"),
+        CommitOutcome::Unchanged
+    );
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "x"),
+        CommitOutcome::Invalid
+    );
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "55"),
+        CommitOutcome::Applied
+    );
+    app.open_diff_preview();
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "56"),
+        CommitOutcome::Blocked
+    );
+    assert_eq!(
+        app.current_display("hangar.xc", &alpha).as_deref(),
+        Some("55")
+    );
+    assert!(CommitOutcome::Applied.ok() && CommitOutcome::Unchanged.ok());
+    assert!(!CommitOutcome::Invalid.ok() && !CommitOutcome::Blocked.ok());
+}
+
+#[test]
+fn close_with_uncommitted_buffer_asks_even_without_pending() {
+    let (_tmp, _src, mut app) = open_app();
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(app.request_close(true), CloseDecision::AskConfirm);
+    assert_eq!(app.dialog, Some(Dialog::CloseConfirm));
+    assert_eq!(
+        app.close_confirm_text(),
+        messages::close_confirm_body(0, true)
+    );
+    app.cancel_dialog();
+    assert_eq!(app.request_close(false), CloseDecision::CloseNow);
+    assert_eq!(app.dialog, None);
+}
+
+#[test]
+fn close_confirm_body_mentions_uncommitted_input() {
+    assert_eq!(
+        messages::close_confirm_body(2, false),
+        "저장하지 않은 변경 2건이 있습니다. 저장하지 않고 닫으면 변경 내용을 잃습니다."
+    );
+    assert!(messages::close_confirm_body(0, true).contains("아직 반영하지 않은 입력"));
+    assert_eq!(
+        messages::close_confirm_body(0, true),
+        "아직 반영하지 않은 입력이 있습니다. 저장하지 않고 닫으면 입력 내용을 잃습니다."
     );
 }

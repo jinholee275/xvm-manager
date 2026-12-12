@@ -15,6 +15,7 @@ use gpui_component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerSta
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
 use xc_core::{NewValue, NodePath, ValueType};
+use xvm_app::app_state::{CommitOutcome, EditorSnapshot};
 use xvm_app::input_rules::{EditorEvent, commit_decision};
 use xvm_app::row_text::{color_rgb, display_value, is_single_line, rgb_hex};
 use xvm_app::tree_model::Row;
@@ -41,6 +42,8 @@ struct InputEditor {
     buffer: SharedString,
     /// 조합 중에 포커스를 잃어 확정을 미뤘다. 조합이 끝나며 오는 Change에서 확정한다.
     commit_after_compose: bool,
+    /// 대화상자가 열려 있어 확정이 막혔다. 입력창 글자는 그대로 두고 대화상자가 닫히면 확정한다.
+    deferred: bool,
     _subscription: Subscription,
 }
 
@@ -50,6 +53,8 @@ struct ColorEditor {
     model: String,
     /// 선택기가 열린 동안 고른 색. 선택기가 닫힐 때 확정한다.
     pending: Option<Hsla>,
+    /// 대화상자가 열려 있어 `pending` 확정이 막혔다. 대화상자가 닫히면 확정한다.
+    deferred: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -87,7 +92,8 @@ impl MainView {
                 ))))
                 .checked(token == "true")
                 .on_click(cx.listener(move |this, checked: &bool, window, cx| {
-                    this.state
+                    let _ = this
+                        .state
                         .set_value_at(&file, &path, NewValue::Bool(*checked));
                     this.after_change(window, cx);
                 }))
@@ -160,6 +166,7 @@ impl MainView {
                 model: display.to_string(),
                 buffer,
                 commit_after_compose: false,
+                deferred: false,
                 _subscription: subscription,
             }),
         );
@@ -203,11 +210,32 @@ impl MainView {
         if !decision.commit {
             return;
         }
-        self.state.commit_input_at(&key.0, &key.1, ty, &value);
-        if !self.state.input_errors.contains_key(key) {
-            self.show_model_value(key, state, window, cx);
-        }
+        let outcome = self.state.commit_input_at(&key.0, &key.1, ty, &value);
+        self.after_input_commit(key, state, outcome, window, cx);
         self.after_change(window, cx);
+    }
+
+    /// 확정 결과에 따라 입력창을 맞춘다. 형식이 틀렸거나 대화상자에 막혔으면 사용자가 친 글자를
+    /// 그대로 둔다(막힌 것은 대화상자가 닫힌 뒤 `commit_deferred`가 확정한다).
+    fn after_input_commit(
+        &mut self,
+        key: &EditorKey,
+        state: &Entity<InputState>,
+        outcome: CommitOutcome,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match outcome {
+            CommitOutcome::Invalid => {}
+            CommitOutcome::Blocked => {
+                if let Some(Editor::Input(ed)) = self.editors.map.get_mut(key) {
+                    ed.deferred = true;
+                }
+            }
+            CommitOutcome::Unchanged | CommitOutcome::Applied | CommitOutcome::Failed => {
+                self.show_model_value(key, state, window, cx);
+            }
+        }
     }
 
     /// 확정한 뒤 입력창에 모델 값을 다시 넣는다(예: `" 55 "` → `"55"`).
@@ -227,6 +255,7 @@ impl MainView {
         if let Some(Editor::Input(ed)) = self.editors.map.get_mut(key) {
             ed.model = display;
             ed.buffer = buffer;
+            ed.deferred = false;
         }
     }
 
@@ -293,6 +322,7 @@ impl MainView {
                 state: state.clone(),
                 model: display.to_string(),
                 pending: None,
+                deferred: false,
                 _subscriptions: vec![changed, closed],
             }),
         );
@@ -307,43 +337,122 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let c = color.to_rgb();
-        let hex = rgb_hex(c.r, c.g, c.b);
-        self.state
-            .commit_input_at(&key.0, &key.1, ValueType::Color, &hex);
-        if let (Some(Editor::Color(ed)), Some(display)) = (
-            self.editors.map.get_mut(key),
-            self.state.current_display(&key.0, &key.1),
-        ) {
-            ed.model = display;
-            ed.pending = None;
-        }
+        self.commit_color_value(key, color);
         self.after_change(window, cx);
     }
 
-    /// 포커스가 있는 입력창에 확정하지 않은 글자가 있으면 지금 확정한다. 변경 내역 대화상자를
-    /// 열기 전에 불러, 미리보기가 입력 중이던 값까지 담게 한다. 조합 중이면 건드리지 않는다.
-    pub(super) fn commit_focused_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// `commit_color`에서 화면 갱신을 뺀 부분. 대화상자에 막히면 고른 색을 버리지 않고
+    /// 모아 두었다가 대화상자가 닫힌 뒤 확정한다.
+    fn commit_color_value(&mut self, key: &EditorKey, color: Hsla) -> CommitOutcome {
+        let c = color.to_rgb();
+        let hex = rgb_hex(c.r, c.g, c.b);
+        let outcome = self
+            .state
+            .commit_input_at(&key.0, &key.1, ValueType::Color, &hex);
+        let display = self.state.current_display(&key.0, &key.1);
+        if let Some(Editor::Color(ed)) = self.editors.map.get_mut(key) {
+            if outcome == CommitOutcome::Blocked {
+                ed.pending = Some(color);
+                ed.deferred = true;
+            } else {
+                if let Some(display) = display {
+                    ed.model = display;
+                }
+                ed.pending = None;
+                ed.deferred = false;
+            }
+        }
+        outcome
+    }
+
+    /// 대화상자를 열거나 창을 닫기 직전에 부른다. 포커스된 입력창의 글자와 열린 색상 선택기의
+    /// 고른 색을 지금 확정하고, 그 뒤의 편집기 상태를 돌려준다. 조합 중인 입력은 건드리지 않는다.
+    pub(super) fn commit_before_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> EditorSnapshot {
+        let mut composing = false;
+        let mut commit_ok = true;
+
         let focused = self.editors.map.iter().find_map(|(k, ed)| match ed {
             Editor::Input(i) if i.state.focus_handle(cx).is_focused(window) => {
                 Some((k.clone(), i.ty, i.state.clone(), i.buffer.clone()))
             }
             _ => None,
         });
-        let Some((key, ty, state, buffer)) = focused else {
-            return;
-        };
-        let input = state.read(cx);
-        if input.is_composing() {
-            return;
+        if let Some((key, ty, state, buffer)) = focused {
+            let input = state.read(cx);
+            let value = input.value();
+            if input.is_composing() {
+                composing = true;
+            } else if value != buffer {
+                let outcome = self.state.commit_input_at(&key.0, &key.1, ty, &value);
+                commit_ok &= outcome.ok();
+                self.after_input_commit(&key, &state, outcome, window, cx);
+            }
         }
-        let value = input.value();
-        if value == buffer {
-            return;
+
+        let open_colors: Vec<(EditorKey, Hsla)> = self
+            .editors
+            .map
+            .iter()
+            .filter_map(|(k, ed)| match ed {
+                Editor::Color(c) if c.state.read(cx).is_open() => c.pending.map(|p| (k.clone(), p)),
+                _ => None,
+            })
+            .collect();
+        for (key, color) in open_colors {
+            commit_ok &= self.commit_color_value(&key, color).ok();
         }
-        self.state.commit_input_at(&key.0, &key.1, ty, &value);
-        if !self.state.input_errors.contains_key(&key) {
-            self.show_model_value(&key, &state, window, cx);
+
+        EditorSnapshot {
+            composing,
+            commit_ok,
+            uncommitted: self.has_uncommitted(cx),
+        }
+    }
+
+    /// 모델에 아직 반영하지 않은 입력(사용자가 고친 글자, 고른 색, 막힌 확정)이 남아 있으면 true.
+    fn has_uncommitted(&self, cx: &Context<Self>) -> bool {
+        self.editors.map.values().any(|ed| match ed {
+            Editor::Input(i) => i.deferred || i.state.read(cx).value() != i.buffer,
+            Editor::Color(c) => c.deferred || c.pending.is_some(),
+        })
+    }
+
+    /// 대화상자가 닫힌 뒤, 열려 있는 동안 막혔던 확정을 지금 한다. 화면 갱신은 부른 쪽이 한다.
+    pub(super) fn commit_deferred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let inputs: Vec<(EditorKey, ValueType, Entity<InputState>)> = self
+            .editors
+            .map
+            .iter()
+            .filter_map(|(k, ed)| match ed {
+                Editor::Input(i) if i.deferred => Some((k.clone(), i.ty, i.state.clone())),
+                _ => None,
+            })
+            .collect();
+        for (key, ty, state) in inputs {
+            let value = state.read(cx).value();
+            let outcome = self.state.commit_input_at(&key.0, &key.1, ty, &value);
+            if outcome != CommitOutcome::Blocked
+                && let Some(Editor::Input(ed)) = self.editors.map.get_mut(&key)
+            {
+                ed.deferred = false;
+            }
+            self.after_input_commit(&key, &state, outcome, window, cx);
+        }
+        let colors: Vec<(EditorKey, Hsla)> = self
+            .editors
+            .map
+            .iter()
+            .filter_map(|(k, ed)| match ed {
+                Editor::Color(c) if c.deferred => c.pending.map(|p| (k.clone(), p)),
+                _ => None,
+            })
+            .collect();
+        for (key, color) in colors {
+            self.commit_color_value(&key, color);
         }
     }
 
@@ -370,8 +479,10 @@ impl MainView {
         self.editors.map.retain(|k, ed| {
             keep.contains(k)
                 || match ed {
-                    Editor::Input(i) => i.state.focus_handle(cx).is_focused(window),
-                    Editor::Color(c) => c.state.read(cx).is_open() || c.pending.is_some(),
+                    Editor::Input(i) => i.deferred || i.state.focus_handle(cx).is_focused(window),
+                    Editor::Color(c) => {
+                        c.state.read(cx).is_open() || c.pending.is_some() || c.deferred
+                    }
                 }
         });
     }

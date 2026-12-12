@@ -18,7 +18,9 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_component::notification::Notification;
 use gpui_component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{ActiveTheme, IndexPath, WindowExt, h_flex, v_flex};
-use xvm_app::app_state::{AppState, CloseDecision};
+use xvm_app::app_state::{
+    AppState, CloseDecision, EditorSnapshot, GateDecision, GateRequest, gate,
+};
 use xvm_app::game::{SysinfoProbe, game_running};
 use xvm_app::messages;
 use xvm_app::tree_model::FileView;
@@ -58,6 +60,8 @@ pub struct MainView {
     seen_generation: u64,
     /// 닫기 확인에서 [저장하지 않고 닫기]를 눌렀다. 이때는 다시 묻지 않는다.
     close_confirmed: bool,
+    /// 지난 `after_change` 때 대화상자가 열려 있었다. 닫히는 순간 막혔던 확정을 한다.
+    dialog_was_open: bool,
     /// 마지막으로 창에 적용한 제목. 바뀔 때만 다시 적용한다.
     applied_title: String,
     /// 선택한 파일의 행. 상태가 바뀐 뒤(`tree_dirty`) 한 번만 다시 만든다.
@@ -126,6 +130,7 @@ impl MainView {
             focus,
             dialog_focus,
             close_confirmed: false,
+            dialog_was_open: false,
             tree: None,
             tree_dirty: true,
             shown_file: None,
@@ -147,6 +152,11 @@ impl MainView {
             self.shown_file = None;
             self.sync_profile_select(window, cx);
         }
+        let dialog_open = self.state.dialog.is_some();
+        if self.dialog_was_open && !dialog_open {
+            self.commit_deferred(window, cx);
+        }
+        self.dialog_was_open = dialog_open;
         self.sync_dialog_focus(window, cx);
         if let Some(msg) = self.state.take_toast() {
             window.push_notification(Notification::warning(msg), cx);
@@ -192,26 +202,51 @@ impl MainView {
         });
     }
 
-    /// 창 닫기 요청. `true`면 닫는다. 변경이 남아 있으면 확인 대화상자를 띄우고 막는다.
+    /// 대화상자를 열거나 창을 닫기 직전의 관문. 포커스된 입력과 열린 색상 선택기를 먼저
+    /// 확정하고 `gate`로 판단한다. 조합 중이면 알림을 넣는다(화면 갱신은 부른 쪽이 한다).
+    fn gate_editors(
+        &mut self,
+        req: GateRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (GateDecision, EditorSnapshot) {
+        let snap = self.commit_before_dialog(window, cx);
+        let decision = gate(req, snap, self.state.pending_count());
+        if decision == GateDecision::RefuseComposing {
+            self.state.toast = Some(messages::FINISH_INPUT_FIRST.to_string());
+        }
+        (decision, snap)
+    }
+
+    /// 창 닫기 요청. `true`면 닫는다. 변경이나 반영하지 않은 입력이 남아 있으면 확인
+    /// 대화상자를 띄우고 막는다. 조합 중이면 알림만 띄우고 막는다.
     fn on_should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.close_confirmed {
             return true;
         }
-        match self.state.request_close() {
-            CloseDecision::CloseNow => true,
-            CloseDecision::AskConfirm => {
-                self.after_change(window, cx);
-                false
+        let (decision, snap) = self.gate_editors(GateRequest::Close, window, cx);
+        let close = match decision {
+            GateDecision::CloseNow => true,
+            GateDecision::AskConfirm => {
+                let uncommitted = snap.uncommitted || !snap.commit_ok;
+                self.state.request_close(uncommitted) == CloseDecision::CloseNow
             }
+            _ => false,
+        };
+        if !close {
+            self.after_change(window, cx);
         }
+        close
     }
 
     /// 변경 내역 대화상자를 연다. 입력 중이던 값을 먼저 확정해 미리보기에 담는다.
+    /// 조합 중이거나 입력 형식이 틀리면 열지 않는다.
     pub(crate) fn show_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.dialog.is_none() {
-            self.commit_focused_input(window, cx);
+        if self.state.dialog.is_none()
+            && self.gate_editors(GateRequest::OpenDialog, window, cx).0 == GateDecision::OpenDialog
+        {
+            self.state.open_diff_preview();
         }
-        self.state.open_diff_preview();
         self.after_change(window, cx);
     }
 
@@ -266,7 +301,11 @@ impl MainView {
         let SelectEvent::Confirm(Some(name)) = event else {
             return;
         };
-        self.state.request_profile_switch(name);
+        if self.state.dialog.is_none()
+            && self.gate_editors(GateRequest::OpenDialog, window, cx).0 == GateDecision::OpenDialog
+        {
+            self.state.request_profile_switch(name);
+        }
         // 실제 전환은 대화상자에서 확인한 뒤에 한다. 그 전까지 선택은 현재 프로필로 되돌린다.
         if let Some(current) = self.state.session.as_ref().map(|s| s.profile().to_string()) {
             select.update(cx, |s, cx| {

@@ -103,7 +103,7 @@ impl MainView {
             Dialog::CloseConfirm => (
                 messages::DIALOG_CLOSE_TITLE,
                 div()
-                    .child(messages::close_confirm_body(self.state.pending_count()))
+                    .child(self.state.close_confirm_text())
                     .into_any_element(),
                 h_flex()
                     .gap_2()
