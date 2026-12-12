@@ -1,10 +1,11 @@
 use xc_core::{ParseError, ParseErrorKind, VerifyError};
+use xvm_app::env::EnvError;
 use xvm_app::i18n::{Catalog, Lang};
-use xvm_app::messages::{parse_error, save_result, session_error};
-use xvm_session::{FileSaveResult, SaveFailReason, SessionError};
+use xvm_app::messages::{env_error, parse_error, save_result, save_summary, session_error};
+use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
 use xvm_store::StoreError;
 
-fn untouched_messages(cat: &Catalog) -> [String; 6] {
+fn untouched_messages(cat: &Catalog) -> [String; 7] {
     let file = "a.xc";
     [
         save_result(cat, file, &FileSaveResult::Conflict),
@@ -29,6 +30,17 @@ fn untouched_messages(cat: &Catalog) -> [String; 6] {
             file,
             &FileSaveResult::Failed {
                 reason: SaveFailReason::NotLoaded,
+                message: "한국어 로그".into(),
+                original_untouched: true,
+            },
+        ),
+        save_result(
+            cat,
+            file,
+            &FileSaveResult::Failed {
+                reason: SaveFailReason::Store {
+                    source: StoreError::OutsideRoot("../a.xc".into()).into(),
+                },
                 message: "한국어 로그".into(),
                 original_untouched: true,
             },
@@ -88,13 +100,41 @@ fn untouched_absent_when_original_changed() {
 #[test]
 fn english_messages_have_no_hangul() {
     let cat = Catalog::get(Lang::En);
-    for msg in untouched_messages(cat)
-        .into_iter()
-        .chain([changed_message(cat)])
-    {
+    let warning = SaveReport {
+        results: vec![("a.xc".into(), FileSaveResult::Saved)],
+        backup_error: Some("한국어 로그".into()),
+        backup_error_source: Some(StoreError::BackupInsideRoot("backups".into())),
+    };
+    let switched =
+        SessionError::SwitchedBackupIncomplete(StoreError::BackupInsideRoot("backups".into()));
+    let bad_root = EnvError::BadRoot {
+        path: "config.toml".into(),
+        value: "relative".into(),
+    };
+    for msg in untouched_messages(cat).into_iter().chain([
+        changed_message(cat),
+        save_summary(cat, &warning),
+        session_error(cat, &switched),
+        env_error(cat, &bad_root),
+    ]) {
         assert!(
             !msg.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
             "{msg}"
         );
+    }
+}
+
+#[test]
+fn unexpected_character_is_shown_in_every_language() {
+    let error = ParseError {
+        offset: 0,
+        line: 1,
+        column: 1,
+        kind: ParseErrorKind::UnexpectedChar('!'),
+        message: "한국어 로그".into(),
+    };
+    for lang in Lang::ALL {
+        let message = parse_error(Catalog::get(lang), "a.xc", &error);
+        assert!(message.contains("'!'"), "{message}");
     }
 }

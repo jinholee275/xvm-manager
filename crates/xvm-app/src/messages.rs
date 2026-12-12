@@ -1,5 +1,6 @@
 //! 오류와 결과를 카탈로그에서 사용자 메시지로 바꾼다.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind};
@@ -17,13 +18,15 @@ fn with_untouched(cat: &Catalog, msg: &str) -> String {
 }
 
 pub fn parse_error(cat: &Catalog, file: &str, e: &ParseError) -> String {
-    let key = match e.kind {
-        ParseErrorKind::UnclosedString => "parse_unclosed_string",
-        ParseErrorKind::UnclosedComment => "parse_unclosed_comment",
-        ParseErrorKind::UnclosedMacro => "parse_unclosed_macro",
-        ParseErrorKind::BadEscape => "parse_bad_escape",
-        ParseErrorKind::UnexpectedChar(_) => "parse_unexpected_char",
-        ParseErrorKind::Syntax => "parse_syntax",
+    let detail = match e.kind {
+        ParseErrorKind::UnclosedString => Cow::Borrowed(cat.ui("parse_unclosed_string")),
+        ParseErrorKind::UnclosedComment => Cow::Borrowed(cat.ui("parse_unclosed_comment")),
+        ParseErrorKind::UnclosedMacro => Cow::Borrowed(cat.ui("parse_unclosed_macro")),
+        ParseErrorKind::BadEscape => Cow::Borrowed(cat.ui("parse_bad_escape")),
+        ParseErrorKind::UnexpectedChar(ch) => {
+            Cow::Owned(cat.fmt("parse_unexpected_char", &[("ch", &format!("{ch:?}"))]))
+        }
+        ParseErrorKind::Syntax => Cow::Borrowed(cat.ui("parse_syntax")),
     };
     let msg = cat.fmt(
         "parse_error",
@@ -31,7 +34,7 @@ pub fn parse_error(cat: &Catalog, file: &str, e: &ParseError) -> String {
             ("file", file),
             ("line", &e.line.to_string()),
             ("column", &e.column.to_string()),
-            ("detail", cat.ui(key)),
+            ("detail", &detail),
         ],
     );
     with_untouched(cat, &msg)
@@ -54,7 +57,7 @@ pub fn save_result(cat: &Catalog, file: &str, r: &FileSaveResult) -> String {
                 SaveFailReason::NotLoaded => cat.fmt("save_not_loaded", file_arg),
                 SaveFailReason::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
                 SaveFailReason::Io { rel, os } => save_io(cat, rel, os, *original_untouched),
-                SaveFailReason::Store { detail } => detail.clone(),
+                SaveFailReason::Store { source } => store_error(cat, source),
             };
             let msg = cat.fmt("save_failed", &[("file", file), ("message", &detail)]);
             if *original_untouched {
@@ -89,14 +92,16 @@ pub fn save_summary(cat: &Catalog, r: &SaveReport) -> String {
             ("failed", &failed.to_string()),
         ],
     );
-    if let Some(e) = &r.backup_error {
-        s.push_str(&cat.fmt("save_backup_warning", &[("detail", e)]));
+    if let Some(e) = &r.backup_error_source {
+        let reason = store_error(cat, e);
+        let detail = cat.fmt("save_backup_failed", &[("detail", &reason)]);
+        s.push_str(&cat.fmt("save_backup_warning", &[("detail", &detail)]));
     }
     s
 }
 
 fn store_error(cat: &Catalog, e: &StoreError) -> String {
-    let msg = match e {
+    match e {
         StoreError::OutsideRoot(path) => cat.fmt("store_outside_root", &[("path", path)]),
         StoreError::NotXvmRoot(path) => {
             cat.fmt("store_not_xvm_root", &[("path", &path.to_string_lossy())])
@@ -127,36 +132,29 @@ fn store_error(cat: &Catalog, e: &StoreError) -> String {
             "store_backup_inside_root",
             &[("path", &path.to_string_lossy())],
         ),
-        StoreError::Save(save) => {
-            return match save.as_ref() {
-                SaveError::Conflict { rel } => {
-                    with_untouched(cat, &cat.fmt("store_save_conflict", &[("rel", rel)]))
-                }
-                SaveError::Locked { rel } => {
-                    with_untouched(cat, &cat.fmt("save_locked", &[("rel", rel)]))
-                }
-                SaveError::Store(inner) => store_error(cat, inner),
-                SaveError::Io {
-                    rel,
-                    source,
-                    original_untouched,
-                } => {
-                    let msg = save_io(cat, rel, &source.to_string(), *original_untouched);
-                    if *original_untouched {
-                        with_untouched(cat, &msg)
-                    } else {
-                        msg
-                    }
-                }
-            };
-        }
-    };
-    with_untouched(cat, &msg)
+        StoreError::Save(save) => match save.as_ref() {
+            SaveError::Conflict { rel } => cat.fmt("store_save_conflict", &[("rel", rel)]),
+            SaveError::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
+            SaveError::Store(inner) => store_error(cat, inner),
+            SaveError::Io {
+                rel,
+                source,
+                original_untouched,
+            } => save_io(cat, rel, &source.to_string(), *original_untouched),
+        },
+    }
 }
 
 pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
     match e {
-        SessionError::Store(e) => store_error(cat, e),
+        SessionError::Store(e) => {
+            let msg = store_error(cat, e);
+            if matches!(e, StoreError::Save(save) if !save.original_untouched()) {
+                msg
+            } else {
+                with_untouched(cat, &msg)
+            }
+        }
         SessionError::ReadOnlyFile(_) => cat.ui("session_read_only").to_string(),
         SessionError::NoSuchPath(loc) => {
             cat.fmt("session_no_such_path", &[("loc", &loc.to_string())])
@@ -180,9 +178,10 @@ pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
             cat.fmt("session_encode", &[("inner", &detail)])
         }
         SessionError::Dirty => cat.ui("session_dirty").to_string(),
-        SessionError::SwitchedBackupIncomplete(msg) => {
-            cat.fmt("session_switched_backup_incomplete", &[("msg", msg)])
-        }
+        SessionError::SwitchedBackupIncomplete(source) => cat.fmt(
+            "session_switched_backup_incomplete",
+            &[("msg", &store_error(cat, source))],
+        ),
     }
 }
 
@@ -192,6 +191,10 @@ pub fn env_error(cat: &Catalog, e: &EnvError) -> String {
         EnvError::BadConfig { path, message } => cat.fmt(
             "env_bad_config",
             &[("path", &path.to_string_lossy()), ("detail", message)],
+        ),
+        EnvError::BadRoot { path, value } => cat.fmt(
+            "env_bad_root",
+            &[("path", &path.to_string_lossy()), ("value", value)],
         ),
         EnvError::MissingRoot(path) => {
             cat.fmt("env_missing_root", &[("path", &path.to_string_lossy())])
@@ -289,14 +292,14 @@ mod tests {
             offset: 0,
             line: 3,
             column: 7,
-            message: "예상치 못한 문자".into(),
+            message: "예상하지 못한 문자 '!'".into(),
             kind: ParseErrorKind::UnexpectedChar('!'),
         };
         let m = parse_error(ko(), "a.xc", &e);
         assert_eq!(
             m,
             format!(
-                "a.xc 3행 7열을 읽지 못했습니다: 예상치 못한 문자. 이 파일은 읽기 전용으로 엽니다. {UNTOUCHED}"
+                "a.xc 3행 7열을 읽지 못했습니다: 예상하지 못한 문자 '!'. 이 파일은 읽기 전용으로 엽니다. {UNTOUCHED}"
             )
         );
     }
@@ -322,12 +325,12 @@ mod tests {
             &FileSaveResult::Failed {
                 message: "입출력 오류".into(),
                 reason: SaveFailReason::Store {
-                    detail: "입출력 오류".into(),
+                    source: StoreError::OutsideRoot("../a.xc".into()).into(),
                 },
                 original_untouched: false,
             },
         );
-        assert_eq!(f, "a.xc: 입출력 오류");
+        assert_eq!(f, "a.xc: XVM 루트 밖의 경로입니다: ../a.xc");
         assert!(!f.contains(UNTOUCHED));
     }
 
@@ -340,15 +343,17 @@ mod tests {
                 ("c.xc".into(), FileSaveResult::Saved),
             ],
             backup_error: None,
+            backup_error_source: None,
         };
         assert_eq!(save_summary(ko(), &r), "2개 파일 저장, 1개 실패");
         let r = SaveReport {
             results: vec![],
             backup_error: Some("manifest 실패".into()),
+            backup_error_source: Some(StoreError::OutsideRoot("../manifest.json".into())),
         };
         assert_eq!(
             save_summary(ko(), &r),
-            "0개 파일 저장, 0개 실패\n백업 기록 경고: manifest 실패"
+            "0개 파일 저장, 0개 실패\n백업 기록 경고: 백업 기록을 마무리하지 못했습니다: XVM 루트 밖의 경로입니다: ../manifest.json. 파일별 저장 결과는 그대로이고, 백업 폴더에 기록된 원본 사본은 남아 있습니다"
         );
     }
 
@@ -362,10 +367,11 @@ mod tests {
             session_error(ko(), &SessionError::ReadOnlyFile("a.xc".into())),
             "읽기 전용 파일이라 편집할 수 없습니다."
         );
-        let m = session_error(ko(), &SessionError::SwitchedBackupIncomplete("x".into()));
+        let error = SessionError::SwitchedBackupIncomplete(StoreError::OutsideRoot("x".into()));
+        let m = session_error(ko(), &error);
         assert_eq!(
             m,
-            "프로필은 바뀌었지만 백업 기록을 마무리하지 못했습니다: x"
+            "프로필은 바뀌었지만 백업 기록을 마무리하지 못했습니다: XVM 루트 밖의 경로입니다: x"
         );
         assert!(!m.contains(UNTOUCHED));
     }

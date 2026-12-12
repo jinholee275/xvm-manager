@@ -84,8 +84,7 @@ fn codes_round_trip() {
 
 #[test]
 fn catalog_index_matches_language_order() {
-    for (index, lang) in Lang::ALL.into_iter().enumerate() {
-        assert_eq!(lang as usize, index);
+    for lang in Lang::ALL {
         assert_eq!(Catalog::get(lang).lang(), lang);
     }
 }

@@ -15,6 +15,16 @@ pub enum Lang {
 impl Lang {
     pub const ALL: [Lang; 5] = [Self::Ko, Self::En, Self::Ru, Self::Ja, Self::ZhCn];
 
+    fn index(self) -> usize {
+        match self {
+            Self::Ko => 0,
+            Self::En => 1,
+            Self::Ru => 2,
+            Self::Ja => 3,
+            Self::ZhCn => 4,
+        }
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Self::Ko => "ko",
@@ -87,12 +97,12 @@ impl Catalog {
             });
             Lang::ALL.map(|lang| Catalog {
                 lang,
-                own: Arc::clone(&tables[lang as usize]),
-                en: Arc::clone(&tables[Lang::En as usize]),
-                ko: Arc::clone(&tables[Lang::Ko as usize]),
+                own: Arc::clone(&tables[lang.index()]),
+                en: Arc::clone(&tables[Lang::En.index()]),
+                ko: Arc::clone(&tables[Lang::Ko.index()]),
             })
         });
-        &catalogs[lang as usize]
+        &catalogs[lang.index()]
     }
 
     pub fn from_tables(lang: Lang, own: UiTable, en: UiTable, ko: UiTable) -> Self {

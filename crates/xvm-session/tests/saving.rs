@@ -448,6 +448,13 @@ fn backup_finish_failure_is_reported_neutrally() {
     drop(lock);
 
     assert!(report.all_saved(), "{report:?}");
+    assert!(
+        matches!(
+            report.backup_error_source,
+            Some(xvm_store::StoreError::Io { .. })
+        ),
+        "{report:?}"
+    );
     let msg = report.backup_error.expect("정리 실패가 보고돼야 한다");
     assert!(msg.contains("백업 기록을 마무리하지 못했습니다"), "{msg}");
     assert!(!msg.contains("manifest"), "{msg}");

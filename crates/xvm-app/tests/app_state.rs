@@ -700,7 +700,9 @@ fn switch_backup_incomplete_keeps_switch_and_warns() {
     app.select_file("hangar.xc");
     app.dialog = Some(Dialog::SwitchProfile("alt".into()));
     let generation = app.view_generation;
-    let err = SessionError::SwitchedBackupIncomplete("manifest".into());
+    let err = SessionError::SwitchedBackupIncomplete(xvm_store::StoreError::OutsideRoot(
+        "manifest.json".into(),
+    ));
     let expected = messages::session_error(Catalog::get(Lang::Ko), &err);
     app.finish_switch(Err(err));
     assert_eq!(app.dialog, None);

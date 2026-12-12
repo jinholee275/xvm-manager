@@ -4,6 +4,8 @@
 //! 처리한다. 실패한 파일은 쓰지 않고 편집을 그대로 둔다. 한 파일의 실패가 다른 파일의 저장을
 //! 막지 않는다.
 
+use std::sync::Arc;
+
 use xc_core::{Edit, VerifyError, apply_edits, extract, verify};
 use xvm_store::{BackupSession, SaveError, StoreError, save_file};
 
@@ -14,9 +16,11 @@ use crate::session::{Loaded, LoadedFile, Session, read_active_profile};
 #[derive(Debug)]
 pub struct SaveReport {
     pub results: Vec<(String, FileSaveResult)>,
-    /// 저장 뒤 백업 세션을 마무리(manifest 기록, 오래된 백업 정리)하지 못했으면 그 한국어 메시지.
-    /// 파일별 결과는 이미 확정된 상태이고, 원본 백업 파일 자체는 디스크에 남아 있다.
+    /// 백업 세션 마무리에 실패했을 때 남기는 로그용 한국어 메시지.
     pub backup_error: Option<String>,
+    /// 백업 세션 마무리(매니페스트 기록, 오래된 백업 정리)에 실패한 원인.
+    /// 파일별 결과는 이미 확정된 상태이고, 원본 백업 파일 자체는 디스크에 남아 있다.
+    pub backup_error_source: Option<StoreError>,
 }
 
 /// 화면에서 번역할 수 있도록 구분한 저장 실패 원인.
@@ -25,7 +29,7 @@ pub enum SaveFailReason {
     NotLoaded,
     Locked { rel: String },
     Io { rel: String, os: String },
-    Store { detail: String },
+    Store { source: Arc<StoreError> },
 }
 
 /// 파일 하나의 저장 결과.
@@ -69,22 +73,23 @@ impl Session {
             return SaveReport {
                 results,
                 backup_error: None,
+                backup_error_source: None,
             };
         }
 
         let mut backup = match self.backups.begin(&self.root) {
             Ok(b) => b,
             Err(e) => {
-                let detail = e.to_string();
                 let message = format!(
-                    "백업을 시작하지 못해 저장하지 않았습니다: {detail}. 원본 파일은 변경되지 않았습니다"
+                    "백업을 시작하지 못해 저장하지 않았습니다: {e}. 원본 파일은 변경되지 않았습니다"
                 );
+                let source = Arc::new(e);
                 for name in dirty {
                     results.push((
                         name,
                         FileSaveResult::Failed {
                             reason: SaveFailReason::Store {
-                                detail: detail.clone(),
+                                source: Arc::clone(&source),
                             },
                             message: message.clone(),
                             original_untouched: true,
@@ -94,6 +99,7 @@ impl Session {
                 return SaveReport {
                     results,
                     backup_error: None,
+                    backup_error_source: None,
                 };
             }
         };
@@ -112,7 +118,8 @@ impl Session {
         } else {
             backup.close()
         };
-        let backup_error = end.err().map(|e| {
+        let backup_error_source = end.err();
+        let backup_error = backup_error_source.as_ref().map(|e| {
             format!("백업 기록을 마무리하지 못했습니다: {e}. 파일별 저장 결과는 그대로이고, 백업 폴더에 기록된 원본 사본은 남아 있습니다")
         });
 
@@ -122,6 +129,7 @@ impl Session {
         SaveReport {
             results,
             backup_error,
+            backup_error_source,
         }
     }
 
@@ -166,7 +174,7 @@ impl Session {
                             os: source.to_string(),
                         },
                         SaveError::Store(error) => SaveFailReason::Store {
-                            detail: error.to_string(),
+                            source: Arc::new(error),
                         },
                         SaveError::Conflict { .. } => return FileSaveResult::Conflict,
                     };
@@ -233,7 +241,7 @@ impl Session {
             Err(e) => match read_active_profile(&self.root) {
                 Ok(active) if active == target => {
                     self.replace_with(preloaded);
-                    Err(SessionError::SwitchedBackupIncomplete(e.to_string()))
+                    Err(SessionError::SwitchedBackupIncomplete(e))
                 }
                 _ => Err(e.into()),
             },

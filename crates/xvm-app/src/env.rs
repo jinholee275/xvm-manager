@@ -13,6 +13,10 @@ pub enum EnvError {
     NoAppData,
     #[error("설정 파일 형식이 올바르지 않습니다: {path}: {message}")]
     BadConfig { path: PathBuf, message: String },
+    #[error(
+        "설정 파일 형식이 올바르지 않습니다: {path}: root는 비어 있지 않은 절대 경로여야 합니다: '{value}'"
+    )]
+    BadRoot { path: PathBuf, value: String },
     #[error("XVM 루트에서 xvm.xc를 찾을 수 없습니다: {0}")]
     MissingRoot(PathBuf),
     #[error("파일 처리에 실패했습니다: {path}: {source}")]
@@ -102,9 +106,9 @@ impl AppConfig {
             Some(r) => {
                 let root = PathBuf::from(&r);
                 if r.trim().is_empty() || !root.is_absolute() {
-                    return Err(EnvError::BadConfig {
+                    return Err(EnvError::BadRoot {
                         path: path.to_path_buf(),
-                        message: format!("root는 비어 있지 않은 절대 경로여야 합니다: '{r}'"),
+                        value: r,
                     });
                 }
                 root
@@ -422,8 +426,8 @@ mod tests {
         for text in ["root = ''\n", "root = '   '\n", "root = 'relative\\xvm'\n"] {
             std::fs::write(&f, text).unwrap();
             match AppConfig::load(&f) {
-                Err(EnvError::BadConfig { message, .. }) => {
-                    assert!(message.contains("절대 경로"), "{text}: {message}");
+                Err(e @ EnvError::BadRoot { .. }) => {
+                    assert!(e.to_string().contains("절대 경로"), "{text}: {e}");
                 }
                 other => panic!("{text}: {other:?}"),
             }
