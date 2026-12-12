@@ -15,7 +15,7 @@ pub enum Lang {
 impl Lang {
     pub const ALL: [Lang; 5] = [Self::Ko, Self::En, Self::Ru, Self::Ja, Self::ZhCn];
 
-    fn index(self) -> usize {
+    pub(crate) fn index(self) -> usize {
         match self {
             Self::Ko => 0,
             Self::En => 1,

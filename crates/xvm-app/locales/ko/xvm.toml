@@ -1,0 +1,15 @@
+[glossary]
+x = "가로 위치"
+
+[[file]]
+name = "hitLog.xc"
+title = "준 피해 기록"
+summary = "적용된 피해를 보여 주는 기록을 설정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "scrollLog"]
+text = "피해 기록의 내용을 스크롤할 수 있게 합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind"]
+text = "피해 유형별 색상을 지정합니다."

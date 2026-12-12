@@ -1,0 +1,15 @@
+[glossary]
+x = "横方向の位置"
+
+[[file]]
+name = "hitLog.xc"
+title = "与ダメージログ"
+summary = "与えたダメージのログを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "scrollLog"]
+text = "ダメージログをスクロールできるようにします。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind"]
+text = "ダメージの種類ごとに色を設定します。"

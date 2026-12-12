@@ -1,0 +1,15 @@
+[glossary]
+x = "水平位置"
+
+[[file]]
+name = "hitLog.xc"
+title = "伤害输出记录"
+summary = "配置已造成伤害的记录。"
+
+[[file.entry]]
+path = ["hitLog", "log", "scrollLog"]
+text = "允许滚动查看伤害记录。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind"]
+text = "按伤害类型设置颜色。"

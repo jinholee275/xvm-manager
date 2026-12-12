@@ -1,0 +1,15 @@
+[glossary]
+x = "Положение по горизонтали"
+
+[[file]]
+name = "hitLog.xc"
+title = "Лог нанесённого урона"
+summary = "Настройки лога нанесённого урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "scrollLog"]
+text = "Разрешает прокрутку лога урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind"]
+text = "Задаёт цвета по типу урона."

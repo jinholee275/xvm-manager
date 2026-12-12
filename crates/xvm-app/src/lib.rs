@@ -1,4 +1,5 @@
 pub mod app_state;
+pub mod describe;
 pub mod env;
 pub mod game;
 pub mod i18n;

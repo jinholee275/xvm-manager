@@ -1,0 +1,15 @@
+[glossary]
+x = "Horizontal position"
+
+[[file]]
+name = "hitLog.xc"
+title = "Damage Dealt Log"
+summary = "Configures the log of damage dealt."
+
+[[file.entry]]
+path = ["hitLog", "log", "scrollLog"]
+text = "Allows scrolling through the damage log."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind"]
+text = "Sets colors by damage type."

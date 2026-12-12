@@ -231,7 +231,7 @@
     - 1층이나 2층으로 설명된 행을 `described`로 센다.
     - `tree_model::rows`를 쓰고, 필요하면 `TreeState::expand_all(&mut self, session, file)`를 더한다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`Descriptions::from_toml(lang_tables…)` 테스트 생성자를 쓴다)
+- [x] **Step 1: 실패하는 테스트 작성** (`Descriptions::from_toml(lang_tables…)` 테스트 생성자를 쓴다)
   - `file_path_beats_glossary`: entry `["a","x"]`와 glossary `x`가 함께 있으면, `["a","x"]`는 FilePath로, `["b","x"]`는 Glossary로 찾는다.
   - `fewer_wildcards_win`: `["a","*"]`와 `["a","b"]`가 있으면 `["a","b"]`가 이긴다. 순서를 바꿔 적어도 같다.
   - `same_wildcards_first_listed_wins`
@@ -242,10 +242,10 @@
   - `unknown_file_falls_back`: 카탈로그에 없는 파일 → `file_title` None. 용어집은 여전히 적용된다.
   - `per_entry_language_fallback`: ja에 없는 entry는 en 텍스트로 나온다.
   - `broken_toml_yields_empty_not_panic`
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** PASS, clippy 경고 0
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 층별 설명 조회`
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** PASS, clippy 경고 0
+- [x] **Step 5:** 커밋 `feat(xvm-app): 층별 설명 조회`
 
 ### Task 5: 설명 내용 — 한국어와 영어
 

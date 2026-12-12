@@ -87,6 +87,22 @@ impl TreeState {
             self.expanded.insert(NodePath(path.0[..i].to_vec()));
         }
     }
+
+    /// 파일의 모든 객체와 배열을 펼친다. 루트는 처음부터 보인다.
+    pub fn expand_all(&mut self, session: &Session, file: &str) {
+        let Some(doc) = session
+            .files()
+            .find(|loaded| loaded.name == file)
+            .and_then(|loaded| loaded.doc.as_ref().ok())
+        else {
+            return;
+        };
+        self.expanded
+            .extend(doc.walk().into_iter().filter_map(|(path, node)| {
+                (!path.0.is_empty() && matches!(node.value, Value::Object(_) | Value::Array(_)))
+                    .then_some(path)
+            }));
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
