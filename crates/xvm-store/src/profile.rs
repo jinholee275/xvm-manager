@@ -115,8 +115,11 @@ pub fn switch_profile(
     }
     let new_src = plan_switch(&src, target)?;
     let mut session = backups.begin(root)?;
-    save_file(root, BOOT_FILE, &fp, new_src.as_bytes(), &mut session)
-        .map_err(|e| StoreError::Save(Box::new(e)))?;
+    if let Err(e) = save_file(root, BOOT_FILE, &fp, new_src.as_bytes(), &mut session) {
+        // 주된 실패는 저장 오류이므로 close의 오류는 무시한다.
+        let _ = session.close();
+        return Err(StoreError::Save(Box::new(e)));
+    }
     session.finish()?;
     Ok(())
 }

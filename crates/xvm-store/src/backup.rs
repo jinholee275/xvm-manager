@@ -241,6 +241,15 @@ impl BackupSession {
         self.store.prune_excluding(KEEP, Some(&self.dir))?;
         Ok(self.dir)
     }
+
+    /// 저장을 끝내지 못하고 세션을 닫는다. 기록된 항목이 없으면 세션 폴더를 지우고,
+    /// 있으면 `finish`로 manifest를 써서 원본 백업을 남긴다.
+    pub fn close(self) -> Result<(), StoreError> {
+        if self.entries.is_empty() {
+            return fs::remove_dir_all(&self.dir).map_err(|e| StoreError::io(&self.dir, e));
+        }
+        self.finish().map(|_| ())
+    }
 }
 
 #[cfg(test)]
