@@ -1,0 +1,9 @@
+//! XVM 폴더에 실제로 접근하는 유일한 계층. 루트 밖 경로를 거절하고 저장 전에 백업한다.
+
+mod backup;
+mod error;
+mod root;
+
+pub use backup::{BackupSession, BackupStore};
+pub use error::StoreError;
+pub use root::XvmRoot;

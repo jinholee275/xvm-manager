@@ -1,0 +1,218 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::error::StoreError;
+use crate::root::{XvmRoot, validate_rel};
+
+const KEEP: usize = 50;
+
+#[derive(Serialize)]
+struct Entry {
+    path: String,
+    sha256: String,
+}
+
+#[derive(Serialize)]
+struct Manifest {
+    created: String,
+    root: String,
+    entries: Vec<Entry>,
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn write_manifest(dir: &Path, root: &str, entries: Vec<Entry>) -> Result<(), StoreError> {
+    let manifest = Manifest {
+        created: chrono::Local::now().to_rfc3339(),
+        root: root.to_string(),
+        entries,
+    };
+    let path = dir.join("manifest.json");
+    let json = serde_json::to_string_pretty(&manifest).map_err(|source| StoreError::Json {
+        path: path.clone(),
+        source,
+    })?;
+    fs::write(&path, json).map_err(|e| StoreError::io(path, e))
+}
+
+/// `YYYYMMDD-HHMMSS-mmm` 또는 `YYYYMMDD-HHMMSS-mmm-N` 형태인지 검사한다.
+fn is_timestamp_dir(name: &str) -> bool {
+    let mut parts = name.split('-');
+    let digits = |s: Option<&str>, n: usize| {
+        s.is_some_and(|s| s.len() == n && s.bytes().all(|b| b.is_ascii_digit()))
+    };
+    if !(digits(parts.next(), 8) && digits(parts.next(), 6) && digits(parts.next(), 3)) {
+        return false;
+    }
+    match parts.next() {
+        None => true,
+        Some(s) => !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && parts.next().is_none(),
+    }
+}
+
+/// 백업 폴더 모음(`initial`과 타임스탬프 폴더들).
+#[derive(Debug, Clone)]
+pub struct BackupStore {
+    dir: PathBuf,
+}
+
+impl BackupStore {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    /// `initial/`이 없으면 루트의 모든 `.xc`를 복사해 만든다. 새로 만들었으면 true.
+    pub fn ensure_initial_snapshot(&self, root: &XvmRoot) -> Result<bool, StoreError> {
+        let initial = self.dir.join("initial");
+        if initial.exists() {
+            return Ok(false);
+        }
+        // 중간 실패 시 반쯤 만들어진 initial이 남지 않도록 임시 폴더에 만든 뒤 옮긴다.
+        let tmp = self.dir.join("initial.tmp");
+        if tmp.exists() {
+            fs::remove_dir_all(&tmp).map_err(|e| StoreError::io(&tmp, e))?;
+        }
+        fs::create_dir_all(&tmp).map_err(|e| StoreError::io(&tmp, e))?;
+        let mut entries = Vec::new();
+        copy_xc(root.path(), root.path(), &tmp, &mut entries)?;
+        entries.sort_by(|a, b| a.path.cmp(&b.path));
+        write_manifest(&tmp, &root.path().to_string_lossy(), entries)?;
+        fs::rename(&tmp, &initial).map_err(|e| StoreError::io(&initial, e))?;
+        Ok(true)
+    }
+
+    /// 새 타임스탬프 백업 세션을 시작한다.
+    pub fn begin(&self) -> Result<BackupSession, StoreError> {
+        fs::create_dir_all(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
+        let base = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f").to_string();
+        let mut n = 0u32;
+        loop {
+            let name = if n == 0 {
+                base.clone()
+            } else {
+                format!("{base}-{n}")
+            };
+            let dir = self.dir.join(name);
+            match fs::create_dir(&dir) {
+                Ok(()) => {
+                    return Ok(BackupSession {
+                        store: self.clone(),
+                        dir,
+                        entries: Vec::new(),
+                    });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+                Err(e) => return Err(StoreError::io(dir, e)),
+            }
+        }
+    }
+
+    /// `initial`을 뺀 타임스탬프 폴더 중 이름순으로 최근 `keep`개만 남긴다.
+    pub fn prune(&self, keep: usize) -> Result<(), StoreError> {
+        let rd = fs::read_dir(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
+        let mut names = Vec::new();
+        for ent in rd {
+            let ent = ent.map_err(|e| StoreError::io(&self.dir, e))?;
+            let is_dir = ent.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            if let Some(name) = ent.file_name().to_str()
+                && is_dir
+                && is_timestamp_dir(name)
+            {
+                names.push(name.to_string());
+            }
+        }
+        names.sort();
+        let remove = names.len().saturating_sub(keep);
+        for name in &names[..remove] {
+            let p = self.dir.join(name);
+            fs::remove_dir_all(&p).map_err(|e| StoreError::io(p, e))?;
+        }
+        Ok(())
+    }
+}
+
+fn copy_xc(
+    base: &Path,
+    dir: &Path,
+    dest: &Path,
+    entries: &mut Vec<Entry>,
+) -> Result<(), StoreError> {
+    let rd = fs::read_dir(dir).map_err(|e| StoreError::io(dir, e))?;
+    for ent in rd {
+        let ent = ent.map_err(|e| StoreError::io(dir, e))?;
+        let path = ent.path();
+        let ft = ent.file_type().map_err(|e| StoreError::io(&path, e))?;
+        if ft.is_dir() {
+            if ent.file_name() == "py_macro" {
+                continue;
+            }
+            copy_xc(base, &path, dest, entries)?;
+        } else if ft.is_file() && path.extension().is_some_and(|x| x == "xc") {
+            let Ok(rel) = path.strip_prefix(base) else {
+                continue;
+            };
+            let rel_str = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            let target = dest.join(rel);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| StoreError::io(parent, e))?;
+            }
+            fs::copy(&path, &target).map_err(|e| StoreError::io(&path, e))?;
+            let bytes = fs::read(&target).map_err(|e| StoreError::io(&target, e))?;
+            entries.push(Entry {
+                path: rel_str,
+                sha256: sha256_hex(&bytes),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// 한 번의 저장에 대한 백업 세션.
+#[derive(Debug)]
+pub struct BackupSession {
+    store: BackupStore,
+    dir: PathBuf,
+    entries: Vec<(String, String)>,
+}
+
+impl BackupSession {
+    /// `rel` 파일의 기존 내용을 백업에 기록한다. 같은 `rel`이면 덮어쓴다.
+    pub fn record(&mut self, rel: &str, bytes: &[u8]) -> Result<(), StoreError> {
+        validate_rel(rel)?;
+        let target = self.dir.join(rel);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| StoreError::io(parent, e))?;
+        }
+        fs::write(&target, bytes).map_err(|e| StoreError::io(target, e))?;
+        let hash = sha256_hex(bytes);
+        match self.entries.iter_mut().find(|(p, _)| p == rel) {
+            Some(e) => e.1 = hash,
+            None => self.entries.push((rel.to_string(), hash)),
+        }
+        Ok(())
+    }
+
+    /// manifest를 쓰고 오래된 백업을 정리한 뒤 세션 폴더를 돌려준다.
+    pub fn finish(self) -> Result<PathBuf, StoreError> {
+        let entries = self
+            .entries
+            .into_iter()
+            .map(|(path, sha256)| Entry { path, sha256 })
+            .collect();
+        write_manifest(&self.dir, "", entries)?;
+        self.store.prune(KEEP)?;
+        Ok(self.dir)
+    }
+}
