@@ -96,7 +96,15 @@ pub fn verify(original: &Document, edits: &[Edit], new_src: &str) -> Result<Docu
     }
     for (i, ((path, on), (_, nn))) in old_walk.iter().zip(&new_walk).enumerate() {
         if let Some(k) = edited_idx.iter().position(|&x| x == i) {
-            if new_doc.text(nn.span) != sorted[k].new_text {
+            // 편집한 토큰도 원문이 의도한 그대로여야 하고, 스칼라 종류(문자열/숫자/불리언/null)가
+            // 유지돼야 한다. 예: `"100"`을 `100`으로 바꾸면 거절한다.
+            let same_kind = match (&on.value, &nn.value) {
+                (Value::Scalar(a), Value::Scalar(b)) => {
+                    std::mem::discriminant(a) == std::mem::discriminant(b)
+                }
+                _ => false,
+            };
+            if !same_kind || new_doc.text(nn.span) != sorted[k].new_text {
                 return Err(VerifyError::UnexpectedChange(path.clone()));
             }
             continue;
@@ -287,6 +295,38 @@ mod tests {
             verify(&doc, &[e], src),
             Err(VerifyError::EditTargetMismatch(_))
         ));
+    }
+
+    #[test]
+    fn edit_must_keep_scalar_kind() {
+        let src = "{\"s\":\"100\",\"n\":100,\"b\":true,\"z\":null}";
+        let doc = parse(src).unwrap();
+        let check = |key: &str, text: &str| {
+            let e = edit(&doc, key, text);
+            let new = apply_edits(src, std::slice::from_ref(&e)).unwrap();
+            verify(&doc, &[e], &new)
+        };
+        let s = NodePath(vec![Seg::Key("s".into())]);
+        assert!(matches!(check("s", "100"), Err(VerifyError::UnexpectedChange(p)) if p == s));
+        assert!(matches!(
+            check("n", "\"100\""),
+            Err(VerifyError::UnexpectedChange(_))
+        ));
+        assert!(matches!(
+            check("b", "1"),
+            Err(VerifyError::UnexpectedChange(_))
+        ));
+        assert!(matches!(
+            check("n", "true"),
+            Err(VerifyError::UnexpectedChange(_))
+        ));
+        assert!(matches!(
+            check("z", "0"),
+            Err(VerifyError::UnexpectedChange(_))
+        ));
+        assert!(check("b", "false").is_ok());
+        assert!(check("s", "\"90\"").is_ok());
+        assert!(check("n", "-1.5").is_ok());
     }
 
     #[test]

@@ -87,6 +87,8 @@ fn escape(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            // 나머지 제어 문자는 문자열 안에 날것으로 둘 수 없으므로 `\u00XX`로 쓴다.
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
@@ -252,6 +254,17 @@ mod tests {
             encode_value("\"a\"", &NewValue::Text("한\"글\\\n".into())).unwrap(),
             r#""한\"글\\\n""#
         );
+    }
+    #[test]
+    fn control_chars_are_escaped_and_roundtrip() {
+        let s = "a\u{0}b\u{b}c\u{1b}d\u{1f}\n\r\t한글\"\\끝";
+        let enc = encode_value("\"a\"", &NewValue::Text(s.into())).unwrap();
+        assert_eq!(
+            enc,
+            "\"a\\u0000b\\u000bc\\u001bd\\u001f\\n\\r\\t한글\\\"\\\\끝\""
+        );
+        assert!(!enc.chars().any(|c| (c as u32) < 0x20));
+        assert_eq!(unescape(&enc).unwrap(), s);
     }
     #[test]
     fn macro_and_container_tokens_are_protected() {
