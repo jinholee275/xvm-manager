@@ -113,11 +113,19 @@ fn default_profile_references_all_resolve() {
         .map(|(at, e)| format!("{at}: {e}"))
         .collect();
     assert!(sem.diagnostics.is_empty(), "진단:\n{}", listing.join("\n"));
-    // 매크로(약 300개)와 `$ref`(약 50개)가 모두 간선이 된다.
+    // 매크로(약 300개)와 `$ref` 상속 키가 모두 간선이 된다.
     assert!(sem.edges.len() >= 300, "간선 수: {}", sem.edges.len());
-    assert!(
-        sem.edges
-            .iter()
-            .any(|e| e.from.file == "minimapAlt.xc" && e.to.file == "minimap.xc")
-    );
+    // minimapAlt.xc의 `"minimap": { "$ref": { "file": "minimap.xc", ... } }`는
+    // 덮어쓰지 않은 키마다 `minimap.K → minimap.xc:minimap.K` 간선이 된다.
+    let alt: Vec<_> = sem
+        .edges
+        .iter()
+        .filter(|e| e.from.file == "minimapAlt.xc" && e.to.file == "minimap.xc")
+        .collect();
+    assert!(!alt.is_empty());
+    for e in alt {
+        assert_eq!(e.from.path.0.len(), 2, "{} → {}", e.from, e.to);
+        assert_eq!(e.from.path, e.to.path, "{} → {}", e.from, e.to);
+        assert_eq!(e.from.path.0[0], xc_core::Seg::Key("minimap".into()));
+    }
 }

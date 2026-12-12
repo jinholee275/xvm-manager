@@ -165,22 +165,20 @@ impl Workspace {
                             macro_target(&from.file, m).and_then(|t| self.resolve_in(&t, &mut ctx));
                         record(&mut sem, from, r.map(|(l, _)| l));
                     }
-                    Value::Object(ms) => {
-                        let Some(target) = ref_target(&from, ms) else {
-                            continue;
-                        };
-                        let mut ctx = Ctx::starting_at(&from);
-                        let r = target.and_then(|t| self.resolve_in(&t, &mut ctx));
-                        let ok = r.is_ok();
-                        record(&mut sem, from.clone(), r.map(|(l, _)| l));
-                        // 직접 대상은 해석됐지만 `$ref` 사슬이 순환하는 경우.
-                        if ok
-                            && let Err(e @ ResolveError::Cycle(_)) =
-                                self.effective_keys(&from, node, &mut Ctx::starting_at(&from))
-                        {
-                            sem.diagnostics.push((from, e));
+                    // `$ref`는 키 단위 간선이다: 로컬에서 덮어쓰지 않은 상속 키마다
+                    // `객체.키 → 그 키를 실제로 정의한 위치`. 객체 단위 간선은 만들지 않는다.
+                    Value::Object(ms) => match self.inherited_in(&from, ms) {
+                        None => {}
+                        Some(Err(e)) => sem.diagnostics.push((from, e)),
+                        Some(Ok(keys)) => {
+                            for Inherited { key, source } in keys {
+                                sem.edges.push(RefEdge {
+                                    from: key_loc(&from, &key),
+                                    to: key_loc(&source, &key),
+                                });
+                            }
                         }
-                    }
+                    },
                     _ => {}
                 }
             }
@@ -197,20 +195,30 @@ impl Workspace {
         let Value::Object(ms) = &node.value else {
             return Vec::new();
         };
-        let mut ctx = Ctx::starting_at(&loc);
-        let Some(Ok(target)) = ref_target(&loc, ms) else {
-            return Vec::new();
-        };
-        let Ok((tl, tn)) = self.resolve_in(&target, &mut ctx) else {
-            return Vec::new();
-        };
-        let Ok(keys) = self.effective_keys(&tl, tn, &mut ctx) else {
-            return Vec::new();
-        };
-        keys.into_iter()
-            .filter(|(k, _)| !ms.iter().any(|m| &m.key == k))
-            .map(|(key, source)| Inherited { key, source })
-            .collect()
+        match self.inherited_in(&loc, ms) {
+            Some(Ok(v)) => v,
+            _ => Vec::new(),
+        }
+    }
+
+    /// `inherited`의 본체. `$ref`가 없으면 `None`, 대상 해석이나 사슬이 실패하면 오류다.
+    fn inherited_in(
+        &self,
+        loc: &Location,
+        ms: &[Member],
+    ) -> Option<Result<Vec<Inherited>, ResolveError>> {
+        let target = ref_target(loc, ms)?;
+        let mut ctx = Ctx::starting_at(loc);
+        let r = target
+            .and_then(|t| self.resolve_in(&t, &mut ctx))
+            .and_then(|(tl, tn)| self.effective_keys(&tl, tn, &mut ctx))
+            .map(|keys| {
+                keys.into_iter()
+                    .filter(|(k, _)| !ms.iter().any(|m| &m.key == k))
+                    .map(|(key, source)| Inherited { key, source })
+                    .collect()
+            });
+        Some(r)
     }
 
     fn resolve_in<'a>(
@@ -547,11 +555,31 @@ mod tests {
         let w = ws(&[("t.xc", T)]);
         let s = w.analyze();
         assert!(s.diagnostics.is_empty(), "{:?}", s.diagnostics);
-        assert!(s.edges.contains(&RefEdge {
-            from: loc("t.xc", "x"),
-            to: loc("t.xc", "def.mid")
-        }));
-        assert_eq!(s.usages(&loc("t.xc", "def.base.a")), 1);
+        // 키 단위 간선만 있다(객체 단위 간선 없음).
+        let mut edges: Vec<_> = s
+            .edges
+            .iter()
+            .map(|e| (e.from.to_string(), e.to.to_string()))
+            .collect();
+        edges.sort();
+        let e = |f: &str, t: &str| (f.to_string(), t.to_string());
+        assert_eq!(
+            edges,
+            vec![
+                e("t.xc:def.mid.a", "t.xc:def.base.a"),
+                e("t.xc:x.a", "t.xc:def.base.a"),
+                e("t.xc:x.b", "t.xc:def.mid.b"),
+            ]
+        );
+        // def.base.a를 바꾸면 def.mid.a와 x.a가 모두 바뀐다.
+        assert_eq!(s.usages(&loc("t.xc", "def.base.a")), 2);
+        // x가 c를 덮어쓰므로 def.mid.c는 쓰이지 않는다.
+        assert_eq!(s.usages(&loc("t.xc", "def.mid.c")), 0);
+        // x는 b를 def.mid에서 상속한다(def.base.b는 def.mid가 덮어씀).
+        assert_eq!(s.usages(&loc("t.xc", "def.mid.b")), 1);
+        assert_eq!(s.usages(&loc("t.xc", "def.base.b")), 0);
+        // usages는 target 자신과 조상을 가리키는 간선만 센다. def.mid 자체를 가리키는 간선은 없다.
+        assert_eq!(s.usages(&loc("t.xc", "def.mid")), 0);
     }
 
     #[test]
@@ -594,7 +622,8 @@ mod tests {
         assert_eq!(l, loc("m.xc", "minimap.enabled"));
         let s = w.analyze();
         assert!(s.diagnostics.is_empty(), "{:?}", s.diagnostics);
-        assert_eq!(s.usages(&loc("m.xc", "minimap")), 1);
+        assert_eq!(s.usages(&loc("m.xc", "minimap.enabled")), 1);
+        assert_eq!(s.usages(&loc("m.xc", "minimap.zoom")), 0);
 
         let bad = ws(&[(
             "alt.xc",
