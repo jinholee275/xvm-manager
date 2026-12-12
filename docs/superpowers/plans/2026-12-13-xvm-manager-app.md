@@ -326,24 +326,24 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - `undo`, `redo`, `open_backup_folder`(`explorer.exe <backups_dir>`)
   - `pub enum Dialog { DiffPreview, SaveResult(String), Conflict, SwitchProfile(String), CloseConfirm }`(Task 9에서 그린다)
 
-- [ ] **Step 1: 진입점**
+- [x] **Step 1: 진입점**
   - `main`은 `AppPaths::from_env` → `init_logging` → `AppConfig::load` → `resolve_root(std::env::args, .., cfg!(debug_assertions))` → `Session::open(XvmRoot::open(root), BackupStore::new(paths.backups_dir))` 순서로 연다.
   - 실패하면 창 하나에 `messages::env_error`/`session_error` 문구와 설정 파일 경로를 보여 준다. 어디에도 쓰지 않는다.
   - 창 제목은 `"XVM Manager — {profile}"`이고, 샌드박스면 뒤에 `" (샌드박스)"`를 붙인다. 기본 폰트는 "Malgun Gothic"이다.
 
-- [ ] **Step 2: 레이아웃** — 스펙 §4 그림대로 구성한다.
+- [x] **Step 2: 레이아웃** — 스펙 §4 그림대로 구성한다.
   - 위: 프로필 선택과 게임 실행 배너. 배너 문구는 `"⚠ 게임 실행 중: 저장하면 게임이 설정을 바로 다시 읽습니다"`다.
   - 왼쪽: 검색창과 파일 목록. 변경된 파일은 이름 뒤에 `●`, 파싱에 실패한 파일은 `⚠`를 붙인다.
   - 가운데: 트리 영역. Task 8 전까지는 빈 자리로 둔다.
   - 아래: `"변경 {n}건"`, [되돌리기 ↶], [다시 실행 ↷](`can_undo`/`can_redo`가 false면 비활성), [변경 내역 보기], [저장](변경이 0이면 비활성), [백업 폴더 열기]
 
-- [ ] **Step 3: 주기 작업과 키** — 5초마다 `game_running(&mut SysinfoProbe)`로 배너를 갱신한다. 키 바인딩은 Ctrl+Z 되돌리기, Ctrl+Y 다시 실행, Ctrl+S 변경 내역 보기, Ctrl+F 검색창 포커스다.
+- [x] **Step 3: 주기 작업과 키** — 5초마다 `game_running(&mut SysinfoProbe)`로 배너를 갱신한다. 키 바인딩은 Ctrl+Z 되돌리기, Ctrl+Y 다시 실행, Ctrl+S 변경 내역 보기, Ctrl+F 검색창 포커스다.
 
-- [ ] **Step 4: 확인**
+- [x] **Step 4: 확인**
   - Run: `cargo build -p xvm-app`, `cargo clippy --workspace --all-targets -- -D warnings` → 성공, 경고 0
   - 실행: Global Constraints의 `XVM_MANAGER_HOME` 방식으로 `cargo run -p xvm-app` → 창 제목에 "(샌드박스)"가 붙고 파일 목록에 46개가 보인다. 스크린샷으로 남긴다.
 
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 앱 골격과 사이드바·상태 표시줄`
+- [x] **Step 5: 커밋** — `feat(xvm-app): 앱 골격과 사이드바·상태 표시줄`
 
 ---
 
