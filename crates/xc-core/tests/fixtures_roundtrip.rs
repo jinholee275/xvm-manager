@@ -1,0 +1,60 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+
+use xc_core::lexer::lex;
+
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect(&path, out);
+        } else if path.extension().is_some_and(|e| e == "xc")
+            && !path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("parse_fail_")
+        {
+            out.push(path);
+        }
+    }
+}
+
+/// `tests/fixtures/{xvm,synthetic}`와 (있으면) `local/`의 모든 `.xc` 파일.
+fn fixture_files() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("tests/fixtures");
+    let mut files = Vec::new();
+    for sub in ["xvm", "synthetic", "local"] {
+        collect(&root.join(sub), &mut files);
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn every_fixture_lexes_with_contiguous_spans() {
+    let files = fixture_files();
+    for path in &files {
+        let bytes = std::fs::read(path).unwrap();
+        let src = String::from_utf8(bytes).unwrap();
+        let tokens = lex(&src).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let mut pos = 0;
+        for t in &tokens {
+            assert_eq!(t.span.start, pos, "{}: 빈틈 또는 겹침", path.display());
+            pos = t.span.end;
+        }
+        assert_eq!(pos, src.len(), "{}", path.display());
+        let joined: String = tokens
+            .iter()
+            .map(|t| &src[t.span.start..t.span.end])
+            .collect();
+        assert_eq!(joined, src, "{}", path.display());
+    }
+    assert!(files.len() >= 48, "fixture 수: {}", files.len());
+}

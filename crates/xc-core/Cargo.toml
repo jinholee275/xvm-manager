@@ -1,0 +1,10 @@
+[package]
+name = "xc-core"
+version = "0.1.0"
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2.0.21"

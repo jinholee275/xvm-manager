@@ -1,0 +1,12 @@
+//! XVM `.xc` 설정 파일을 무손실로 다루는 코어 라이브러리.
+
+pub mod lexer;
+
+pub use lexer::{LexError, LexErrorKind, MacroRef, Token, TokenKind, lex, parse_macro, unescape};
+
+/// 원본 텍스트의 바이트 오프셋 구간(반열린 구간 `start..end`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
+}
