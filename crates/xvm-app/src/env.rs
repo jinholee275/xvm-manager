@@ -242,7 +242,10 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let f = tmp.path().join("config.toml");
         std::fs::write(&f, "root = 'D:\\x\\xvm'\n").unwrap();
-        assert_eq!(AppConfig::load(&f).unwrap().root, PathBuf::from(r"D:\x\xvm"));
+        assert_eq!(
+            AppConfig::load(&f).unwrap().root,
+            PathBuf::from(r"D:\x\xvm")
+        );
     }
 
     #[test]
@@ -332,7 +335,10 @@ mod tests {
         std::fs::write(src.join("sub").join("note.txt"), b"t").unwrap();
         let dst = tmp.path().join("d");
         prepare_sandbox(&src, &dst).unwrap();
-        assert_eq!(std::fs::read(dst.join("xvm.xc")).unwrap(), b"\xEF\xBB\xBFa\r\n");
+        assert_eq!(
+            std::fs::read(dst.join("xvm.xc")).unwrap(),
+            b"\xEF\xBB\xBFa\r\n"
+        );
         assert!(dst.join("sub").join("B.XC").exists());
         assert!(!dst.join("sub").join("note.txt").exists());
         assert!(!dst.join("py_macro").exists());

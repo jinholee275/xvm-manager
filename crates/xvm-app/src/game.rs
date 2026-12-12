@@ -31,10 +31,8 @@ impl Default for SysinfoProbe {
 impl ProcessProbe for SysinfoProbe {
     fn exe_names(&mut self) -> Vec<String> {
         // 프로세스 이름만 갱신한다(CPU, 메모리, 디스크는 읽지 않는다).
-        self.system.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            ProcessRefreshKind::new(),
-        );
+        self.system
+            .refresh_processes_specifics(ProcessesToUpdate::All, ProcessRefreshKind::new());
         self.system
             .processes()
             .values()
@@ -69,7 +67,10 @@ mod tests {
 
     #[test]
     fn 대소문자_무시하고_감지() {
-        assert!(game_running(&mut fake(&["explorer.exe", "worldoftanks.EXE"])));
+        assert!(game_running(&mut fake(&[
+            "explorer.exe",
+            "worldoftanks.EXE"
+        ])));
     }
 
     #[test]
