@@ -71,7 +71,7 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 **Interfaces:**
 - Produces: 고정된 `gpui`/`gpui-component` 버전(또는 git rev 쌍), 그리고 스파이크 문서의 **"API 요약"** 절. 이후 Task는 이 절에 적힌 실제 타입·함수 이름을 쓴다. 다룰 항목: 창 열기와 제목 설정, 테마 초기화, 폰트 지정, 텍스트 입력과 변경·확정 이벤트, 조합 중 여부 확인 방법, 체크박스, 색상 선택기, 드롭다운/선택, 대화상자/모달, 알림(toast), 가상 리스트(`uniform_list` 등)와 스크롤 이동, 키 바인딩·액션, 창 닫기 요청 가로채기.
 
-- [ ] **Step 1: 의존성 고정 규칙에 따라 버전을 정한다**
+- [x] **Step 1: 의존성 고정 규칙에 따라 버전을 정한다**
   1. `gpui`는 crates.io 최신 0.3.x를 쓴다. 0.3 문서가 플랫폼 크레이트(`gpui_platform` 등)를 따로 요구하면 함께 추가한다.
   2. `gpui-component`는 crates.io 버전 중, 의존하는 `gpui`가 1번과 같은 버전으로 해석되는 가장 높은 버전을 고른다. `cargo tree -p xvm-app -i gpui`에 `gpui`가 하나만 나와야 한다.
   3. 그런 버전이 없으면, gpui-component 저장소의 최신 커밋과 그 `Cargo.toml`에 적힌 gpui git rev를 **둘 다 git rev로** 고정한다.
@@ -79,7 +79,7 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 
   Run: `cargo build -p xvm-app --examples` → 성공. `cargo tree -p xvm-app -i gpui -e normal`에 gpui 버전이 하나만 나온다.
 
-- [ ] **Step 2: `examples/ime_spike.rs` 작성** — 창 하나(제목 "XVM IME 스파이크", 폰트 "Malgun Gothic")에 다음을 둔다.
+- [x] **Step 2: `examples/ime_spike.rs` 작성** — 창 하나(제목 "XVM IME 스파이크", 폰트 "Malgun Gothic")에 다음을 둔다.
   - 텍스트 입력 1개와 "확정된 값: …" 라벨. 확정은 Enter 또는 포커스 이탈이고, 조합 중에는 확정하지 않는다.
   - 체크박스 1개, 색상 선택기 1개.
   - 10,000행 가상 리스트(각 행 `"행 {i} — 한글 설명"`).
@@ -87,7 +87,7 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 
   Run: `cargo run -p xvm-app --example ime_spike` → 창이 뜬다(에이전트는 스크린샷으로 확인).
 
-- [ ] **Step 3: 사람 확인 체크포인트 (Windows 11, Microsoft 한국어 IME)** — 실행자는 여기서 멈추고 사용자에게 아래 항목 확인을 요청한다. 결과를 스파이크 문서 표에 그대로 적는다.
+- [x] **Step 3: 사람 확인 체크포인트 (Windows 11, Microsoft 한국어 IME)** — 실행자는 여기서 멈추고 사용자에게 아래 항목 확인을 요청한다. 결과를 스파이크 문서 표에 그대로 적는다.
   1. "한글" 입력 중 조합 글자가 입력창 안에 보인다.
   2. 스페이스, Enter, 마침표 입력으로 조합이 확정된다.
   3. 조합 중 백스페이스가 자모 단위로 지운다.
@@ -97,14 +97,14 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   7. 체크박스와 색상 선택기가 동작한다.
   8. 10,000행 리스트를 빠르게 스크롤해도 끊기지 않는다.
 
-- [ ] **Step 4: 관문 판정**
+- [x] **Step 4: 관문 판정**
   - 1~5번이 모두 통과하면 **진행**한다. 6~8번은 실패해도 진행하되 문서에 적는다.
   - 1~5번 중 하나라도 실패하면 더 새로운 gpui/gpui-component 쌍(예: `TranslateMessage` 수정이 들어간 rev)으로 한 번 다시 시도한다.
   - 그래도 실패하면 **중단하고 사용자에게 보고한다.** UI 프레임워크를 바꿀지는 사용자가 결정한다(스펙 §7.1: 코어 3개 크레이트는 그대로 둔다).
 
-- [ ] **Step 5: 스파이크 문서 완성** — 고정한 버전, 확인 결과 표, "API 요약" 절(위 Interfaces 목록의 실제 이름), 알려진 제약을 적는다.
+- [x] **Step 5: 스파이크 문서 완성** — 고정한 버전, 확인 결과 표, "API 요약" 절(위 Interfaces 목록의 실제 이름), 알려진 제약을 적는다.
 
-- [ ] **Step 6: 커밋** — `feat(xvm-app): GPUI 스파이크와 의존성 고정`
+- [x] **Step 6: 커밋** — `feat(xvm-app): GPUI 스파이크와 의존성 고정`
 
 ---
 
@@ -122,7 +122,7 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - `Session::switch_profile`이 `list_profiles`에 없는 이름이면 선로드 전에 `SessionError::Store(StoreError::UnknownProfile(name))`을 낸다.
   - `Session::can_undo(&self) -> bool`, `Session::can_redo(&self) -> bool`
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 // xc-core semantic
@@ -142,16 +142,16 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 #[test] fn can_undo_redo_follow_stacks() { /* 처음 false/false → set 후 true/false → undo 후 false/true */ }
 ```
 
-- [ ] **Step 2: 실패 확인** — Run: `cargo test --workspace` → 위 5개 FAIL 또는 컴파일 실패
+- [x] **Step 2: 실패 확인** — Run: `cargo test --workspace` → 위 5개 FAIL 또는 컴파일 실패
 
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
   - 상속 간선의 `to`는 `source.k`를 `resolve`한 최종 위치로 바꾼다. 해석이 실패하면 지금처럼 `source.k`로 둔다.
   - 대소문자를 무시하는 조회는 해석 단계에만 적용하고, 진단 메시지에는 원래 표기를 쓴다.
   - 백업 폴더가 루트 안인지는 정규화한 경로끼리 비교한다. 폴더가 아직 없으면 존재하는 가장 가까운 상위 폴더로 판단한다.
 
-- [ ] **Step 4: 통과 확인** — Run: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` → PASS, 경고 0
+- [x] **Step 4: 통과 확인** — Run: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` → PASS, 경고 0
 
-- [ ] **Step 5: 커밋** — `fix: 앱 계획으로 넘긴 코어 항목 반영`
+- [x] **Step 5: 커밋** — `fix: 앱 계획으로 넘긴 코어 항목 반영`
 
 ---
 
@@ -177,7 +177,7 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - `pub fn init_logging(logs_dir: &Path) -> Result<tracing_appender::non_blocking::WorkerGuard, EnvError>`: 일 단위 파일 `xvm-manager.log`
   - `EnvError`는 thiserror로 정의하고 한국어 메시지를 쓴다
 
-- [ ] **Step 1: 실패하는 테스트** (모두 `TempDir`)
+- [x] **Step 1: 실패하는 테스트** (모두 `TempDir`)
 
 ```rust
 #[test] fn paths_from_base() { /* AppPaths::new(b): config_file == b/"config.toml", sandbox_root == b/"sandbox"/"xvm" */ }
@@ -192,8 +192,8 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 #[test] fn existing_sandbox_is_not_overwritten() { /* 샌드박스 파일을 고친 뒤 다시 resolve → 고친 내용 유지 */ }
 ```
 
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-app` PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 경로·설정·실행 모드·로그`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: `cargo test -p xvm-app` PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-app): 경로·설정·실행 모드·로그`
 
 ---
 

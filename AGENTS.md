@@ -11,6 +11,11 @@ World of Tanks XVM 모드 설정(`.xc`)을 GUI로 편집하는 Windows 데스크
 - 코드 식별자(타입, 함수, 변수, 파일 이름)는 영어로 쓴다.
 - 커밋 메시지는 Conventional Commits 형식이다. 접두사는 영어로, 설명은 한국어로 쓴다. 예: `feat(xc-core): 무손실 렉서`
 
+## 구현 계획 진행
+
+- `docs/superpowers/plans/`의 계획을 실행할 때는 Task가 끝날 때마다 계획서의 해당 Task 체크박스(`- [ ]` → `- [x]`)를 바로 체크한다. 마지막에 한꺼번에 체크하지 않는다.
+- 체크박스 변경은 그 Task의 마무리 커밋에 포함하거나, 바로 이어서 `docs:` 커밋으로 남긴다.
+
 ## 실제 XVM 폴더 쓰기 정책 (필수)
 
 - 실제 폴더: `C:\Games\World_of_Tanks_ASIA\res_mods\configs\xvm`
