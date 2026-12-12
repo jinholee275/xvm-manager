@@ -1,0 +1,348 @@
+//! 경로, 설정, 실행 모드, 로그 초기화. GPUI에 의존하지 않는다.
+//! XVM 루트에는 쓰지 않는다. 샌드박스 복사는 앱 데이터 폴더에만 쓴다.
+
+use std::path::{Path, PathBuf};
+
+use thiserror::Error;
+
+/// 설정 파일이 없을 때 쓰는 기본 XVM 루트. 경로 값으로만 쓴다.
+pub const DEFAULT_ROOT: &str = r"C:\Games\World_of_Tanks_ASIA\res_mods\configs\xvm";
+
+#[derive(Debug, Error)]
+pub enum EnvError {
+    #[error("APPDATA 환경 변수를 찾을 수 없습니다")]
+    NoAppData,
+    #[error("설정 파일 형식이 올바르지 않습니다: {path}: {message}")]
+    BadConfig { path: PathBuf, message: String },
+    #[error("XVM 루트에서 xvm.xc를 찾을 수 없습니다: {0}")]
+    MissingRoot(PathBuf),
+    #[error("파일 처리에 실패했습니다: {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("로그 초기화에 실패했습니다: {0}")]
+    Logging(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppPaths {
+    pub base: PathBuf,
+    pub config_file: PathBuf,
+    pub backups_dir: PathBuf,
+    pub logs_dir: PathBuf,
+    pub sandbox_root: PathBuf,
+}
+
+impl AppPaths {
+    pub fn new(base: PathBuf) -> AppPaths {
+        AppPaths {
+            config_file: base.join("config.toml"),
+            backups_dir: base.join("backups"),
+            logs_dir: base.join("logs"),
+            sandbox_root: base.join("sandbox").join("xvm"),
+            base,
+        }
+    }
+
+    /// `XVM_MANAGER_HOME`이 있으면 그것을, 없으면 `%APPDATA%\XvmManager`를 base로 쓴다.
+    pub fn from_env() -> Result<AppPaths, EnvError> {
+        if let Some(home) = std::env::var_os("XVM_MANAGER_HOME") {
+            return Ok(AppPaths::new(PathBuf::from(home)));
+        }
+        let appdata = std::env::var_os("APPDATA").ok_or(EnvError::NoAppData)?;
+        Ok(AppPaths::new(PathBuf::from(appdata).join("XvmManager")))
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct RawConfig {
+    root: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppConfig {
+    pub root: PathBuf,
+}
+
+impl AppConfig {
+    /// 파일이 없으면 기본 루트를 쓰고, 형식이 깨졌으면 `BadConfig`다.
+    pub fn load(path: &Path) -> Result<AppConfig, EnvError> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(AppConfig {
+                    root: PathBuf::from(DEFAULT_ROOT),
+                });
+            }
+            Err(source) => {
+                return Err(EnvError::Io {
+                    path: path.to_path_buf(),
+                    source,
+                });
+            }
+        };
+        let raw: RawConfig = toml::from_str(&text).map_err(|e| EnvError::BadConfig {
+            path: path.to_path_buf(),
+            message: e.to_string(),
+        })?;
+        Ok(AppConfig {
+            root: raw
+                .root
+                .map_or_else(|| PathBuf::from(DEFAULT_ROOT), PathBuf::from),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunMode {
+    Sandbox,
+    Real,
+}
+
+pub fn resolve_root(
+    args: &[String],
+    paths: &AppPaths,
+    config: &AppConfig,
+    debug_build: bool,
+) -> Result<(PathBuf, RunMode), EnvError> {
+    let real = !debug_build || args.iter().any(|a| a == "--real");
+    if real {
+        return check_root(&config.root, RunMode::Real);
+    }
+    if !paths.sandbox_root.join("xvm.xc").exists() {
+        if !config.root.join("xvm.xc").exists() {
+            return Err(EnvError::MissingRoot(config.root.clone()));
+        }
+        prepare_sandbox(&config.root, &paths.sandbox_root)?;
+    }
+    check_root(&paths.sandbox_root, RunMode::Sandbox)
+}
+
+fn check_root(root: &Path, mode: RunMode) -> Result<(PathBuf, RunMode), EnvError> {
+    if root.join("xvm.xc").exists() {
+        Ok((root.to_path_buf(), mode))
+    } else {
+        Err(EnvError::MissingRoot(root.to_path_buf()))
+    }
+}
+
+/// `*.xc`만 재귀로 바이트 그대로 복사한다. `py_macro`와 링크는 건너뛰고, 원본은 읽기만 한다.
+pub fn prepare_sandbox(src_root: &Path, dst_root: &Path) -> Result<(), EnvError> {
+    copy_xc_tree(src_root, dst_root)
+}
+
+fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> EnvError + '_ {
+    move |source| EnvError::Io {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
+fn copy_xc_tree(src: &Path, dst: &Path) -> Result<(), EnvError> {
+    std::fs::create_dir_all(dst).map_err(io_err(dst))?;
+    for entry in std::fs::read_dir(src).map_err(io_err(src))? {
+        let entry = entry.map_err(io_err(src))?;
+        let from = entry.path();
+        let ft = std::fs::symlink_metadata(&from)
+            .map_err(io_err(&from))?
+            .file_type();
+        if ft.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name();
+        let to = dst.join(&name);
+        if ft.is_dir() {
+            if name.to_string_lossy().eq_ignore_ascii_case("py_macro") {
+                continue;
+            }
+            copy_xc_tree(&from, &to)?;
+        } else if ft.is_file() {
+            let is_xc = from
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("xc"));
+            if is_xc {
+                std::fs::copy(&from, &to).map_err(io_err(&to))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn init_logging(
+    logs_dir: &Path,
+) -> Result<tracing_appender::non_blocking::WorkerGuard, EnvError> {
+    std::fs::create_dir_all(logs_dir).map_err(io_err(logs_dir))?;
+    let appender = tracing_appender::rolling::daily(logs_dir, "xvm-manager.log");
+    let (writer, guard) = tracing_appender::non_blocking(appender);
+    tracing_subscriber::fmt()
+        .with_writer(writer)
+        .with_ansi(false)
+        .try_init()
+        .map_err(|e| EnvError::Logging(e.to_string()))?;
+    Ok(guard)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn copy_dir(src: &Path, dst: &Path) {
+        std::fs::create_dir_all(dst).unwrap();
+        for e in std::fs::read_dir(src).unwrap() {
+            let e = e.unwrap();
+            let to = dst.join(e.file_name());
+            if e.file_type().unwrap().is_dir() {
+                copy_dir(&e.path(), &to);
+            } else {
+                std::fs::copy(e.path(), to).unwrap();
+            }
+        }
+    }
+
+    /// 픽스처를 TempDir로 복사한다. (tmp, 복사본 루트)
+    fn fixture_copy() -> (TempDir, PathBuf) {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/xvm");
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("src");
+        copy_dir(&src, &root);
+        (tmp, root)
+    }
+
+    fn setup() -> (TempDir, PathBuf, AppPaths, AppConfig) {
+        let (tmp, root) = fixture_copy();
+        let paths = AppPaths::new(tmp.path().join("app"));
+        let config = AppConfig { root: root.clone() };
+        (tmp, root, paths, config)
+    }
+
+    #[test]
+    fn paths_from_base() {
+        let b = PathBuf::from("base");
+        let p = AppPaths::new(b.clone());
+        assert_eq!(p.config_file, b.join("config.toml"));
+        assert_eq!(p.backups_dir, b.join("backups"));
+        assert_eq!(p.logs_dir, b.join("logs"));
+        assert_eq!(p.sandbox_root, b.join("sandbox").join("xvm"));
+        assert_eq!(p.base, b);
+    }
+
+    #[test]
+    fn missing_config_uses_default_root() {
+        let tmp = TempDir::new().unwrap();
+        let c = AppConfig::load(&tmp.path().join("none.toml")).unwrap();
+        assert_eq!(c.root, PathBuf::from(DEFAULT_ROOT));
+    }
+
+    #[test]
+    fn config_reads_literal_root() {
+        let tmp = TempDir::new().unwrap();
+        let f = tmp.path().join("config.toml");
+        std::fs::write(&f, "root = 'D:\\x\\xvm'\n").unwrap();
+        assert_eq!(AppConfig::load(&f).unwrap().root, PathBuf::from(r"D:\x\xvm"));
+    }
+
+    #[test]
+    fn malformed_config_is_error() {
+        let tmp = TempDir::new().unwrap();
+        let f = tmp.path().join("config.toml");
+        std::fs::write(&f, "root = ").unwrap();
+        assert!(matches!(
+            AppConfig::load(&f),
+            Err(EnvError::BadConfig { .. })
+        ));
+    }
+
+    #[test]
+    fn debug_defaults_to_sandbox() {
+        let (_tmp, src, paths, config) = setup();
+        let before = std::fs::metadata(src.join("xvm.xc"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        let (root, mode) = resolve_root(&[], &paths, &config, true).unwrap();
+        assert_eq!(root, paths.sandbox_root);
+        assert_eq!(mode, RunMode::Sandbox);
+        let a = std::fs::read(root.join("default").join("hangar.xc")).unwrap();
+        let b = std::fs::read(src.join("default").join("hangar.xc")).unwrap();
+        assert_eq!(a, b);
+        let after = std::fs::metadata(src.join("xvm.xc"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn real_flag_or_release_uses_config_root() {
+        let (_tmp, src, paths, config) = setup();
+        let args = vec!["app.exe".to_string(), "--real".to_string()];
+        assert_eq!(
+            resolve_root(&args, &paths, &config, true).unwrap(),
+            (src.clone(), RunMode::Real)
+        );
+        assert_eq!(
+            resolve_root(&[], &paths, &config, false).unwrap(),
+            (src, RunMode::Real)
+        );
+        assert!(!paths.sandbox_root.exists());
+    }
+
+    #[test]
+    fn missing_root_is_error() {
+        let tmp = TempDir::new().unwrap();
+        let paths = AppPaths::new(tmp.path().join("app"));
+        let config = AppConfig {
+            root: tmp.path().join("empty"),
+        };
+        std::fs::create_dir_all(&config.root).unwrap();
+        assert!(matches!(
+            resolve_root(&[], &paths, &config, false),
+            Err(EnvError::MissingRoot(_))
+        ));
+        assert!(matches!(
+            resolve_root(&[], &paths, &config, true),
+            Err(EnvError::MissingRoot(_))
+        ));
+    }
+
+    #[test]
+    fn existing_sandbox_is_not_overwritten() {
+        let (_tmp, _src, paths, config) = setup();
+        resolve_root(&[], &paths, &config, true).unwrap();
+        let f = paths.sandbox_root.join("default").join("hangar.xc");
+        std::fs::write(&f, b"edited").unwrap();
+        resolve_root(&[], &paths, &config, true).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"edited");
+    }
+
+    #[test]
+    fn sandbox_copies_only_xc_and_skips_py_macro() {
+        let tmp = TempDir::new().unwrap();
+        let src = tmp.path().join("s");
+        std::fs::create_dir_all(src.join("py_macro")).unwrap();
+        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::write(src.join("xvm.xc"), b"\xEF\xBB\xBFa\r\n").unwrap();
+        std::fs::write(src.join("py_macro").join("m.xc"), b"x").unwrap();
+        std::fs::write(src.join("py_macro").join("m.py"), b"x").unwrap();
+        std::fs::write(src.join("sub").join("B.XC"), b"b").unwrap();
+        std::fs::write(src.join("sub").join("note.txt"), b"t").unwrap();
+        let dst = tmp.path().join("d");
+        prepare_sandbox(&src, &dst).unwrap();
+        assert_eq!(std::fs::read(dst.join("xvm.xc")).unwrap(), b"\xEF\xBB\xBFa\r\n");
+        assert!(dst.join("sub").join("B.XC").exists());
+        assert!(!dst.join("sub").join("note.txt").exists());
+        assert!(!dst.join("py_macro").exists());
+    }
+
+    #[test]
+    fn init_logging_creates_dir() {
+        let tmp = TempDir::new().unwrap();
+        let logs = tmp.path().join("logs");
+        let _guard = init_logging(&logs).unwrap();
+        assert!(logs.is_dir());
+    }
+}
