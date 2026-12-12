@@ -1,15 +1,1961 @@
 [glossary]
-x = "横方向の位置"
+"align" = "水平方向の揃え方を設定します。"
+"alpha" = "不透明度を設定します。"
+"antiAliasType" = "文字のアンチエイリアス方式を選びます。"
+"bgColor" = "背景色を設定します。"
+"bindToIcon" = "車輌アイコンを水平位置の基準にするか設定します。"
+"blowupMessage" = "車輌の弾薬庫が爆発したときの文言を設定します。"
+"blur" = "影のぼかしを設定します。"
+"bold" = "文字を太字にするか設定します。"
+"borderColor" = "枠線の色を設定します。"
+"damageMessage" = "車輌がダメージを受けたときの文言を設定します。"
+"dx" = "水平方向のずれを設定します。"
+"dy" = "垂直方向のずれを設定します。"
+"enabled" = "機能の有効・無効を切り替えます。"
+"font" = "フォントを選びます。"
+"height" = "高さを設定します。"
+"HT" = "重戦車の項目を設定します。"
+"italic" = "文字を斜体にするか設定します。"
+"keyCode" = "ショートカットのキーコードを設定します。"
+"layer" = "重なる要素の描画順を設定します。"
+"LT" = "軽戦車の項目を設定します。"
+"moveInBattle" = "戦闘中に表示を移動できるようにします。"
+"MT" = "中戦車の項目を設定します。"
+"offsetX" = "基準点からの水平オフセットを設定します。"
+"offsetY" = "基準点からの垂直オフセットを設定します。"
+"onHold" = "キーを押している間だけ有効にします。"
+"removeSquadIcon" = "小隊アイコンを非表示にするか設定します。"
+"scale" = "表示の拡大率を設定します。"
+"scaleX" = "水平方向の拡大率を設定します。"
+"scaleY" = "垂直方向の拡大率を設定します。"
+"screenHAlign" = "画面上の水平方向の基準位置を設定します。"
+"screenVAlign" = "画面上の垂直方向の基準位置を設定します。"
+"shadow" = "影の設定を定義します。"
+"showSpeaker" = "ボイスチャットの発話表示を切り替えます。"
+"SPG" = "自走砲の項目を設定します。"
+"src" = "画像のパスを設定します。"
+"strength" = "影の強さを設定します。"
+"TD" = "駆逐戦車の項目を設定します。"
+"textFormat" = "文字のスタイルと揃え方を定義します。"
+"thickness" = "線の太さを設定します。"
+"updateEvent" = "表示を更新するイベントを選びます。"
+"valign" = "垂直方向の揃え方を設定します。"
+"vehicleIconOffsetXLeft" = "左チームの車輌アイコンの水平オフセットを設定します。"
+"vehicleIconOffsetXRight" = "右チームの車輌アイコンの水平オフセットを設定します。"
+"width" = "幅を設定します。"
+"x" = "水平方向の位置を設定します。"
+"y" = "垂直方向の位置を設定します。"
+
+[[file]]
+name = "@xvm.xc"
+title = "XVM プロファイル"
+summary = "プロファイル情報と他の設定ファイルへの参照を定義します。"
+
+[[file.entry]]
+path = ["configVersion"]
+text = "XVM の設定形式のバージョンを示します。"
+
+[[file.entry]]
+path = ["autoReloadConfig"]
+text = "設定の自動再読み込みを有効にします。"
+
+[[file.entry]]
+path = ["language"]
+text = "ゲーム内で XVM が使う言語を選びます。"
+
+[[file.entry]]
+path = ["userLanguageFolder"]
+text = "プロファイルを基準に翻訳用フォルダーを指定します。"
+
+[[file.entry]]
+path = ["region"]
+text = "XVM が使うゲームリージョンを選びます。"
+
+[[file.entry]]
+path = ["definition", "author"]
+text = "プロファイルの作者または制作チームを示します。"
+
+[[file.entry]]
+path = ["definition", "description"]
+text = "この設定プロファイルについて説明します。"
+
+[[file.entry]]
+path = ["definition", "url"]
+text = "プロファイルの更新公開先を設定します。"
+
+[[file]]
+name = "alpha.xc"
+title = "動的な不透明度"
+summary = "発見状態、統計、車輌 HP に応じて不透明度を設定します。"
+
+[[file.entry]]
+path = ["alpha", "*", "*", "value"]
+text = "不透明度を適用する範囲の上限を設定します。"
+
+[[file.entry]]
+path = ["alpha", "*", "*", "alpha"]
+text = "統計値や HP の範囲ごとに不透明度を設定します。"
+
+[[file.entry]]
+path = ["alpha", "x"]
+text = "XVM スケールの範囲ごとに不透明度を設定します。"
+
+[[file.entry]]
+path = ["alpha", "spotted", "*"]
+text = "この車輌発見状態での不透明度を設定します。"
+
+[[file.entry]]
+path = ["def", "alphaRating", "*"]
+text = "この統計範囲で共用できる不透明度を設定します。"
+
+[[file.entry]]
+path = ["def", "alphaHP", "*"]
+text = "この HP 範囲で共用できる不透明度を設定します。"
+
+[[file]]
+name = "battle.xc"
+title = "戦闘インターフェース"
+summary = "戦闘画面の動作と「第六感」の表示を設定します。"
+
+[[file.entry]]
+path = ["battle", "mirroredVehicleIcons"]
+text = "画面の片側にある車輌アイコンを左右反転します。"
+
+[[file.entry]]
+path = ["battle", "showPostmortemTips"]
+text = "自車輌の撃破後、画面下にヒント欄を表示します。"
+
+[[file.entry]]
+path = ["battle", "showPrebattleDogTags"]
+text = "戦闘開始前に味方の認識票のアニメーションを表示します。"
+
+[[file.entry]]
+path = ["battle", "showPostmortemDogTag"]
+text = "自車輌の撃破後に敵の認識票を表示します。"
+
+[[file.entry]]
+path = ["battle", "showBattleHint"]
+text = "戦闘中にヒントを表示します。"
+
+[[file.entry]]
+path = ["battle", "highlightVehicleIcon"]
+text = "自車輌と小隊メンバーの車輌アイコンを強調します。"
+
+[[file.entry]]
+path = ["battle", "clockFormat"]
+text = "FPS カウンター横の時計の形式を設定します。"
+
+[[file.entry]]
+path = ["battle", "clanIconsFolder"]
+text = "XVM のリソースフォルダーを基準にクランアイコンの場所を指定します。"
+
+[[file.entry]]
+path = ["battle", "sixthSense", "icon"]
+text = "「第六感」アイコン画像のパスを設定します。"
+
+[[file.entry]]
+path = ["battle", "sixthSense", "duration"]
+text = "「第六感」の表示時間をミリ秒で設定します。"
+
+[[file.entry]]
+path = ["battle", "minimapDeadSwitch"]
+text = "自車輌の撃破後、ミニマップで観戦対象を切り替えます。"
+
+[[file.entry]]
+path = ["fragCorrelation", "showAliveNotFrags"]
+text = "撃破された車輌数の代わりに残存車輌数を表示します。"
+
+[[file]]
+name = "battleLabels.xc"
+title = "戦闘ウィジェット"
+summary = "戦闘中に表示する情報ウィジェットを選びます。"
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "戦闘中に表示するウィジェットのテンプレートを参照します。"
+
+[[file]]
+name = "battleLabelsTemplates.xc"
+title = "戦闘ウィジェットのテンプレート"
+summary = "ダメージログやチーム HP などの表示を整えます。"
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "戦闘ウィジェットの内容とマークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "hitLogBackground", "format"]
+text = "与ダメージログの背景マークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "damageLogBackground", "format"]
+text = "被ダメージログの背景マークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "lastHitBackground", "format"]
+text = "直近の命中ウィジェットの背景マークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "totalHP", "format"]
+text = "味方と敵の合計 HP の表示形式を設定します。"
+
+[[file.entry]]
+path = ["def", "avgDamage", "format"]
+text = "与ダメージを平均と比較する表示形式を設定します。"
+
+[[file.entry]]
+path = ["def", "mainGun", "format"]
+text = "「High Caliber」取得に向けた与ダメージ進捗の形式を設定します。"
+
+[[file.entry]]
+path = ["def", "fire", "format"]
+text = "車輌火災時に表示する文字を設定します。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseDown"]
+text = "ウィジェット上でマウスボタンを押した際のイベントを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseUp"]
+text = "ウィジェット上でマウスボタンを離した際のイベントを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseMove"]
+text = "ウィジェット上でマウスを動かした際のイベントを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseWheel"]
+text = "ウィジェット上でホイールを回した際のイベントを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "文字サイズを設定します。"
+
+[[file]]
+name = "battleLoading.xc"
+title = "戦闘ロード画面"
+summary = "戦闘ロード画面のチーム一覧と統計を設定します。"
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "戦闘ロード画面の時計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "車種アイコンを隠して車輌情報欄の表示領域を確保します。"
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "左チームのプレイヤー名と統計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "右チームのプレイヤー名と統計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "左チームの車輌名欄の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "右チームの車輌名欄の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "プレイヤー名欄に枠線を表示します。"
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "車輌名欄に枠線を表示します。"
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "戦闘ロード中のプレイヤーアイコンを暗くします。"
+
+[[file]]
+name = "battleLoadingTips.xc"
+title = "ヒント付き戦闘ロード画面"
+summary = "ヒント付きロード画面のチーム一覧を設定します。"
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "戦闘ロード画面の時計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "車種アイコンを隠して車輌情報欄の表示領域を確保します。"
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "左チームのプレイヤー名と統計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "右チームのプレイヤー名と統計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "左チームの車輌名欄の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "右チームの車輌名欄の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "プレイヤー名欄に枠線を表示します。"
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "車輌名欄に枠線を表示します。"
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "戦闘ロード中のプレイヤーアイコンを暗くします。"
+
+[[file]]
+name = "battleResults.xc"
+title = "戦闘結果"
+summary = "戦闘結果画面の報酬や結果の詳細を設定します。"
+
+[[file.entry]]
+path = ["battleResults", "startPage"]
+text = "戦闘結果画面で最初に開くページを選びます。"
+
+[[file.entry]]
+path = ["battleResults", "showTotalExperience"]
+text = "戦闘結果の最初のページに合計経験値を表示します。"
+
+[[file.entry]]
+path = ["battleResults", "showCrewExperience"]
+text = "戦闘結果の最初のページに搭乗員経験値を表示します。"
+
+[[file.entry]]
+path = ["battleResults", "showNetIncome"]
+text = "戦闘結果の最初のページにクレジットの純収益を表示します。"
+
+[[file.entry]]
+path = ["battleResults", "showExtendedInfo"]
+text = "戦闘結果の最初のページに命中率とダメージを表示します。"
+
+[[file.entry]]
+path = ["battleResults", "showStandardFrontLineInterface"]
+text = "「フロントライン」で標準の戦闘結果画面を使用します。"
+
+[[file.entry]]
+path = ["battleResults", "showPlayerSatisfactionWidget"]
+text = "戦闘の満足度を評価するウィジェットを表示します。"
+
+[[file.entry]]
+path = ["battleResults", "bonusState", "backgroundAlpha"]
+text = "ボーナス状況欄の背景の不透明度を％で設定します。"
+
+[[file]]
+name = "camera.xc"
+title = "戦闘カメラ"
+summary = "戦闘中の視点ごとにズームとカメラの動きを設定します。"
+
+[[file.entry]]
+path = ["camera", "*", "shotRecoilEffect"]
+text = "ダイナミックカメラ有効時に発砲の反動を表示します。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zooms", "*"]
+text = "スナイパーモードで使えるズーム倍率の一つを設定します。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "format"]
+text = "スナイパーモードのズーム倍率の表示形式を設定します。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "size"]
+text = "ズーム倍率表示の文字サイズを設定します。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "color"]
+text = "ズーム倍率表示の文字色を設定します。"
+
+[[file]]
+name = "captureBar.xc"
+title = "陣地占領バー"
+summary = "陣地占領の進捗、占領車輌数、残り時間の表示を設定します。"
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "format"]
+text = "占領状況を示す見出しの形式を設定します。"
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "done"]
+text = "占領完了時の見出しの形式を設定します。"
+
+[[file.entry]]
+path = ["captureBar", "*", "players", "format"]
+text = "占領中の車輌数の表示形式を設定します。"
+
+[[file.entry]]
+path = ["captureBar", "*", "timer", "format"]
+text = "占領完了までの残り時間の表示形式を設定します。"
+
+[[file.entry]]
+path = ["captureBar", "*", "background", "format"]
+text = "陣地占領バーの背景マークアップを設定します。"
+
+[[file]]
+name = "carousel.xc"
+title = "車輌パネル"
+summary = "車輌パネルの配置、フィルター、並び順を設定します。"
+
+[[file.entry]]
+path = ["carousel", "rows"]
+text = "行数を設定します。0 ではゲームの設定を使います。"
+
+[[file.entry]]
+path = ["carousel", "showTotalSlots"]
+text = "車輌購入タイルにスロットの総数を表示します。"
+
+[[file.entry]]
+path = ["carousel", "showUsedSlots"]
+text = "スロット購入タイルに使用中のスロット数を表示します。"
+
+[[file.entry]]
+path = ["carousel", "types_order", "*"]
+text = "この並び順の位置に置く車種を設定します。"
+
+[[file.entry]]
+path = ["carousel", "sorting_criteria", "*"]
+text = "この優先順位で使う車輌の並べ替え条件を選びます。"
+
+[[file]]
+name = "carouselNormal.xc"
+title = "標準車輌カード"
+summary = "ガレージの標準車輌カードの各欄の表示を設定します。"
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "車輌カードの追加欄の内容とマークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "車輌カードの文字の影の色を設定します。"
+
+[[file]]
+name = "carouselSmall.xc"
+title = "コンパクト車輌カード"
+summary = "ガレージのコンパクト車輌カードの各欄の表示を設定します。"
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "車輌カードの追加欄の内容とマークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "車輌カードの文字の影の色を設定します。"
+
+[[file]]
+name = "colors.xc"
+title = "動的な色"
+summary = "所属チーム、ダメージ原因、統計、HP に応じた色を設定します。"
+
+[[file.entry]]
+path = ["colors", "*", "*", "value"]
+text = "色を適用する範囲の上限を設定します。"
+
+[[file.entry]]
+path = ["colors", "*", "*", "color"]
+text = "統計値や HP の範囲ごとの色を設定します。"
+
+[[file.entry]]
+path = ["colors", "x"]
+text = "XVM スケールの範囲ごとの色を設定します。"
+
+[[file.entry]]
+path = ["def", "colorRating", "*"]
+text = "この統計範囲で共用できる色を設定します。"
+
+[[file.entry]]
+path = ["def", "colorHP", "*"]
+text = "この HP 範囲で共用できる色を設定します。"
+
+[[file.entry]]
+path = ["colors", "system", "*"]
+text = "所属チームと車輌の状態に応じたシステム色を設定します。"
+
+[[file.entry]]
+path = ["colors", "dmg_kind", "*"]
+text = "このダメージ種別の表示色を設定します。"
+
+[[file.entry]]
+path = ["colors", "damage", "*"]
+text = "攻撃側、標的、ダメージ結果の組み合わせごとの色を設定します。"
+
+[[file.entry]]
+path = ["colors", "spotted", "*"]
+text = "この車輌発見状態での表示色を設定します。"
+
+[[file.entry]]
+path = ["colors", "totalHP", "*"]
+text = "チーム間の HP の比較結果に応じた色を設定します。"
+
+[[file.entry]]
+path = ["colors", "vtype", "premium"]
+text = "プレミアム車輌の表示色を設定します。"
+
+[[file.entry]]
+path = ["colors", "vtype", "usePremiumColor"]
+text = "プレミアム車輌に専用色を使うか設定します。"
+
+[[file.entry]]
+path = ["def", "al"]
+text = "味方の表示に共用できる色を設定します。"
+
+[[file.entry]]
+path = ["def", "sq"]
+text = "小隊メンバーの表示に共用できる色を設定します。"
+
+[[file.entry]]
+path = ["def", "tk"]
+text = "味方を撃破したプレイヤーに共用できる色を設定します。"
+
+[[file.entry]]
+path = ["def", "en"]
+text = "敵の表示に共用できる色を設定します。"
+
+[[file.entry]]
+path = ["def", "pl"]
+text = "自分の表示に共用できる色を設定します。"
+
+[[file.entry]]
+path = ["def", "self"]
+text = "自車輌へのダメージ表示に共用できる色を設定します。"
+
+[[file]]
+name = "damageLog.xc"
+title = "被ダメージログ"
+summary = "被ダメージと直近の被弾の詳細を表示します。"
+
+[[file.entry]]
+path = ["damageLog", "disabledDetailStats"]
+text = "標準のダメージ詳細表示を非表示にします。"
+
+[[file.entry]]
+path = ["damageLog", "disabledSummaryStats"]
+text = "標準のダメージ概要を非表示にします。"
+
+[[file.entry]]
+path = ["damageLog", "*", "showHitNoDamage"]
+text = "ダメージのない被弾を表示します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromFire"]
+text = "火災による被ダメージをまとめます。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromRamming_WorldCollision"]
+text = "体当たり、衝突、落下による1秒以内の被ダメージをまとめます。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromShots"]
+text = "1秒以内に受けた射撃の被弾をまとめます。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromArtAndAirstrike"]
+text = "砲撃や空爆による1秒以内の被弾をまとめます。"
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "timeDisplayLastHit"]
+text = "直近の被弾の表示時間を秒で設定します。"
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "formatLastHit"]
+text = "直近の被弾表示の内容と配置を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "lastHitBackground", "formatLastHit"]
+text = "直近の被弾表示の背景レイアウトを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "*", "formatHistory"]
+text = "被ダメージログの各行のレイアウトを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "logBackground", "formatHistory"]
+text = "被ダメージログの行の背景レイアウトを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "logAltBackground", "formatHistory"]
+text = "別表示の被ダメージログの行の背景レイアウトを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "*", "dmg-kind", "*"]
+text = "この被ダメージ原因の文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "splash-hit", "*"]
+text = "砲弾の破片で損傷したかに応じて文言やアイコンを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "hit-effects", "*"]
+text = "この被弾結果の文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:hit-effects", "*"]
+text = "この被弾結果の表示色を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "critical-hit", "*"]
+text = "モジュールや搭乗員への命中の有無を示す記号を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "*"]
+text = "損傷したモジュールや負傷した搭乗員の表示を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "team-dmg", "*"]
+text = "攻撃側の所属チームに応じた文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:team-dmg", "*"]
+text = "攻撃側の所属チームに応じた表示色を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:dmg-kind", "*"]
+text = "このダメージ種別の表示色を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "type-shell", "*"]
+text = "この砲弾種別の文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:type-shell", "*"]
+text = "この砲弾種別の表示色を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "vtype", "*"]
+text = "この車種の文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:vtype", "*"]
+text = "この車種の表示色を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "comp-name", "*"]
+text = "命中した車輌部位の文言を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "costShell", "*"]
+text = "砲弾の購入通貨を示す文言を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:costShell", "*"]
+text = "砲弾の購入通貨に応じた表示色を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "color"]
+text = "ダメージ表示の文字の影の色を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "angle"]
+text = "ダメージ表示の文字の影の向きを設定します。"
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "distance"]
+text = "文字から影までの距離を設定します。"
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "no-critical"]
+text = "モジュール損傷も搭乗員負傷もない場合の表示を設定します。"
+
+[[file]]
+name = "elements.xc"
+title = "戦闘画面の要素"
+summary = "戦闘画面の個々の要素に適用するプロパティを設定します。"
+
+[[file.entry]]
+path = ["elements"]
+text = "戦闘画面の要素に適用するプロパティを一覧にします。"
+
+[[file]]
+name = "hangar.xc"
+title = "ガレージ"
+summary = "ガレージの要素とサーバー情報を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "サーバー表示の画面上での水平揃えを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "サーバー表示の画面上での垂直揃えを設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "Ping の更新間隔をミリ秒で設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "サーバー名と Ping の区切り文字を設定します。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "サーバー名とプレイヤー数の区切り文字を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "サーバー一覧の1列あたりの最大行数を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "サーバー一覧の列間隔を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "サーバー一覧の行間隔を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "サーバー一覧の見出しを表示します。"
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "各項目にサーバー名を表示します。"
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "サーバー名の最小表示文字数を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "サーバーの値の最小表示文字数を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "サーバー情報を取得できない場合の文言を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "サーバー一覧のフォントを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "サーバー一覧の文字サイズを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "サーバー名と区切り文字の色を設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "この Ping 範囲での文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "このプレイヤー数の範囲での文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "サーバーの Ping 範囲のしきい値を設定します。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "サーバーのプレイヤー数の範囲のしきい値を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "currentServerFormat"]
+text = "一覧内の現在のサーバーの表示形式を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "サーバー一覧の文字の影の色を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "サーバー一覧の文字の影の向きを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "サーバー一覧の文字の影のオフセットを設定します。"
+
+[[file.entry]]
+path = ["hangar", "notificationCounter", "*"]
+text = "このガレージメニュー項目に通知件数を表示します。"
+
+[[file.entry]]
+path = ["hangar", "*", "rotation"]
+text = "ガレージ要素の回転角度を度単位で設定します。"
+
+[[file.entry]]
+path = ["hangar", "lowAmmoPercentage"]
+text = "弾薬不足と判定する残弾率のしきい値を設定します。"
+
+[[file.entry]]
+path = ["hangar", "blockVehicleIfLowAmmo"]
+text = "弾薬不足の車輌を戦闘準備未完了として表示します。"
 
 [[file]]
 name = "hitLog.xc"
 title = "与ダメージログ"
-summary = "与えたダメージのログを設定します。"
+summary = "戦闘中に自分が与えたダメージのログを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "showSelfDamage"]
+text = "自車輌に与えたダメージを表示します。"
+
+[[file.entry]]
+path = ["hitLog", "showAllyDamage"]
+text = "味方車輌に与えたダメージを表示します。"
 
 [[file.entry]]
 path = ["hitLog", "log", "scrollLog"]
-text = "ダメージログをスクロールできるようにします。"
+text = "与ダメージログをスクロールできるようにします。"
+
+[[file.entry]]
+path = ["hitLog", "log", "groupHitsByPlayer"]
+text = "命中を標的プレイヤーの名前でまとめます。"
+
+[[file.entry]]
+path = ["hitLog", "log", "lines"]
+text = "与ダメージログの表示行数を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "addToEnd"]
+text = "新しい命中を一覧の末尾に追加します。"
+
+[[file.entry]]
+path = ["hitLog", "*", "formatHistory"]
+text = "与ダメージログの各行のレイアウトを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "logBackground", "formatHistory"]
+text = "与ダメージログの行の背景レイアウトを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "logAltBackground", "formatHistory"]
+text = "別表示の与ダメージログの行の背景レイアウトを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind", "*"]
+text = "この与ダメージ原因の文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind-player", "*"]
+text = "標的別の合計ダメージ欄でのこの種別の表示を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "team-dmg", "*"]
+text = "標的の所属チームに応じた文言を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:team-dmg", "*"]
+text = "標的の所属チームに応じた表示色を設定します。"
 
 [[file.entry]]
 path = ["hitLog", "log", "c:dmg-kind"]
-text = "ダメージの種類ごとに色を設定します。"
+text = "ダメージ種別ごとの色を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind", "*"]
+text = "このダメージ種別の表示色を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "type-shell", "*"]
+text = "この砲弾種別の文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:type-shell", "*"]
+text = "この砲弾種別の表示色を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "vtype", "*"]
+text = "この車種の文言またはアイコンを設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:vtype", "*"]
+text = "この車種の表示色を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "comp-name", "*"]
+text = "命中した車輌部位の文言を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "costShell", "*"]
+text = "砲弾の購入通貨を示す文言を設定します。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:costShell", "*"]
+text = "砲弾の購入通貨に応じた表示色を設定します。"
+
+[[file]]
+name = "hotkeys.xc"
+title = "ショートカットキー"
+summary = "マップ拡大や戦闘中の別表示に使うキーを設定します。"
+
+[[file.entry]]
+path = ["hotkeys", "minimapZoom"]
+text = "ミニマップの拡大に使うキーを設定します。"
+
+[[file.entry]]
+path = ["hotkeys", "minimapAltMode"]
+text = "ミニマップの別表示に切り替えるキーを設定します。"
+
+[[file.entry]]
+path = ["hotkeys", "markersAltMode"]
+text = "車輌マーカーの拡張表示に切り替えるキーを設定します。"
+
+[[file.entry]]
+path = ["hotkeys", "playersPanelAltMode"]
+text = "プレイヤーパネルの別表示に切り替えるキーを設定します。"
+
+[[file.entry]]
+path = ["hotkeys", "hitLogAltMode"]
+text = "与ダメージログの別表示に切り替えるキーを設定します。"
+
+[[file.entry]]
+path = ["hotkeys", "damageLogAltMode"]
+text = "被ダメージログの別表示に切り替えるキーを設定します。"
+
+[[file]]
+name = "iconset.xc"
+title = "アイコンセット"
+summary = "画面ごとに車輌アイコンセットへのパスを設定します。"
+
+[[file.entry]]
+path = ["iconset", "battleLoadingLeftAtlas"]
+text = "戦闘ロード画面の左チームのアイコンアトラスを選びます。"
+
+[[file.entry]]
+path = ["iconset", "battleLoadingRightAtlas"]
+text = "戦闘ロード画面の右チームのアイコンアトラスを選びます。"
+
+[[file.entry]]
+path = ["iconset", "playersPanelLeftAtlas"]
+text = "左プレイヤーパネルのアイコンアトラスを選びます。"
+
+[[file.entry]]
+path = ["iconset", "playersPanelRightAtlas"]
+text = "右プレイヤーパネルのアイコンアトラスを選びます。"
+
+[[file.entry]]
+path = ["iconset", "fullStatsLeftAtlas"]
+text = "戦闘統計画面の左チームのアイコンアトラスを選びます。"
+
+[[file.entry]]
+path = ["iconset", "fullStatsRightAtlas"]
+text = "戦闘統計画面の右チームのアイコンアトラスを選びます。"
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerAllyAtlas"]
+text = "味方車輌の頭上マーカー用アイコンアトラスを選びます。"
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerEnemyAtlas"]
+text = "敵車輌の頭上マーカー用アイコンアトラスを選びます。"
+
+[[file]]
+name = "login.xc"
+title = "ログイン画面"
+summary = "ログイン画面のサーバー情報と起動時の動作を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "サーバー表示の画面上での水平揃えを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "サーバー表示の画面上での垂直揃えを設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "Ping の更新間隔をミリ秒で設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "サーバー名と Ping の区切り文字を設定します。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "サーバー名とプレイヤー数の区切り文字を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "サーバー一覧の1列あたりの最大行数を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "サーバー一覧の列間隔を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "サーバー一覧の行間隔を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "サーバー一覧の見出しを表示します。"
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "各項目にサーバー名を表示します。"
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "サーバー名の最小表示文字数を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "サーバーの値の最小表示文字数を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "サーバー情報を取得できない場合の文言を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "サーバー一覧のフォントを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "サーバー一覧の文字サイズを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "サーバー名と区切り文字の色を設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "この Ping 範囲での文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "このプレイヤー数の範囲での文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "サーバーの Ping 範囲のしきい値を設定します。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "サーバーのプレイヤー数の範囲のしきい値を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "サーバー一覧の文字の影の色を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "サーバー一覧の文字の影の向きを設定します。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "サーバー一覧の文字の影のオフセットを設定します。"
+
+[[file.entry]]
+path = ["login", "autologin"]
+text = "自動ログインを有効にします。"
+
+[[file.entry]]
+path = ["login", "confirmOldReplays"]
+text = "旧バージョンのリプレイ再生を自動で承認します。"
+
+[[file]]
+name = "markers.xc"
+title = "車輌マーカー"
+summary = "車輌の頭上マーカーと初期砲塔の表示を設定します。"
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "highVulnerability"]
+text = "最上位の主砲を搭載できない初期砲塔の記号を設定します。"
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "lowVulnerability"]
+text = "最上位の主砲を搭載できる初期砲塔の記号を設定します。"
+
+[[file]]
+name = "markersAliveExtended.xc"
+title = "残存車輌の拡張マーカー"
+summary = "残存車輌のラベルと HP バーの拡張表示を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "車輌の頭上マーカーの文言とマークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "設定内でマーカーを識別する名前を設定します。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "浮かび上がるダメージ表示の移動距離を設定します。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "車種アイコンの最大拡大率を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "車輌のシルエットアイコンに重ねる色を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "車輌シルエットアイコンに重ねる色の強さを設定します。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "ダメージ結果のアイコンの横に文字を表示します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "HP バーの枠線のサイズを設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "HP バーの枠線の色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "HP バーの基本色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "HP バーのグラデーションの2色目を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "HP が減るアニメーションの色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "HP 減少アニメーションが消えるまでの時間を秒で設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "車輌の頭上マーカーの文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "車輌の頭上マーカーの文字サイズを設定します。"
+
+[[file]]
+name = "markersAliveNormal.xc"
+title = "残存車輌の標準マーカー"
+summary = "残存車輌の標準ラベルと HP バーの見た目を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "車輌の頭上マーカーの文言とマークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "設定内でマーカーを識別する名前を設定します。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "浮かび上がるダメージ表示の移動距離を設定します。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "車種アイコンの最大拡大率を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "車輌のシルエットアイコンに重ねる色を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "車輌シルエットアイコンに重ねる色の強さを設定します。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "ダメージ結果のアイコンの横に文字を表示します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "HP バーの枠線のサイズを設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "HP バーの枠線の色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "HP バーの基本色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "HP バーのグラデーションの2色目を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "HP が減るアニメーションの色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "HP 減少アニメーションが消えるまでの時間を秒で設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "車輌の頭上マーカーの文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "車輌の頭上マーカーの文字サイズを設定します。"
+
+[[file]]
+name = "markersDeadExtended.xc"
+title = "撃破車輌の拡張マーカー"
+summary = "撃破された車輌の頭上マーカーの拡張表示を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "車輌の頭上マーカーの文言とマークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "設定内でマーカーを識別する名前を設定します。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "浮かび上がるダメージ表示の移動距離を設定します。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "車種アイコンの最大拡大率を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "車輌のシルエットアイコンに重ねる色を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "車輌シルエットアイコンに重ねる色の強さを設定します。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "ダメージ結果のアイコンの横に文字を表示します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "HP バーの枠線のサイズを設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "HP バーの枠線の色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "HP バーの基本色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "HP バーのグラデーションの2色目を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "HP が減るアニメーションの色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "HP 減少アニメーションが消えるまでの時間を秒で設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "車輌の頭上マーカーの文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "車輌の頭上マーカーの文字サイズを設定します。"
+
+[[file]]
+name = "markersDeadNormal.xc"
+title = "撃破車輌の標準マーカー"
+summary = "撃破された車輌の標準頭上マーカーの見た目を設定します。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "浮かび上がるダメージ表示の移動距離を設定します。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "車種アイコンの最大拡大率を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "車輌のシルエットアイコンに重ねる色を設定します。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "車輌シルエットアイコンに重ねる色の強さを設定します。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "ダメージ結果のアイコンの横に文字を表示します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "HP バーの枠線のサイズを設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "HP バーの枠線の色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "HP バーの基本色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "HP バーのグラデーションの2色目を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "HP が減るアニメーションの色を設定します。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "HP 減少アニメーションが消えるまでの時間を秒で設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "車輌の頭上マーカーの文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "車輌の頭上マーカーの文字サイズを設定します。"
+
+[[file]]
+name = "minimap.xc"
+title = "ミニマップ"
+summary = "ミニマップのマーカー、拡大、方向線、距離表示を設定します。"
+
+[[file.entry]]
+path = ["minimap", "mapBackgroundImageAlpha"]
+text = "ミニマップの背景画像の不透明度を設定します。"
+
+[[file.entry]]
+path = ["minimap", "selfIconColor"]
+text = "ミニマップの自車輌の矢印の色を設定します。"
+
+[[file.entry]]
+path = ["minimap", "selfIconAlpha"]
+text = "ミニマップの自車輌の矢印の不透明度を設定します。"
+
+[[file.entry]]
+path = ["minimap", "selfIconScale"]
+text = "ミニマップの自車輌の矢印の拡大率を設定します。"
+
+[[file.entry]]
+path = ["minimap", "iconAlpha"]
+text = "ミニマップの車種アイコンの不透明度を設定します。"
+
+[[file.entry]]
+path = ["minimap", "deadAnimationAlpha"]
+text = "ミニマップの車輌撃破アニメーションの不透明度を設定します。"
+
+[[file.entry]]
+path = ["minimap", "iconScale"]
+text = "ミニマップの車輌アイコンの拡大率を設定します。"
+
+[[file.entry]]
+path = ["minimap", "directionTriangleAlpha"]
+text = "カメラの向きを示す緑の三角形の不透明度を設定します。"
+
+[[file.entry]]
+path = ["minimap", "directionLineAlpha"]
+text = "標準のカメラ方向線の不透明度を設定します。"
+
+[[file.entry]]
+path = ["minimap", "showDirectionLineAfterDeath"]
+text = "自車輌の撃破後にカメラの方向線を表示します。"
+
+[[file.entry]]
+path = ["minimap", "showCellClickAnimation"]
+text = "ミニマップのマスをクリックしたときにアニメーションを表示します。"
+
+[[file.entry]]
+path = ["minimap", "minimapAimIcon"]
+text = "ミニマップの自走砲照準アイコンのパスを設定します。"
+
+[[file.entry]]
+path = ["minimap", "minimapAimIconScale"]
+text = "ミニマップの自走砲照準アイコンの拡大率を％で設定します。"
+
+[[file.entry]]
+path = ["minimap", "zoom", "index"]
+text = "キー操作で使うミニマップの拡大段階（0～5）を選びます。"
+
+[[file.entry]]
+path = ["minimap", "zoom", "centered"]
+text = "拡大したミニマップを画面中央に表示します。"
+
+[[file.entry]]
+path = ["minimap", "circlesEnabled"]
+text = "XVM のミニマップ用距離円を使用します。"
+
+[[file.entry]]
+path = ["minimap", "labelsEnabled"]
+text = "XVM のミニマップ用ラベルを使用します。"
+
+[[file.entry]]
+path = ["minimap", "linesEnabled"]
+text = "XVM のミニマップ用方向線を使用します。"
+
+[[file.entry]]
+path = ["minimap", "healthPointsEnabled"]
+text = "XVM のミニマップ用車輌 HP 表示を使用します。"
+
+[[file]]
+name = "minimapAlt.xc"
+title = "ミニマップの別表示"
+summary = "ミニマップの別表示で使う設定を参照します。"
+
+[[file.entry]]
+path = ["minimap", "labels"]
+text = "ミニマップの別表示で使うラベルを参照します。"
+
+[[file]]
+name = "minimapCircles.xc"
+title = "ミニマップの距離円"
+summary = "視認範囲や砲弾の射程などを示す円の表示を設定します。"
+
+[[file.entry]]
+path = ["circles", "view", "*", "distance"]
+text = "この円が示す視認距離や射程の種類を選びます。"
+
+[[file.entry]]
+path = ["circles", "view", "*", "scale"]
+text = "視認範囲の円の半径に掛ける倍率を設定します。"
+
+[[file.entry]]
+path = ["circles", "view", "*", "color"]
+text = "視認範囲の円の色を設定します。"
+
+[[file.entry]]
+path = ["circles", "artillery"]
+text = "自走砲の最大射程を示す円を設定します。"
+
+[[file.entry]]
+path = ["circles", "artillery", "color"]
+text = "自走砲の射程を示す円の色を設定します。"
+
+[[file.entry]]
+path = ["circles", "shell"]
+text = "機関銃弾の最大射程を示す円を設定します。"
+
+[[file.entry]]
+path = ["circles", "shell", "color"]
+text = "機関銃弾の射程を示す円の色を設定します。"
+
+[[file]]
+name = "minimapLabels.xc"
+title = "標準ミニマップのラベル"
+summary = "標準ミニマップで表示する車輌ラベルを選びます。"
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "ミニマップに表示するラベルのテンプレートを参照します。"
+
+[[file]]
+name = "minimapLabelsAlt.xc"
+title = "ミニマップ別表示のラベル"
+summary = "ミニマップの別表示で使う車輌ラベルを選びます。"
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "ミニマップに表示するラベルのテンプレートを参照します。"
+
+[[file]]
+name = "minimapLabelsData.xc"
+title = "ミニマップのラベル色と記号"
+summary = "チームと車輌状態ごとの色、車種ごとの記号を設定します。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt", "*"]
+text = "このチームと車輌状態のラベル文字色を設定します。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot", "*"]
+text = "このチームと車輌状態の地図マーカーの色を設定します。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot", "*"]
+text = "このチームと車輌状態の最終確認位置マーカーの色を設定します。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt"]
+text = "ミニマップの車輌ラベルの文字色を設定します。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot"]
+text = "ミニマップの車輌マーカーの色を設定します。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot"]
+text = "最終確認位置のマーカーの色を設定します。"
+
+[[file]]
+name = "minimapLabelsTemplates.xc"
+title = "ミニマップのラベルテンプレート"
+summary = "車輌名、車種、発見状態を示すラベルの表示を設定します。"
+
+[[file.entry]]
+path = ["def", "*", "flags"]
+text = "ラベルを表示するチームと車輌状態を設定します。"
+
+[[file.entry]]
+path = ["def", "*", "flags", "*"]
+text = "ラベルを表示するチームまたは車輌状態の条件を設定します。"
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "このミニマップラベルの内容とマークアップを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "textFormat", "color"]
+text = "ミニマップラベルの文字色を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "文字サイズを設定します。"
+
+[[file]]
+name = "minimapLines.xc"
+title = "ミニマップの方向線"
+summary = "車体とカメラの方向線、砲の水平射界の表示を設定します。"
+
+[[file.entry]]
+path = ["def", "*", "color"]
+text = "ミニマップの方向線または点の色を設定します。"
+
+[[file.entry]]
+path = ["def", "*", "inmeters"]
+text = "方向線の距離をメートル単位で扱うか設定します。"
+
+[[file.entry]]
+path = ["lines", "*", "*"]
+text = "ミニマップの方向線の一部分を設定します。"
+
+[[file.entry]]
+path = ["lines", "*", "*", "from"]
+text = "車輌から線分の始点までの距離を設定します。"
+
+[[file.entry]]
+path = ["lines", "*", "*", "to"]
+text = "車輌から線分の終点までの距離を設定します。"
+
+[[file.entry]]
+path = ["lines", "vehicle"]
+text = "自車輌の車体の向きを示す線を設定します。"
+
+[[file.entry]]
+path = ["lines", "camera"]
+text = "自分のカメラの向きを示す線を設定します。"
+
+[[file.entry]]
+path = ["lines", "traverseAngle"]
+text = "砲の左右の射界限界を示す線を設定します。"
+
+[[file]]
+name = "minimapMapSize.xc"
+title = "ミニマップのマップサイズ表示"
+summary = "ミニマップに出るマップ寸法の表示を設定します。"
+
+[[file.entry]]
+path = ["mapSize", "format"]
+text = "マップ寸法の文言とマークアップを設定します。"
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "size"]
+text = "マップ寸法の文字サイズを設定します。"
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "color"]
+text = "マップ寸法の文字色を設定します。"
+
+[[file]]
+name = "playersPanel.xc"
+title = "戦闘中のプレイヤーパネル"
+summary = "両チームのパネルの列、マーカー、HP 表示を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "iconAlpha"]
+text = "プレイヤーパネルのアイコンの不透明度を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "removeSelectedBackground"]
+text = "選択したプレイヤーの背景の強調表示を隠します。"
+
+[[file.entry]]
+path = ["playersPanel", "removePanelsModeSwitcher"]
+text = "プレイヤーパネルのサイズ切替ボタンを非表示にします。"
+
+[[file.entry]]
+path = ["playersPanel", "removeHealthPoints"]
+text = "標準の車輌 HP 数値を非表示にします。"
+
+[[file.entry]]
+path = ["playersPanel", "startMode"]
+text = "戦闘開始時のプレイヤーパネルの表示モードを選びます。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "standardFields", "*"]
+text = "このパネルモードで表示する標準列を選びます。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "squadIconAlpha"]
+text = "小隊アイコンの不透明度を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleLevelAlpha"]
+text = "車輌 Tier 表示の不透明度を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeAlpha"]
+text = "プレイヤーバッジの不透明度を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "fragsWidth"]
+text = "撃破数の列幅を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeWidth"]
+text = "プレイヤーバッジの列幅を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMinWidth"]
+text = "プレイヤー名の列の最小幅を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMaxWidth"]
+text = "プレイヤー名の列の最大幅を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleWidth"]
+text = "車輌名の列幅を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "removeSpottedIndicator"]
+text = "敵車輌の発見状態アイコンを非表示にします。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorAlpha"]
+text = "敵車輌の発見状態アイコンの不透明度を設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetX"]
+text = "敵車輌の発見アイコンの水平オフセットを設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetY"]
+text = "敵車輌の発見アイコンの垂直オフセットを設定します。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "fixedPosition"]
+text = "車輌の撃破後もプレイヤーの一覧上の位置を保ちます。"
+
+[[file.entry]]
+path = ["def", "*", "hotKeyCode"]
+text = "HP 表示を切り替えるキーコードを設定します。"
+
+[[file.entry]]
+path = ["def", "*", "visibleOnHotKey"]
+text = "ショートカットで HP 欄を表示するか設定します。"
+
+[[file.entry]]
+path = ["def", "enemySpottedMarker", "format"]
+text = "敵車輌の発見マーカーの表示形式を設定します。"
+
+[[file.entry]]
+path = ["def", "xmqpServiceMarker", "format"]
+text = "XMQP ステータスマーカーの表示形式を設定します。"
+
+[[file.entry]]
+path = ["def", "hp", "format"]
+text = "プレイヤーパネルの HP 数値の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "文字サイズを設定します。"
+
+[[file]]
+name = "sounds.xc"
+title = "ゲームサウンド"
+summary = "戦闘とガレージのサウンドバンクと音声イベントを割り当てます。"
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "battle", "*"]
+text = "戦闘中に読み込むサウンドバンクのパスを設定します。"
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "hangar", "*"]
+text = "ガレージで読み込むサウンドバンクのパスを設定します。"
+
+[[file.entry]]
+path = ["sounds", "soundMapping", "*"]
+text = "差し替える音声イベントを設定します。空欄で消音します。"
+
+[[file.entry]]
+path = ["sounds", "logSoundEvents"]
+text = "音声イベントを XVM のログに記録します。"
+
+[[file.entry]]
+path = ["sounds", "remote_communication"]
+text = "WoT と Wwise Authoring Tools 間のリモート接続を有効にします。"
+
+[[file]]
+name = "statisticForm.xc"
+title = "戦闘中のチーム統計"
+summary = "戦闘中の統計画面のチーム一覧と統計を設定します。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "文字サイズを設定します。"
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "車種アイコンを隠して車輌情報欄の表示領域を確保します。"
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "左チームのプレイヤー名と統計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "右チームのプレイヤー名と統計の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "左チームの車輌名欄の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "右チームの車輌名欄の形式を設定します。"
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "プレイヤー名欄に枠線を表示します。"
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "車輌名欄に枠線を表示します。"
+
+[[file.entry]]
+path = ["statisticForm", "formatLeftFrags"]
+text = "左チームの撃破数欄の形式を設定します。"
+
+[[file.entry]]
+path = ["statisticForm", "formatRightFrags"]
+text = "右チームの撃破数欄の形式を設定します。"
+
+[[file]]
+name = "texts.xc"
+title = "マクロの表示文言"
+summary = "各画面でマクロが表示する文言を設定します。"
+
+[[file.entry]]
+path = ["texts", "battletype", "*"]
+text = "この戦闘タイプのマクロ文言を設定します。"
+
+[[file.entry]]
+path = ["texts", "spotted", "*"]
+text = "この発見状態で表示する文言を設定します。"
+
+[[file.entry]]
+path = ["texts", "marksOnGun", "*"]
+text = "この優等マーク数で表示する文言を設定します。"
+
+[[file.entry]]
+path = ["texts", "topclan", "*"]
+text = "このクラン分類で表示する文言を設定します。"
+
+[[file.entry]]
+path = ["texts", "xvmuser", "on"]
+text = "統計を有効にした XVM ユーザーの表示文言を設定します。"
+
+[[file.entry]]
+path = ["texts", "xvmuser", "off"]
+text = "統計を無効にした XVM ユーザーの表示文言を設定します。"
+
+[[file.entry]]
+path = ["texts", "xvmuser", "none"]
+text = "XVM を使っていないプレイヤーの表示文言を設定します。"
+
+[[file]]
+name = "tooltips.xc"
+title = "ガレージの車輌ツールチップ"
+summary = "ガレージに表示する車輌の性能項目とツールチップを選びます。"
+
+[[file.entry]]
+path = ["tooltips", "lightTank", "*"]
+text = "軽戦車のツールチップに表示する性能項目や見出しです。"
+
+[[file.entry]]
+path = ["tooltips", "mediumTank", "*"]
+text = "中戦車のツールチップに表示する性能項目や見出しです。"
+
+[[file.entry]]
+path = ["tooltips", "heavyTank", "*"]
+text = "重戦車のツールチップに表示する性能項目や見出しです。"
+
+[[file.entry]]
+path = ["tooltips", "TD", "*"]
+text = "駆逐戦車のツールチップに表示する性能項目や見出しです。"
+
+[[file.entry]]
+path = ["tooltips", "SPG", "*"]
+text = "自走砲のツールチップに表示する性能項目や見出しです。"
+
+[[file.entry]]
+path = ["tooltips", "hideTooltips", "*"]
+text = "非表示にするツールチップの ID を設定します。"
+
+[[file.entry]]
+path = ["tooltips", "tooltipsDelay"]
+text = "ツールチップが出るまでの待ち時間を秒で設定します。"
+
+[[file.entry]]
+path = ["tooltips", "combineIcons"]
+text = "消耗品と拡張パーツのアイコンを1行にまとめます。"
+
+[[file.entry]]
+path = ["tooltips", "hideSimplifiedVehParams"]
+text = "簡易表示の車輌性能を非表示にします。"
+
+[[file.entry]]
+path = ["tooltips", "hideCrystalBlock"]
+text = "ボンズの週間獲得上限を非表示にします。"
+
+[[file.entry]]
+path = ["tooltips", "hideBottomText"]
+text = "ツールチップ下部の装備数と搭乗員数を非表示にします。"
+
+[[file.entry]]
+path = ["tooltips", "showXpToUnlockVeh"]
+text = "技術ツリーで車輌の研究にあと何経験値必要かを表示します。"
+
+[[file.entry]]
+path = ["tooltips", "fontSize"]
+text = "車輌ツールチップの文字サイズを設定します。"
+
+[[file.entry]]
+path = ["tooltips", "fontName"]
+text = "車輌ツールチップのフォントを設定します。"
+
+[[file.entry]]
+path = ["tooltips", "goldColor"]
+text = "プレミアム砲弾などのツールチップの色を設定します。"
+
+[[file.entry]]
+path = ["tooltips", "logLocalization"]
+text = "ローカライズキーを XVM ログに記録します。"
+
+[[file]]
+name = "tweaks.xc"
+title = "ゲームの追加設定"
+summary = "ゲームの追加動作を設定します。"
+
+[[file.entry]]
+path = ["tweaks", "allowMultipleWotInstances"]
+text = "複数の WoT クライアントを同時に起動可能にします。"
+
+[[file]]
+name = "userInfo.xc"
+title = "プレイヤー統計"
+summary = "プレイヤーの戦績画面の車輌統計とフィルターを設定します。"
+
+[[file.entry]]
+path = ["userInfo", "profileStartPage"]
+text = "自分の戦績画面で最初に開くページを選びます。"
+
+[[file.entry]]
+path = ["userInfo", "contactsStartPage"]
+text = "他のプレイヤーの戦績画面で最初に開くページを選びます。"
+
+[[file.entry]]
+path = ["userInfo", "showXTEColumn"]
+text = "車輌一覧に xTE 列を表示します。"
+
+[[file.entry]]
+path = ["userInfo", "inHangarFilterEnabled"]
+text = "ガレージにある車輌で絞り込むフィルターを初期状態で有効にします。"
+
+[[file.entry]]
+path = ["userInfo", "showFilters"]
+text = "戦績画面に車輌フィルターを表示します。"
+
+[[file.entry]]
+path = ["userInfo", "filterFocused"]
+text = "戦績画面を開いたときにフィルター入力欄にフォーカスします。"
+
+[[file.entry]]
+path = ["userInfo", "defaultFilterValue"]
+text = "車輌フィルターの初期入力値を設定します。"
+
+[[file]]
+name = "vehicleNames.xc"
+title = "車輌名"
+summary = "車輌の表示名と短縮名を設定します。"
+
+[[file.entry]]
+path = ["vehicleNames", "*"]
+text = "この車輌の表示名と短縮名を設定します。"
+
+[[file.entry]]
+path = ["vehicleNames", "*", "name"]
+text = "表示名を設定します。null では既定の名前を使います。"
+
+[[file.entry]]
+path = ["vehicleNames", "*", "short"]
+text = "短縮名を設定します。null では既定の名前を使います。"
+
+[[file]]
+name = "widgets.xc"
+title = "ガレージウィジェット"
+summary = "ガレージに表示するウィジェットを選びます。"
+
+[[file.entry]]
+path = ["widgets", "*", "*"]
+text = "この画面に表示するウィジェットのテンプレートを参照します。"
+
+[[file]]
+name = "widgetsTemplates.xc"
+title = "ガレージウィジェットのテンプレート"
+summary = "ガレージの時計とセッション統計の表示を設定します。"
+
+[[file.entry]]
+path = ["*", "formats", "*", "format"]
+text = "ガレージウィジェット要素の内容とマークアップを設定します。"
+
+[[file.entry]]
+path = ["clock", "formats", "0", "format"]
+text = "ガレージ時計の背景画像のマークアップを設定します。"
+
+[[file.entry]]
+path = ["clock", "formats", "1", "format"]
+text = "ガレージ時計の日付と時刻の表示形式を設定します。"
+
+[[file.entry]]
+path = ["statistics", "formats", "2", "format"]
+text = "ガレージのセッション統計の文言と数値の形式を設定します。"
+
+[[file]]
+name = "xmqp.xc"
+title = "XMQP 戦闘情報共有"
+summary = "XMQP で味方と共有する戦闘情報を設定します。"
+
+[[file.entry]]
+path = ["xmqp", "spottedTime"]
+text = "XMQP の発見状態の表示時間を秒で設定します。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawTime"]
+text = "ミニマップの描画が表示される時間を秒で設定します。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawLineThickness"]
+text = "ミニマップの描画線の太さを設定します。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawColor"]
+text = "ミニマップの描画線の色を設定します。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawAlpha"]
+text = "ミニマップの描画線の不透明度を設定します。"

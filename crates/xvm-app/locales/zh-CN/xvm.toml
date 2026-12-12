@@ -1,15 +1,1961 @@
 [glossary]
-x = "水平位置"
+"align" = "设置水平对齐方式。"
+"alpha" = "设置不透明度。"
+"antiAliasType" = "选择文本抗锯齿模式。"
+"bgColor" = "设置背景颜色。"
+"bindToIcon" = "设置水平位置是否以车辆图标为基准。"
+"blowupMessage" = "设置车辆弹药架爆炸时的文字。"
+"blur" = "设置阴影模糊程度。"
+"bold" = "设置是否使用粗体。"
+"borderColor" = "设置边框颜色。"
+"damageMessage" = "设置车辆受到伤害时的文字。"
+"dx" = "设置水平偏移。"
+"dy" = "设置垂直偏移。"
+"enabled" = "开启或关闭此功能。"
+"font" = "选择字体。"
+"height" = "设置高度。"
+"HT" = "设置重型坦克条目。"
+"italic" = "设置是否使用斜体。"
+"keyCode" = "设置快捷键的键码。"
+"layer" = "设置重叠元素的绘制顺序。"
+"LT" = "设置轻型坦克条目。"
+"moveInBattle" = "允许在战斗中移动显示元素。"
+"MT" = "设置中型坦克条目。"
+"offsetX" = "设置相对于锚点的水平偏移。"
+"offsetY" = "设置相对于锚点的垂直偏移。"
+"onHold" = "仅在按住按键时启用。"
+"removeSquadIcon" = "设置是否隐藏小队图标。"
+"scale" = "设置显示缩放比例。"
+"scaleX" = "设置水平缩放比例。"
+"scaleY" = "设置垂直缩放比例。"
+"screenHAlign" = "设置屏幕水平锚点。"
+"screenVAlign" = "设置屏幕垂直锚点。"
+"shadow" = "定义阴影设置。"
+"showSpeaker" = "设置是否显示语音聊天发言标记。"
+"SPG" = "设置自行火炮条目。"
+"src" = "设置图像路径。"
+"strength" = "设置阴影强度。"
+"TD" = "设置坦克歼击车条目。"
+"textFormat" = "定义文本样式与对齐方式。"
+"thickness" = "设置线条粗细。"
+"updateEvent" = "选择触发显示刷新的事件。"
+"valign" = "设置垂直对齐方式。"
+"vehicleIconOffsetXLeft" = "设置左侧队伍车辆图标的水平偏移。"
+"vehicleIconOffsetXRight" = "设置右侧队伍车辆图标的水平偏移。"
+"width" = "设置宽度。"
+"x" = "设置水平位置。"
+"y" = "设置垂直位置。"
+
+[[file]]
+name = "@xvm.xc"
+title = "XVM 配置档"
+summary = "定义配置档信息及对其他设置文件的引用。"
+
+[[file.entry]]
+path = ["configVersion"]
+text = "标明 XVM 配置格式的版本。"
+
+[[file.entry]]
+path = ["autoReloadConfig"]
+text = "启用配置自动重新加载。"
+
+[[file.entry]]
+path = ["language"]
+text = "选择 XVM 在游戏中使用的语言。"
+
+[[file.entry]]
+path = ["userLanguageFolder"]
+text = "设置相对于配置档的自定义翻译文件夹。"
+
+[[file.entry]]
+path = ["region"]
+text = "选择 XVM 使用的游戏区域。"
+
+[[file.entry]]
+path = ["definition", "author"]
+text = "标明配置档的作者或制作团队。"
+
+[[file.entry]]
+path = ["definition", "description"]
+text = "说明此配置档。"
+
+[[file.entry]]
+path = ["definition", "url"]
+text = "设置发布配置档更新的地址。"
+
+[[file]]
+name = "alpha.xc"
+title = "动态不透明度"
+summary = "根据点亮状态、战绩和车辆生命值设置不透明度。"
+
+[[file.entry]]
+path = ["alpha", "*", "*", "value"]
+text = "设置此不透明度区间的上限。"
+
+[[file.entry]]
+path = ["alpha", "*", "*", "alpha"]
+text = "设置此战绩或生命值区间的不透明度。"
+
+[[file.entry]]
+path = ["alpha", "x"]
+text = "按 XVM 评分区间设置不透明度。"
+
+[[file.entry]]
+path = ["alpha", "spotted", "*"]
+text = "设置此车辆点亮状态下的不透明度。"
+
+[[file.entry]]
+path = ["def", "alphaRating", "*"]
+text = "设置此战绩区间可复用的不透明度。"
+
+[[file.entry]]
+path = ["def", "alphaHP", "*"]
+text = "设置此生命值区间可复用的不透明度。"
+
+[[file]]
+name = "battle.xc"
+title = "战斗界面"
+summary = "设置战斗界面的行为和“第六感”提示。"
+
+[[file.entry]]
+path = ["battle", "mirroredVehicleIcons"]
+text = "镜像翻转界面一侧的车辆图标。"
+
+[[file.entry]]
+path = ["battle", "showPostmortemTips"]
+text = "自身车辆被击毁后，在底部显示提示面板。"
+
+[[file.entry]]
+path = ["battle", "showPrebattleDogTags"]
+text = "战斗开始前播放友军身份牌动画。"
+
+[[file.entry]]
+path = ["battle", "showPostmortemDogTag"]
+text = "自身车辆被击毁后显示敌方身份牌。"
+
+[[file.entry]]
+path = ["battle", "showBattleHint"]
+text = "在战斗中显示提示。"
+
+[[file.entry]]
+path = ["battle", "highlightVehicleIcon"]
+text = "高亮自己和小队成员的车辆图标。"
+
+[[file.entry]]
+path = ["battle", "clockFormat"]
+text = "设置帧率计数器旁的时钟格式。"
+
+[[file.entry]]
+path = ["battle", "clanIconsFolder"]
+text = "设置相对于 XVM 资源文件夹的军团图标文件夹。"
+
+[[file.entry]]
+path = ["battle", "sixthSense", "icon"]
+text = "设置“第六感”图标的图像路径。"
+
+[[file.entry]]
+path = ["battle", "sixthSense", "duration"]
+text = "以毫秒为单位设置“第六感”提示时长。"
+
+[[file.entry]]
+path = ["battle", "minimapDeadSwitch"]
+text = "自身车辆被击毁后，可在小地图上切换观战目标。"
+
+[[file.entry]]
+path = ["fragCorrelation", "showAliveNotFrags"]
+text = "用存活车辆数替代已击毁车辆数。"
+
+[[file]]
+name = "battleLabels.xc"
+title = "战斗标签"
+summary = "选择战斗中显示的信息组件。"
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "关联战斗中显示的组件模板。"
+
+[[file]]
+name = "battleLabelsTemplates.xc"
+title = "战斗标签模板"
+summary = "设置伤害记录、队伍总生命值等战斗组件的样式。"
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "设置此战斗组件的内容和标记。"
+
+[[file.entry]]
+path = ["def", "hitLogBackground", "format"]
+text = "设置造成伤害记录的背景标记。"
+
+[[file.entry]]
+path = ["def", "damageLogBackground", "format"]
+text = "设置受到伤害记录的背景标记。"
+
+[[file.entry]]
+path = ["def", "lastHitBackground", "format"]
+text = "设置最近一次命中组件的背景标记。"
+
+[[file.entry]]
+path = ["def", "totalHP", "format"]
+text = "设置敌我双方总生命值的显示格式。"
+
+[[file.entry]]
+path = ["def", "avgDamage", "format"]
+text = "设置已造成伤害与平均伤害的对比格式。"
+
+[[file.entry]]
+path = ["def", "mainGun", "format"]
+text = "设置“High Caliber”勋章的伤害进度格式。"
+
+[[file.entry]]
+path = ["def", "fire", "format"]
+text = "设置车辆起火时显示的文字。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseDown"]
+text = "设置在组件上按下鼠标按键的事件。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseUp"]
+text = "设置在组件上松开鼠标按键的事件。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseMove"]
+text = "设置鼠标在组件上移动的事件。"
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseWheel"]
+text = "设置在组件上滚动鼠标滚轮的事件。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置字号。"
+
+[[file]]
+name = "battleLoading.xc"
+title = "战斗加载界面"
+summary = "设置战斗加载界面的队伍名单和战绩。"
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "设置战斗加载界面的时钟格式。"
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "隐藏车辆类型图标，为格式化车辆栏腾出空间。"
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "设置左侧队伍玩家名称和战绩的格式。"
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "设置右侧队伍玩家名称和战绩的格式。"
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "设置左侧队伍车辆名称列的格式。"
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "设置右侧队伍车辆名称列的格式。"
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "在玩家名称栏周围显示边框。"
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "在车辆名称栏周围显示边框。"
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "调暗仍在加载战斗的玩家图标。"
+
+[[file]]
+name = "battleLoadingTips.xc"
+title = "带提示的战斗加载界面"
+summary = "设置带提示的加载界面上的队伍名单。"
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "设置战斗加载界面的时钟格式。"
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "隐藏车辆类型图标，为格式化车辆栏腾出空间。"
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "设置左侧队伍玩家名称和战绩的格式。"
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "设置右侧队伍玩家名称和战绩的格式。"
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "设置左侧队伍车辆名称列的格式。"
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "设置右侧队伍车辆名称列的格式。"
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "在玩家名称栏周围显示边框。"
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "在车辆名称栏周围显示边框。"
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "调暗仍在加载战斗的玩家图标。"
+
+[[file]]
+name = "battleResults.xc"
+title = "战斗结果"
+summary = "设置战斗结果窗口中的奖励和战果详情。"
+
+[[file.entry]]
+path = ["battleResults", "startPage"]
+text = "选择战斗结果窗口首先显示的页面。"
+
+[[file.entry]]
+path = ["battleResults", "showTotalExperience"]
+text = "在战斗结果首页显示总经验。"
+
+[[file.entry]]
+path = ["battleResults", "showCrewExperience"]
+text = "在战斗结果首页显示乘员经验。"
+
+[[file.entry]]
+path = ["battleResults", "showNetIncome"]
+text = "在战斗结果首页显示银币净收益。"
+
+[[file.entry]]
+path = ["battleResults", "showExtendedInfo"]
+text = "在战斗结果首页显示命中率和伤害。"
+
+[[file.entry]]
+path = ["battleResults", "showStandardFrontLineInterface"]
+text = "在“前线”模式中使用标准战斗结果界面。"
+
+[[file.entry]]
+path = ["battleResults", "showPlayerSatisfactionWidget"]
+text = "显示供玩家评价战斗的满意度组件。"
+
+[[file.entry]]
+path = ["battleResults", "bonusState", "backgroundAlpha"]
+text = "以百分比设置加成状态面板背景的不透明度。"
+
+[[file]]
+name = "camera.xc"
+title = "战斗镜头"
+summary = "设置各战斗视角的缩放和镜头移动。"
+
+[[file.entry]]
+path = ["camera", "*", "shotRecoilEffect"]
+text = "启用动态镜头时显示开火后坐效果。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zooms", "*"]
+text = "设置狙击模式下可用的一个缩放倍率。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "format"]
+text = "设置狙击模式下缩放倍率的显示方式。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "size"]
+text = "设置缩放倍率指示器的字号。"
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "color"]
+text = "设置缩放倍率指示器的文字颜色。"
+
+[[file]]
+name = "captureBar.xc"
+title = "基地占领进度条"
+summary = "设置基地占领进度、参与车辆数和剩余时间的样式。"
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "format"]
+text = "设置当前占领状态的标题格式。"
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "done"]
+text = "设置占领完成时的标题格式。"
+
+[[file.entry]]
+path = ["captureBar", "*", "players", "format"]
+text = "设置正在占领的车辆数的显示格式。"
+
+[[file.entry]]
+path = ["captureBar", "*", "timer", "format"]
+text = "设置占领完成前剩余时间的显示格式。"
+
+[[file.entry]]
+path = ["captureBar", "*", "background", "format"]
+text = "设置基地占领进度条的背景标记。"
+
+[[file]]
+name = "carousel.xc"
+title = "车辆轮播栏"
+summary = "设置车辆轮播栏的布局、筛选和排序。"
+
+[[file.entry]]
+path = ["carousel", "rows"]
+text = "设置行数。设为 0 时使用游戏设置。"
+
+[[file.entry]]
+path = ["carousel", "showTotalSlots"]
+text = "在购买车辆卡片上显示车位总数。"
+
+[[file.entry]]
+path = ["carousel", "showUsedSlots"]
+text = "在购买车位卡片上显示已占用车位数。"
+
+[[file.entry]]
+path = ["carousel", "types_order", "*"]
+text = "设置排序中此位置对应的车辆类型。"
+
+[[file.entry]]
+path = ["carousel", "sorting_criteria", "*"]
+text = "选择此优先级使用的车辆排序条件。"
+
+[[file]]
+name = "carouselNormal.xc"
+title = "标准车辆卡片"
+summary = "设置车库中标准车辆卡片各字段的样式。"
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "设置车辆卡片额外字段的内容和标记。"
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "设置车辆卡片文字的阴影颜色。"
+
+[[file]]
+name = "carouselSmall.xc"
+title = "紧凑车辆卡片"
+summary = "设置车库中紧凑车辆卡片各字段的样式。"
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "设置车辆卡片额外字段的内容和标记。"
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "设置车辆卡片文字的阴影颜色。"
+
+[[file]]
+name = "colors.xc"
+title = "动态颜色"
+summary = "根据队伍、伤害原因、战绩和生命值设置颜色。"
+
+[[file.entry]]
+path = ["colors", "*", "*", "value"]
+text = "设置此颜色区间的上限。"
+
+[[file.entry]]
+path = ["colors", "*", "*", "color"]
+text = "设置此战绩或生命值区间的颜色。"
+
+[[file.entry]]
+path = ["colors", "x"]
+text = "按 XVM 评分区间设置颜色。"
+
+[[file.entry]]
+path = ["def", "colorRating", "*"]
+text = "设置此战绩区间可复用的颜色。"
+
+[[file.entry]]
+path = ["def", "colorHP", "*"]
+text = "设置此生命值区间可复用的颜色。"
+
+[[file.entry]]
+path = ["colors", "system", "*"]
+text = "设置此队伍和车辆状态对应的系统颜色。"
+
+[[file.entry]]
+path = ["colors", "dmg_kind", "*"]
+text = "设置此伤害类型的显示颜色。"
+
+[[file.entry]]
+path = ["colors", "damage", "*"]
+text = "设置此攻击者、目标和伤害结果组合的颜色。"
+
+[[file.entry]]
+path = ["colors", "spotted", "*"]
+text = "设置此车辆点亮状态下的显示颜色。"
+
+[[file.entry]]
+path = ["colors", "totalHP", "*"]
+text = "设置此队伍生命值相对状态的颜色。"
+
+[[file.entry]]
+path = ["colors", "vtype", "premium"]
+text = "设置金币车辆的显示颜色。"
+
+[[file.entry]]
+path = ["colors", "vtype", "usePremiumColor"]
+text = "设置是否为金币车辆使用专用颜色。"
+
+[[file.entry]]
+path = ["def", "al"]
+text = "设置友军可复用的颜色。"
+
+[[file.entry]]
+path = ["def", "sq"]
+text = "设置小队成员可复用的颜色。"
+
+[[file.entry]]
+path = ["def", "tk"]
+text = "设置击毁友军的玩家可复用的颜色。"
+
+[[file.entry]]
+path = ["def", "en"]
+text = "设置敌方可复用的颜色。"
+
+[[file.entry]]
+path = ["def", "pl"]
+text = "设置玩家自身可复用的颜色。"
+
+[[file.entry]]
+path = ["def", "self"]
+text = "设置自身车辆所受伤害可复用的颜色。"
+
+[[file]]
+name = "damageLog.xc"
+title = "受到伤害记录"
+summary = "显示受到的伤害和最近一次命中的详情。"
+
+[[file.entry]]
+path = ["damageLog", "disabledDetailStats"]
+text = "隐藏默认的伤害详情。"
+
+[[file.entry]]
+path = ["damageLog", "disabledSummaryStats"]
+text = "隐藏默认的伤害汇总。"
+
+[[file.entry]]
+path = ["damageLog", "*", "showHitNoDamage"]
+text = "显示未造成伤害的命中。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromFire"]
+text = "合并起火造成的伤害。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromRamming_WorldCollision"]
+text = "合并一秒内因冲撞、碰撞或坠落受到的多次伤害。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromShots"]
+text = "合并一秒内受到的多次射击命中。"
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromArtAndAirstrike"]
+text = "合并一秒内受到的多次炮击或空袭命中。"
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "timeDisplayLastHit"]
+text = "以秒为单位设置最近一次命中的显示时长。"
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "formatLastHit"]
+text = "设置最近一次命中显示的内容和布局。"
+
+[[file.entry]]
+path = ["damageLog", "lastHitBackground", "formatLastHit"]
+text = "设置最近一次命中显示的背景布局。"
+
+[[file.entry]]
+path = ["damageLog", "*", "formatHistory"]
+text = "设置受到伤害记录各行的布局。"
+
+[[file.entry]]
+path = ["damageLog", "logBackground", "formatHistory"]
+text = "设置受到伤害记录各行的背景布局。"
+
+[[file.entry]]
+path = ["damageLog", "logAltBackground", "formatHistory"]
+text = "设置备用受到伤害记录各行的背景布局。"
+
+[[file.entry]]
+path = ["damageLog", "*", "dmg-kind", "*"]
+text = "设置此受伤原因对应的文字或图标。"
+
+[[file.entry]]
+path = ["damageLog", "log", "splash-hit", "*"]
+text = "按炮弹破片是否造成伤害设置文字或图标。"
+
+[[file.entry]]
+path = ["damageLog", "log", "hit-effects", "*"]
+text = "设置此命中结果对应的文字或图标。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:hit-effects", "*"]
+text = "设置此命中结果的显示颜色。"
+
+[[file.entry]]
+path = ["damageLog", "log", "critical-hit", "*"]
+text = "设置表示模块或乘员是否被击中的符号。"
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "*"]
+text = "设置此受损模块或受伤乘员的显示方式。"
+
+[[file.entry]]
+path = ["damageLog", "log", "team-dmg", "*"]
+text = "按攻击者所属队伍设置文字或图标。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:team-dmg", "*"]
+text = "按攻击者所属队伍设置显示颜色。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:dmg-kind", "*"]
+text = "设置此伤害类型的显示颜色。"
+
+[[file.entry]]
+path = ["damageLog", "log", "type-shell", "*"]
+text = "设置此炮弹类型对应的文字或图标。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:type-shell", "*"]
+text = "设置此炮弹类型的显示颜色。"
+
+[[file.entry]]
+path = ["damageLog", "log", "vtype", "*"]
+text = "设置此车辆类型对应的文字或图标。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:vtype", "*"]
+text = "设置此车辆类型的显示颜色。"
+
+[[file.entry]]
+path = ["damageLog", "log", "comp-name", "*"]
+text = "设置被击中的车辆部位对应的文字。"
+
+[[file.entry]]
+path = ["damageLog", "log", "costShell", "*"]
+text = "设置炮弹购买货币对应的文字。"
+
+[[file.entry]]
+path = ["damageLog", "log", "c:costShell", "*"]
+text = "按炮弹购买货币设置显示颜色。"
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "color"]
+text = "设置伤害显示文字的阴影颜色。"
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "angle"]
+text = "设置伤害文字的阴影方向。"
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "distance"]
+text = "设置文字与阴影的距离。"
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "no-critical"]
+text = "设置模块未受损且乘员未受伤时的显示内容。"
+
+[[file]]
+name = "elements.xc"
+title = "战斗界面元素"
+summary = "设置各战斗界面元素的属性。"
+
+[[file.entry]]
+path = ["elements"]
+text = "列出要应用于战斗界面元素的属性。"
+
+[[file]]
+name = "hangar.xc"
+title = "车库"
+summary = "设置车库元素和服务器信息。"
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "设置服务器信息在屏幕上的水平对齐方式。"
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "设置服务器信息在屏幕上的垂直对齐方式。"
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "以毫秒为单位设置延迟刷新间隔。"
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "设置服务器名称与延迟之间的分隔符。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "设置服务器名称与玩家数之间的分隔符。"
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "设置服务器列表每列的最大行数。"
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "设置服务器列表的列间距。"
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "设置服务器列表的行间距。"
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "显示服务器列表标题。"
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "显示每条记录的服务器名称。"
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "设置服务器名称的最小显示长度。"
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "设置服务器数值的最小显示长度。"
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "设置服务器信息不可用时的文字。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "设置服务器列表的字体。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "设置服务器列表的字号。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "设置服务器名称和分隔符的颜色。"
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "设置此延迟区间的文字颜色。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "设置此玩家数区间的文字颜色。"
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "设置服务器延迟区间的阈值。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "设置服务器玩家数区间的阈值。"
+
+[[file.entry]]
+path = ["*", "*", "currentServerFormat"]
+text = "设置当前服务器在列表中的显示格式。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "设置服务器列表文字的阴影颜色。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "设置服务器列表文字的阴影方向。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "设置服务器列表文字的阴影偏移。"
+
+[[file.entry]]
+path = ["hangar", "notificationCounter", "*"]
+text = "在此车库菜单项中显示通知数量。"
+
+[[file.entry]]
+path = ["hangar", "*", "rotation"]
+text = "以度为单位设置车库元素的旋转角度。"
+
+[[file.entry]]
+path = ["hangar", "lowAmmoPercentage"]
+text = "设置判定弹药不足的百分比下限。"
+
+[[file.entry]]
+path = ["hangar", "blockVehicleIfLowAmmo"]
+text = "弹药不足时将车辆标记为未做好战斗准备。"
 
 [[file]]
 name = "hitLog.xc"
-title = "伤害输出记录"
-summary = "配置已造成伤害的记录。"
+title = "造成伤害记录"
+summary = "设置战斗中自身造成的伤害记录。"
+
+[[file.entry]]
+path = ["hitLog", "showSelfDamage"]
+text = "显示对自身车辆造成的伤害。"
+
+[[file.entry]]
+path = ["hitLog", "showAllyDamage"]
+text = "显示对友军车辆造成的伤害。"
 
 [[file.entry]]
 path = ["hitLog", "log", "scrollLog"]
-text = "允许滚动查看伤害记录。"
+text = "允许滚动查看造成伤害记录。"
+
+[[file.entry]]
+path = ["hitLog", "log", "groupHitsByPlayer"]
+text = "按目标玩家名称归类命中记录。"
+
+[[file.entry]]
+path = ["hitLog", "log", "lines"]
+text = "设置造成伤害记录的显示行数。"
+
+[[file.entry]]
+path = ["hitLog", "log", "addToEnd"]
+text = "将新的命中记录添加到列表底部。"
+
+[[file.entry]]
+path = ["hitLog", "*", "formatHistory"]
+text = "设置造成伤害记录各行的布局。"
+
+[[file.entry]]
+path = ["hitLog", "logBackground", "formatHistory"]
+text = "设置造成伤害记录各行的背景布局。"
+
+[[file.entry]]
+path = ["hitLog", "logAltBackground", "formatHistory"]
+text = "设置备用造成伤害记录各行的背景布局。"
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind", "*"]
+text = "设置此伤害原因对应的文字或图标。"
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind-player", "*"]
+text = "设置此伤害类型在各目标伤害汇总中的显示方式。"
+
+[[file.entry]]
+path = ["hitLog", "log", "team-dmg", "*"]
+text = "按目标所属队伍设置显示文字。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:team-dmg", "*"]
+text = "按目标所属队伍设置显示颜色。"
 
 [[file.entry]]
 path = ["hitLog", "log", "c:dmg-kind"]
 text = "按伤害类型设置颜色。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind", "*"]
+text = "设置此伤害类型的显示颜色。"
+
+[[file.entry]]
+path = ["hitLog", "log", "type-shell", "*"]
+text = "设置此炮弹类型对应的文字或图标。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:type-shell", "*"]
+text = "设置此炮弹类型的显示颜色。"
+
+[[file.entry]]
+path = ["hitLog", "log", "vtype", "*"]
+text = "设置此车辆类型对应的文字或图标。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:vtype", "*"]
+text = "设置此车辆类型的显示颜色。"
+
+[[file.entry]]
+path = ["hitLog", "log", "comp-name", "*"]
+text = "设置被击中的车辆部位对应的文字。"
+
+[[file.entry]]
+path = ["hitLog", "log", "costShell", "*"]
+text = "设置炮弹购买货币对应的文字。"
+
+[[file.entry]]
+path = ["hitLog", "log", "c:costShell", "*"]
+text = "按炮弹购买货币设置显示颜色。"
+
+[[file]]
+name = "hotkeys.xc"
+title = "快捷键"
+summary = "设置地图缩放和战斗备用显示的快捷键。"
+
+[[file.entry]]
+path = ["hotkeys", "minimapZoom"]
+text = "设置小地图缩放快捷键。"
+
+[[file.entry]]
+path = ["hotkeys", "minimapAltMode"]
+text = "设置备用小地图快捷键。"
+
+[[file.entry]]
+path = ["hotkeys", "markersAltMode"]
+text = "设置车辆扩展标记的快捷键。"
+
+[[file.entry]]
+path = ["hotkeys", "playersPanelAltMode"]
+text = "设置备用玩家面板的快捷键。"
+
+[[file.entry]]
+path = ["hotkeys", "hitLogAltMode"]
+text = "设置备用造成伤害记录的快捷键。"
+
+[[file.entry]]
+path = ["hotkeys", "damageLogAltMode"]
+text = "设置备用受到伤害记录的快捷键。"
+
+[[file]]
+name = "iconset.xc"
+title = "图标集"
+summary = "设置各界面所用车辆图标集的路径。"
+
+[[file.entry]]
+path = ["iconset", "battleLoadingLeftAtlas"]
+text = "选择战斗加载界面左侧队伍的图标集。"
+
+[[file.entry]]
+path = ["iconset", "battleLoadingRightAtlas"]
+text = "选择战斗加载界面右侧队伍的图标集。"
+
+[[file.entry]]
+path = ["iconset", "playersPanelLeftAtlas"]
+text = "选择左侧玩家面板的图标集。"
+
+[[file.entry]]
+path = ["iconset", "playersPanelRightAtlas"]
+text = "选择右侧玩家面板的图标集。"
+
+[[file.entry]]
+path = ["iconset", "fullStatsLeftAtlas"]
+text = "选择战斗统计界面左侧队伍的图标集。"
+
+[[file.entry]]
+path = ["iconset", "fullStatsRightAtlas"]
+text = "选择战斗统计界面右侧队伍的图标集。"
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerAllyAtlas"]
+text = "选择友军车辆上方标记的图标集。"
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerEnemyAtlas"]
+text = "选择敌方车辆上方标记的图标集。"
+
+[[file]]
+name = "login.xc"
+title = "登录界面"
+summary = "设置登录界面的服务器信息和启动选项。"
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "设置服务器信息在屏幕上的水平对齐方式。"
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "设置服务器信息在屏幕上的垂直对齐方式。"
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "以毫秒为单位设置延迟刷新间隔。"
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "设置服务器名称与延迟之间的分隔符。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "设置服务器名称与玩家数之间的分隔符。"
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "设置服务器列表每列的最大行数。"
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "设置服务器列表的列间距。"
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "设置服务器列表的行间距。"
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "显示服务器列表标题。"
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "显示每条记录的服务器名称。"
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "设置服务器名称的最小显示长度。"
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "设置服务器数值的最小显示长度。"
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "设置服务器信息不可用时的文字。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "设置服务器列表的字体。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "设置服务器列表的字号。"
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "设置服务器名称和分隔符的颜色。"
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "设置此延迟区间的文字颜色。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "设置此玩家数区间的文字颜色。"
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "设置服务器延迟区间的阈值。"
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "设置服务器玩家数区间的阈值。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "设置服务器列表文字的阴影颜色。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "设置服务器列表文字的阴影方向。"
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "设置服务器列表文字的阴影偏移。"
+
+[[file.entry]]
+path = ["login", "autologin"]
+text = "启用自动登录。"
+
+[[file.entry]]
+path = ["login", "confirmOldReplays"]
+text = "自动确认播放旧版本录像。"
+
+[[file]]
+name = "markers.xc"
+title = "车辆标记"
+summary = "设置车辆上方标记和初始炮塔指示符。"
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "highVulnerability"]
+text = "设置无法安装顶级火炮的初始炮塔标记。"
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "lowVulnerability"]
+text = "设置可安装顶级火炮的初始炮塔标记。"
+
+[[file]]
+name = "markersAliveExtended.xc"
+title = "存活车辆的扩展标记"
+summary = "设置存活车辆上方标签和生命值条的扩展样式。"
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "设置车辆上方标记的文字和标记格式。"
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "设置配置中用于识别此标记的名称。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "设置伤害浮动文字的上升距离。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "设置车辆类型图标的最大缩放比例。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "设置车辆轮廓图标的着色。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "设置车辆轮廓图标的着色强度。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "在伤害结果图标旁显示文字。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "设置生命值条的边框大小。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "设置生命值条的边框颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "设置生命值条的基础颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "设置生命值条渐变的第二种颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "设置生命值损失动画的颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "以秒为单位设置生命值损失动画的淡出时长。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "设置车辆上方标记的文字颜色。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置车辆上方标记的字号。"
+
+[[file]]
+name = "markersAliveNormal.xc"
+title = "存活车辆的标准标记"
+summary = "设置存活车辆上方标准标签和生命值条的样式。"
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "设置车辆上方标记的文字和标记格式。"
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "设置配置中用于识别此标记的名称。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "设置伤害浮动文字的上升距离。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "设置车辆类型图标的最大缩放比例。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "设置车辆轮廓图标的着色。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "设置车辆轮廓图标的着色强度。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "在伤害结果图标旁显示文字。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "设置生命值条的边框大小。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "设置生命值条的边框颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "设置生命值条的基础颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "设置生命值条渐变的第二种颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "设置生命值损失动画的颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "以秒为单位设置生命值损失动画的淡出时长。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "设置车辆上方标记的文字颜色。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置车辆上方标记的字号。"
+
+[[file]]
+name = "markersDeadExtended.xc"
+title = "已击毁车辆的扩展标记"
+summary = "设置已击毁车辆上方标记的扩展样式。"
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "设置车辆上方标记的文字和标记格式。"
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "设置配置中用于识别此标记的名称。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "设置伤害浮动文字的上升距离。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "设置车辆类型图标的最大缩放比例。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "设置车辆轮廓图标的着色。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "设置车辆轮廓图标的着色强度。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "在伤害结果图标旁显示文字。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "设置生命值条的边框大小。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "设置生命值条的边框颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "设置生命值条的基础颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "设置生命值条渐变的第二种颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "设置生命值损失动画的颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "以秒为单位设置生命值损失动画的淡出时长。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "设置车辆上方标记的文字颜色。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置车辆上方标记的字号。"
+
+[[file]]
+name = "markersDeadNormal.xc"
+title = "已击毁车辆的标准标记"
+summary = "设置已击毁车辆上方标准标记的样式。"
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "设置伤害浮动文字的上升距离。"
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "设置车辆类型图标的最大缩放比例。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "设置车辆轮廓图标的着色。"
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "设置车辆轮廓图标的着色强度。"
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "在伤害结果图标旁显示文字。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "设置生命值条的边框大小。"
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "设置生命值条的边框颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "设置生命值条的基础颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "设置生命值条渐变的第二种颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "设置生命值损失动画的颜色。"
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "以秒为单位设置生命值损失动画的淡出时长。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "设置车辆上方标记的文字颜色。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置车辆上方标记的字号。"
+
+[[file]]
+name = "minimap.xc"
+title = "小地图"
+summary = "设置小地图的标记、缩放、方向线和范围指示。"
+
+[[file.entry]]
+path = ["minimap", "mapBackgroundImageAlpha"]
+text = "设置小地图背景图的不透明度。"
+
+[[file.entry]]
+path = ["minimap", "selfIconColor"]
+text = "设置小地图上自身车辆箭头的颜色。"
+
+[[file.entry]]
+path = ["minimap", "selfIconAlpha"]
+text = "设置小地图上自身车辆箭头的不透明度。"
+
+[[file.entry]]
+path = ["minimap", "selfIconScale"]
+text = "设置小地图上自身车辆箭头的缩放比例。"
+
+[[file.entry]]
+path = ["minimap", "iconAlpha"]
+text = "设置小地图上车辆类型图标的不透明度。"
+
+[[file.entry]]
+path = ["minimap", "deadAnimationAlpha"]
+text = "设置小地图上车辆击毁动画的不透明度。"
+
+[[file.entry]]
+path = ["minimap", "iconScale"]
+text = "设置小地图上车辆图标的缩放比例。"
+
+[[file.entry]]
+path = ["minimap", "directionTriangleAlpha"]
+text = "设置表示镜头方向的绿色三角形的不透明度。"
+
+[[file.entry]]
+path = ["minimap", "directionLineAlpha"]
+text = "设置默认镜头方向线的不透明度。"
+
+[[file.entry]]
+path = ["minimap", "showDirectionLineAfterDeath"]
+text = "自身车辆被击毁后显示镜头方向线。"
+
+[[file.entry]]
+path = ["minimap", "showCellClickAnimation"]
+text = "点击小地图格子时播放动画。"
+
+[[file.entry]]
+path = ["minimap", "minimapAimIcon"]
+text = "设置小地图上火炮瞄准图标的路径。"
+
+[[file.entry]]
+path = ["minimap", "minimapAimIconScale"]
+text = "以百分比设置小地图上火炮瞄准图标的缩放比例。"
+
+[[file.entry]]
+path = ["minimap", "zoom", "index"]
+text = "选择快捷键使用的小地图缩放档位（0–5）。"
+
+[[file.entry]]
+path = ["minimap", "zoom", "centered"]
+text = "将放大的小地图放在屏幕中央。"
+
+[[file.entry]]
+path = ["minimap", "circlesEnabled"]
+text = "使用 XVM 小地图范围圈。"
+
+[[file.entry]]
+path = ["minimap", "labelsEnabled"]
+text = "使用 XVM 小地图标签。"
+
+[[file.entry]]
+path = ["minimap", "linesEnabled"]
+text = "使用 XVM 小地图方向线。"
+
+[[file.entry]]
+path = ["minimap", "healthPointsEnabled"]
+text = "使用 XVM 的小地图车辆生命值显示。"
+
+[[file]]
+name = "minimapAlt.xc"
+title = "备用小地图"
+summary = "关联小地图备用显示使用的设置。"
+
+[[file.entry]]
+path = ["minimap", "labels"]
+text = "关联小地图备用模式使用的标签。"
+
+[[file]]
+name = "minimapCircles.xc"
+title = "小地图范围圈"
+summary = "设置视野、炮弹射程及相关范围圈的样式。"
+
+[[file.entry]]
+path = ["circles", "view", "*", "distance"]
+text = "选择此圆表示的视野距离或范围类型。"
+
+[[file.entry]]
+path = ["circles", "view", "*", "scale"]
+text = "设置视野范围圈半径的倍率。"
+
+[[file.entry]]
+path = ["circles", "view", "*", "color"]
+text = "设置视野范围圈的颜色。"
+
+[[file.entry]]
+path = ["circles", "artillery"]
+text = "设置表示火炮最大射程的圆。"
+
+[[file.entry]]
+path = ["circles", "artillery", "color"]
+text = "设置火炮射程圈的颜色。"
+
+[[file.entry]]
+path = ["circles", "shell"]
+text = "设置表示机枪弹最大射程的圆。"
+
+[[file.entry]]
+path = ["circles", "shell", "color"]
+text = "设置机枪弹射程圈的颜色。"
+
+[[file]]
+name = "minimapLabels.xc"
+title = "标准小地图标签"
+summary = "选择标准小地图显示的车辆标签。"
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "关联在小地图上显示的标签模板。"
+
+[[file]]
+name = "minimapLabelsAlt.xc"
+title = "备用小地图标签"
+summary = "选择备用小地图显示的车辆标签。"
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "关联在小地图上显示的标签模板。"
+
+[[file]]
+name = "minimapLabelsData.xc"
+title = "小地图标签颜色和符号"
+summary = "按队伍和车辆状态设置标签颜色，按车辆类型设置符号。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt", "*"]
+text = "设置此队伍和车辆状态对应的标签文字颜色。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot", "*"]
+text = "设置此队伍和车辆状态对应的地图标记颜色。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot", "*"]
+text = "设置此队伍和车辆状态对应的最后已知位置标记颜色。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt"]
+text = "设置小地图上车辆标签的文字颜色。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot"]
+text = "设置小地图上车辆标记的颜色。"
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot"]
+text = "设置最后已知位置标记的颜色。"
+
+[[file]]
+name = "minimapLabelsTemplates.xc"
+title = "小地图标签模板"
+summary = "设置车辆名称、类型和点亮状态标签的样式。"
+
+[[file.entry]]
+path = ["def", "*", "flags"]
+text = "设置显示此标签的队伍和车辆状态。"
+
+[[file.entry]]
+path = ["def", "*", "flags", "*"]
+text = "设置显示此标签所需的队伍或车辆状态条件。"
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "设置此小地图标签的内容和标记。"
+
+[[file.entry]]
+path = ["def", "*", "textFormat", "color"]
+text = "设置小地图标签的文字颜色。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置字号。"
+
+[[file]]
+name = "minimapLines.xc"
+title = "小地图方向线"
+summary = "设置车体方向线、镜头方向线和火炮水平射界的样式。"
+
+[[file.entry]]
+path = ["def", "*", "color"]
+text = "设置小地图方向线或点的颜色。"
+
+[[file.entry]]
+path = ["def", "*", "inmeters"]
+text = "设置方向线距离是否以米为单位。"
+
+[[file.entry]]
+path = ["lines", "*", "*"]
+text = "设置小地图方向线的一段。"
+
+[[file.entry]]
+path = ["lines", "*", "*", "from"]
+text = "设置车辆到线段起点的距离。"
+
+[[file.entry]]
+path = ["lines", "*", "*", "to"]
+text = "设置车辆到线段终点的距离。"
+
+[[file.entry]]
+path = ["lines", "vehicle"]
+text = "设置表示自身车体方向的线。"
+
+[[file.entry]]
+path = ["lines", "camera"]
+text = "设置表示自身镜头方向的线。"
+
+[[file.entry]]
+path = ["lines", "traverseAngle"]
+text = "设置表示火炮水平射界边界的线。"
+
+[[file]]
+name = "minimapMapSize.xc"
+title = "小地图上的地图尺寸"
+summary = "设置小地图上地图尺寸的显示样式。"
+
+[[file.entry]]
+path = ["mapSize", "format"]
+text = "设置小地图上地图尺寸的文字和标记。"
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "size"]
+text = "设置地图尺寸的字号。"
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "color"]
+text = "设置地图尺寸的文字颜色。"
+
+[[file]]
+name = "playersPanel.xc"
+title = "战斗玩家面板"
+summary = "设置双方队伍面板的列、标记和生命值样式。"
+
+[[file.entry]]
+path = ["playersPanel", "iconAlpha"]
+text = "设置玩家面板图标的不透明度。"
+
+[[file.entry]]
+path = ["playersPanel", "removeSelectedBackground"]
+text = "隐藏选中玩家的背景高亮。"
+
+[[file.entry]]
+path = ["playersPanel", "removePanelsModeSwitcher"]
+text = "隐藏玩家面板的大小调整控件。"
+
+[[file.entry]]
+path = ["playersPanel", "removeHealthPoints"]
+text = "隐藏默认的车辆生命值数字。"
+
+[[file.entry]]
+path = ["playersPanel", "startMode"]
+text = "选择战斗开始时使用的玩家面板模式。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "standardFields", "*"]
+text = "选择此面板模式显示的标准列。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "squadIconAlpha"]
+text = "设置小队图标的不透明度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleLevelAlpha"]
+text = "设置车辆等级标签的不透明度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeAlpha"]
+text = "设置玩家徽章的不透明度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "fragsWidth"]
+text = "设置击毁数一列的宽度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeWidth"]
+text = "设置玩家徽章一列的宽度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMinWidth"]
+text = "设置玩家名称列的最小宽度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMaxWidth"]
+text = "设置玩家名称列的最大宽度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleWidth"]
+text = "设置车辆名称列的宽度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "removeSpottedIndicator"]
+text = "隐藏敌方点亮状态图标。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorAlpha"]
+text = "设置敌方点亮状态图标的不透明度。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetX"]
+text = "设置敌方点亮图标的水平偏移。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetY"]
+text = "设置敌方点亮图标的垂直偏移。"
+
+[[file.entry]]
+path = ["playersPanel", "*", "fixedPosition"]
+text = "车辆被击毁后保持玩家在面板中的位置。"
+
+[[file.entry]]
+path = ["def", "*", "hotKeyCode"]
+text = "设置切换生命值显示的键码。"
+
+[[file.entry]]
+path = ["def", "*", "visibleOnHotKey"]
+text = "设置快捷键是否显示生命值栏。"
+
+[[file.entry]]
+path = ["def", "enemySpottedMarker", "format"]
+text = "设置敌方点亮标记的显示格式。"
+
+[[file.entry]]
+path = ["def", "xmqpServiceMarker", "format"]
+text = "设置 XMQP 状态标记的显示格式。"
+
+[[file.entry]]
+path = ["def", "hp", "format"]
+text = "设置玩家面板生命值数字的格式。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置字号。"
+
+[[file]]
+name = "sounds.xc"
+title = "游戏音效"
+summary = "映射战斗和车库使用的音频库及音效事件。"
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "battle", "*"]
+text = "设置战斗中加载的音频库路径。"
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "hangar", "*"]
+text = "设置车库中加载的音频库路径。"
+
+[[file.entry]]
+path = ["sounds", "soundMapping", "*"]
+text = "映射替代音效事件。留空可静音。"
+
+[[file.entry]]
+path = ["sounds", "logSoundEvents"]
+text = "将音效事件记入 XVM 日志。"
+
+[[file.entry]]
+path = ["sounds", "remote_communication"]
+text = "启用 WoT 与 Wwise Authoring Tools 之间的远程通信。"
+
+[[file]]
+name = "statisticForm.xc"
+title = "战斗队伍统计"
+summary = "设置战斗统计界面中的队伍名单和战绩。"
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "设置字号。"
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "隐藏车辆类型图标，为格式化车辆栏腾出空间。"
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "设置左侧队伍玩家名称和战绩的格式。"
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "设置右侧队伍玩家名称和战绩的格式。"
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "设置左侧队伍车辆名称列的格式。"
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "设置右侧队伍车辆名称列的格式。"
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "在玩家名称栏周围显示边框。"
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "在车辆名称栏周围显示边框。"
+
+[[file.entry]]
+path = ["statisticForm", "formatLeftFrags"]
+text = "设置左侧队伍击毁数一列的格式。"
+
+[[file.entry]]
+path = ["statisticForm", "formatRightFrags"]
+text = "设置右侧队伍击毁数一列的格式。"
+
+[[file]]
+name = "texts.xc"
+title = "宏文本替换"
+summary = "设置宏在各界面显示的文字。"
+
+[[file.entry]]
+path = ["texts", "battletype", "*"]
+text = "设置此战斗类型对应的宏文本。"
+
+[[file.entry]]
+path = ["texts", "spotted", "*"]
+text = "设置此点亮状态下显示的文字。"
+
+[[file.entry]]
+path = ["texts", "marksOnGun", "*"]
+text = "设置此数量的卓越印记对应的显示文字。"
+
+[[file.entry]]
+path = ["texts", "topclan", "*"]
+text = "设置此军团分类对应的显示文字。"
+
+[[file.entry]]
+path = ["texts", "xvmuser", "on"]
+text = "设置已启用战绩统计的 XVM 用户对应的文字。"
+
+[[file.entry]]
+path = ["texts", "xvmuser", "off"]
+text = "设置已禁用战绩统计的 XVM 用户对应的文字。"
+
+[[file.entry]]
+path = ["texts", "xvmuser", "none"]
+text = "设置未使用 XVM 的玩家对应的文字。"
+
+[[file]]
+name = "tooltips.xc"
+title = "车库车辆提示"
+summary = "选择车库中显示的车辆参数和提示。"
+
+[[file.entry]]
+path = ["tooltips", "lightTank", "*"]
+text = "轻型坦克提示中显示的参数或标题。"
+
+[[file.entry]]
+path = ["tooltips", "mediumTank", "*"]
+text = "中型坦克提示中显示的参数或标题。"
+
+[[file.entry]]
+path = ["tooltips", "heavyTank", "*"]
+text = "重型坦克提示中显示的参数或标题。"
+
+[[file.entry]]
+path = ["tooltips", "TD", "*"]
+text = "坦克歼击车提示中显示的参数或标题。"
+
+[[file.entry]]
+path = ["tooltips", "SPG", "*"]
+text = "自行火炮提示中显示的参数或标题。"
+
+[[file.entry]]
+path = ["tooltips", "hideTooltips", "*"]
+text = "设置要隐藏的提示 ID。"
+
+[[file.entry]]
+path = ["tooltips", "tooltipsDelay"]
+text = "以秒为单位设置提示出现前的延迟。"
+
+[[file.entry]]
+path = ["tooltips", "combineIcons"]
+text = "将给养和配件图标合并为一行。"
+
+[[file.entry]]
+path = ["tooltips", "hideSimplifiedVehParams"]
+text = "隐藏简化的车辆参数。"
+
+[[file.entry]]
+path = ["tooltips", "hideCrystalBlock"]
+text = "隐藏每周战争债券获取上限。"
+
+[[file.entry]]
+path = ["tooltips", "hideBottomText"]
+text = "隐藏提示底部的配件数和乘员数。"
+
+[[file.entry]]
+path = ["tooltips", "showXpToUnlockVeh"]
+text = "显示科技树中研发车辆还需多少经验。"
+
+[[file.entry]]
+path = ["tooltips", "fontSize"]
+text = "设置车辆提示的字号。"
+
+[[file.entry]]
+path = ["tooltips", "fontName"]
+text = "设置车辆提示的字体。"
+
+[[file.entry]]
+path = ["tooltips", "goldColor"]
+text = "设置特种炮弹及类似物品的提示颜色。"
+
+[[file.entry]]
+path = ["tooltips", "logLocalization"]
+text = "将本地化键记入 XVM 日志。"
+
+[[file]]
+name = "tweaks.xc"
+title = "游戏附加设置"
+summary = "设置游戏的附加行为。"
+
+[[file.entry]]
+path = ["tweaks", "allowMultipleWotInstances"]
+text = "允许同时运行多个 WoT 客户端。"
+
+[[file]]
+name = "userInfo.xc"
+title = "玩家战绩"
+summary = "设置玩家服役记录中的车辆战绩和筛选器。"
+
+[[file.entry]]
+path = ["userInfo", "profileStartPage"]
+text = "选择自身服役记录首先显示的页面。"
+
+[[file.entry]]
+path = ["userInfo", "contactsStartPage"]
+text = "选择其他玩家服役记录首先显示的页面。"
+
+[[file.entry]]
+path = ["userInfo", "showXTEColumn"]
+text = "在车辆列表中显示 xTE 列。"
+
+[[file.entry]]
+path = ["userInfo", "inHangarFilterEnabled"]
+text = "默认启用车库内车辆筛选。"
+
+[[file.entry]]
+path = ["userInfo", "showFilters"]
+text = "在服役记录中显示车辆筛选器。"
+
+[[file.entry]]
+path = ["userInfo", "filterFocused"]
+text = "打开服役记录时聚焦筛选输入框。"
+
+[[file.entry]]
+path = ["userInfo", "defaultFilterValue"]
+text = "设置车辆筛选器的默认文字。"
+
+[[file]]
+name = "vehicleNames.xc"
+title = "车辆名称"
+summary = "设置车辆的显示名称和简称。"
+
+[[file.entry]]
+path = ["vehicleNames", "*"]
+text = "设置此车辆的显示名称和简称。"
+
+[[file.entry]]
+path = ["vehicleNames", "*", "name"]
+text = "设置显示名称。null 保留默认名称。"
+
+[[file.entry]]
+path = ["vehicleNames", "*", "short"]
+text = "设置简称。null 保留默认名称。"
+
+[[file]]
+name = "widgets.xc"
+title = "车库组件"
+summary = "选择车库中显示的组件。"
+
+[[file.entry]]
+path = ["widgets", "*", "*"]
+text = "关联此界面显示的组件模板。"
+
+[[file]]
+name = "widgetsTemplates.xc"
+title = "车库组件模板"
+summary = "设置车库时钟和本次会话统计组件的样式。"
+
+[[file.entry]]
+path = ["*", "formats", "*", "format"]
+text = "设置此车库组件元素的内容和标记。"
+
+[[file.entry]]
+path = ["clock", "formats", "0", "format"]
+text = "设置车库时钟背景图像的标记。"
+
+[[file.entry]]
+path = ["clock", "formats", "1", "format"]
+text = "设置车库时钟的日期和时间格式。"
+
+[[file.entry]]
+path = ["statistics", "formats", "2", "format"]
+text = "设置车库会话统计组件的文字和数字格式。"
+
+[[file]]
+name = "xmqp.xc"
+title = "XMQP 战斗信息共享"
+summary = "设置通过 XMQP 与友军共享的战斗信息。"
+
+[[file.entry]]
+path = ["xmqp", "spottedTime"]
+text = "以秒为单位设置 XMQP 点亮状态的显示时长。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawTime"]
+text = "以秒为单位设置小地图绘图的显示时长。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawLineThickness"]
+text = "设置小地图所绘线条的粗细。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawColor"]
+text = "设置小地图所绘线条的颜色。"
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawAlpha"]
+text = "设置在小地图上绘制的线条的不透明度。"

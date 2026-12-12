@@ -14,14 +14,35 @@ use xvm_app::tree_model::{FileView, RowKind, TreeState, rows};
 use xvm_session::Session;
 use xvm_store::{BackupStore, XvmRoot};
 
-const CATALOGS: [(Lang, &str); 2] = [
-    (Lang::Ko, include_str!("../locales/ko/xvm.toml")),
-    (Lang::En, include_str!("../locales/en/xvm.toml")),
-];
+fn source(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ko => include_str!("../locales/ko/xvm.toml"),
+        Lang::En => include_str!("../locales/en/xvm.toml"),
+        Lang::Ru => include_str!("../locales/ru/xvm.toml"),
+        Lang::Ja => include_str!("../locales/ja/xvm.toml"),
+        Lang::ZhCn => include_str!("../locales/zh-CN/xvm.toml"),
+    }
+}
 
 #[derive(Deserialize)]
 struct Content {
     glossary: BTreeMap<String, String>,
+    file: Vec<File>,
+}
+
+#[derive(Deserialize)]
+struct File {
+    name: String,
+    title: String,
+    summary: String,
+    #[serde(default)]
+    entry: Vec<Entry>,
+}
+
+#[derive(Deserialize)]
+struct Entry {
+    path: Vec<String>,
+    text: String,
 }
 
 fn open_fixture() -> (TempDir, Session) {
@@ -61,8 +82,8 @@ fn every_pattern_hits_fixture() {
         })
         .collect();
 
-    for (lang, source) in CATALOGS {
-        for (file, pattern) in own_catalog(lang, source).patterns() {
+    for lang in Lang::ALL {
+        for (file, pattern) in own_catalog(lang, source(lang)).patterns() {
             assert!(
                 paths
                     .get(file)
@@ -78,8 +99,8 @@ fn every_pattern_hits_fixture() {
 fn every_default_file_has_title_and_summary() {
     let (_tmp, session) = open_fixture();
     assert_eq!(session.files().count(), 46);
-    for (lang, source) in CATALOGS {
-        let catalog = own_catalog(lang, source);
+    for lang in Lang::ALL {
+        let catalog = own_catalog(lang, source(lang));
         for file in session.files() {
             let name = &file.name;
             assert!(
@@ -135,8 +156,8 @@ fn most_frequent_missing_paths(session: &Session, catalog: &Descriptions) -> Vec
 fn coverage_at_least_80_percent() {
     let (_tmp, session) = open_fixture();
     let mut failures = Vec::new();
-    for (lang, source) in CATALOGS {
-        let catalog = own_catalog(lang, source);
+    for lang in Lang::ALL {
+        let catalog = own_catalog(lang, source(lang));
         let counts = coverage(&session, &catalog);
         assert!(counts.total > 0);
         let percentage = 100.0 * counts.described as f64 / counts.total as f64;
@@ -158,27 +179,84 @@ fn coverage_at_least_80_percent() {
 }
 
 #[test]
-fn ko_en_same_entries() {
-    let [ko, en] = CATALOGS.map(|(lang, source)| {
-        let catalog = own_catalog(lang, source);
-        let entries: BTreeSet<_> = catalog
-            .patterns()
-            .map(|(file, path)| (file.to_owned(), path.to_vec()))
-            .collect();
-        assert_eq!(entries.len(), catalog.patterns().count(), "{}", lang.code());
-        let content: Content = toml::from_str(source).unwrap();
+fn all_languages_same_entries_as_ko() {
+    let content_sets = |lang: Lang| {
+        let content: Content = toml::from_str(source(lang)).unwrap();
+        let mut files = BTreeSet::new();
+        let mut paths = BTreeSet::new();
+        for file in content.file {
+            assert!(
+                !file.title.trim().is_empty(),
+                "{} {}",
+                lang.code(),
+                file.name
+            );
+            assert!(
+                !file.summary.trim().is_empty(),
+                "{} {}",
+                lang.code(),
+                file.name
+            );
+            assert!(
+                files.insert(file.name.clone()),
+                "{} {}",
+                lang.code(),
+                file.name
+            );
+            for entry in file.entry {
+                assert!(
+                    !entry.text.trim().is_empty(),
+                    "{} {} {:?}",
+                    lang.code(),
+                    file.name,
+                    entry.path
+                );
+                assert!(
+                    paths.insert((file.name.clone(), entry.path)),
+                    "{}",
+                    lang.code()
+                );
+            }
+        }
         (
-            entries,
+            files,
+            paths,
             content.glossary.into_keys().collect::<BTreeSet<_>>(),
         )
-    });
-    assert_eq!(ko, en);
+    };
+    let ko = content_sets(Lang::Ko);
+    for lang in Lang::ALL {
+        assert_eq!(content_sets(lang), ko, "{}", lang.code());
+    }
+}
+
+#[test]
+fn all_languages_same_entry_order_as_en() {
+    let file_order = |lang| {
+        let content: Content = toml::from_str(source(lang)).unwrap();
+        content
+            .file
+            .into_iter()
+            .map(|file| {
+                let paths: Vec<_> = file.entry.into_iter().map(|entry| entry.path).collect();
+                (file.name, paths)
+            })
+            .collect::<Vec<_>>()
+    };
+    let en = file_order(Lang::En);
+    for lang in Lang::ALL {
+        let actual = file_order(lang);
+        assert_eq!(actual.len(), en.len(), "{}", lang.code());
+        for (actual, expected) in actual.iter().zip(&en) {
+            assert_eq!(actual, expected, "{} {}", lang.code(), expected.0);
+        }
+    }
 }
 
 #[test]
 fn glossary_excludes_context_dependent_keys() {
-    for (lang, source) in CATALOGS {
-        let content: Content = toml::from_str(source).unwrap();
+    for lang in Lang::ALL {
+        let content: Content = toml::from_str(source(lang)).unwrap();
         assert!(
             (40..=60).contains(&content.glossary.len()),
             "{}",

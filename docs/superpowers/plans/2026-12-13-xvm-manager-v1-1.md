@@ -277,14 +277,14 @@
 - Modify: `crates/xvm-app/locales/{ru,ja,zh-CN}/xvm.toml`
 - Test: `crates/xvm-app/tests/describe_content.rs`에 추가
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `all_languages_same_entries_as_ko`: 다섯 언어 모두 (file, path) 집합, glossary 키, title/summary가 있는 파일 집합이 ko와 같다.
   - `coverage_at_least_80_percent`를 `Lang::ALL`로 넓힌다.
   - `every_pattern_hits_fixture`를 `Lang::ALL`로 넓힌다.
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** en을 원문으로 번역한다. 러시아어는 fixture의 러시아어 주석 용어를 우선한다. 게임 화면 용어는 각 언어 WoT 클라이언트의 통용 용어를 쓴다.
-- [ ] **Step 4:** PASS
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 항목 설명 러시아어·일본어·중국어`
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** en을 원문으로 번역한다. 러시아어는 fixture의 러시아어 주석 용어를 우선한다. 게임 화면 용어는 각 언어 WoT 클라이언트의 통용 용어를 쓴다.
+- [x] **Step 4:** PASS
+- [x] **Step 5:** 커밋 `feat(xvm-app): 항목 설명 러시아어·일본어·중국어`
 
 ### Task 7: 테마·언어 적용과 설정 대화상자
 
