@@ -422,7 +422,7 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
 - Create: `docs/manual-checklist.md`
 - Modify: `README.md`
 
-- [ ] **Step 1: `docs/manual-checklist.md` 작성** (한국어, 항목마다 `- [ ]`)
+- [x] **Step 1: `docs/manual-checklist.md` 작성** (한국어, 항목마다 `- [ ]`)
   - Task 1 IME 항목 1~6을 실제 앱의 문자열 편집기에서 다시 확인한다.
   - 색상 선택기로 `0x` 표기 색과 `#` 표기 색을 바꾸고 저장해 원래 표기가 유지되는지 확인한다.
   - 가장 큰 파일의 트리를 모두 펼쳐 스크롤한다.
@@ -434,12 +434,12 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - 저장하지 않은 채 창을 닫을 때 확인이 뜨는지 본다.
   - 릴리스 빌드가 `config.toml`의 루트를 쓰는지 확인한다. 이 항목은 **사용자가 직접**, 백업을 확인한 뒤 실제 폴더로 한다.
 
-- [ ] **Step 2: README에 사용 안내 추가** — 빌드와 실행 방법(`cargo run -p xvm-app`, 샌드박스 기본, `--real`), `config.toml` 형식과 위치, 백업·로그 위치, `XVM_MANAGER_HOME`을 적는다.
+- [x] **Step 2: README에 사용 안내 추가** — 빌드와 실행 방법(`cargo run -p xvm-app`, 샌드박스 기본, `--real`), `config.toml` 형식과 위치, 백업·로그 위치, `XVM_MANAGER_HOME`을 적는다.
 
-- [ ] **Step 3: 최종 확인**
+- [x] **Step 3: 최종 확인**
   - Run: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` → 통과, 경고 0
   - 실제 폴더 `xvm.xc`의 mtime이 기준값 `2026-10-14 21:19:06.050339900 +0900`과 같은지 확인한다.
 
 - [ ] **Step 4: 사람 확인** — 사용자가 체크리스트를 수행하고 결과를 표시한다.
 
-- [ ] **Step 5: 커밋** — `docs: 수동 체크리스트와 사용 안내`
+- [x] **Step 5: 커밋** — `docs: 수동 체크리스트와 사용 안내`
