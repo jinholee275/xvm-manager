@@ -90,6 +90,27 @@ pub fn plan_switch(xvm_xc_src: &str, target: &str) -> Result<String, StoreError>
     Ok(out)
 }
 
+/// `plan_switch` 결과를 쓰기 전에 다시 확인한다. 새 텍스트의 활성 프로필이 `target`이고,
+/// 경로 리터럴 앞뒤 바이트가 원본과 같아야 한다. 아니면 `BadBootFile`.
+fn check_switch(src: &str, new_src: &str, target: &str) -> Result<(), StoreError> {
+    let bad = |why: &str| {
+        StoreError::BadBootFile(format!("프로필 전환 결과를 확인하지 못했습니다: {why}"))
+    };
+    if active_profile(new_src)? != target {
+        return Err(bad("활성 프로필이 목표와 다릅니다"));
+    }
+    let (range, _) = active_path(src)?;
+    let (prefix, suffix) = (&src[..range.start], &src[range.end..]);
+    let literal_len = format!("\"{target}/@xvm.xc\"").len();
+    if new_src.len() != prefix.len() + literal_len + suffix.len()
+        || !new_src.starts_with(prefix)
+        || !new_src.ends_with(suffix)
+    {
+        return Err(bad("경로 문자열 밖의 내용이 바뀌었습니다"));
+    }
+    Ok(())
+}
+
 fn validate_name(name: &str) -> Result<(), StoreError> {
     if name.is_empty() || name.contains(['/', '\\', '"']) || name.contains("..") {
         return Err(StoreError::InvalidProfileName(name.to_string()));
@@ -114,6 +135,7 @@ pub fn switch_profile(
         return Ok(());
     }
     let new_src = plan_switch(&src, target)?;
+    check_switch(&src, &new_src, target)?;
     let mut session = backups.begin(root)?;
     if let Err(e) = save_file(root, BOOT_FILE, &fp, new_src.as_bytes(), &mut session) {
         // 주된 실패는 저장 오류이므로 close의 오류는 무시한다.
@@ -122,4 +144,40 @@ pub fn switch_profile(
     }
     session.finish()?;
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    const SRC: &str = "\u{feff}// c\r\n${\"default/@xvm.xc\":\".\"}\r\n";
+
+    #[test]
+    fn check_switch_accepts_planned_text() {
+        let out = plan_switch(SRC, "alt").unwrap();
+        check_switch(SRC, &out, "alt").unwrap();
+    }
+
+    #[test]
+    fn check_switch_rejects_wrong_profile_or_changed_bytes() {
+        let out = plan_switch(SRC, "alt").unwrap();
+        // 활성 프로필이 목표와 다르다.
+        assert!(matches!(
+            check_switch(SRC, &out, "other"),
+            Err(StoreError::BadBootFile(_))
+        ));
+        // 경로 리터럴 앞 바이트가 바뀌었다.
+        let prefix = out.replacen("// c", "// x", 1);
+        assert!(matches!(
+            check_switch(SRC, &prefix, "alt"),
+            Err(StoreError::BadBootFile(_))
+        ));
+        // 경로 리터럴 뒤 바이트가 바뀌었다.
+        let suffix = out.replacen("\".\"", "\"..\"", 1);
+        assert!(matches!(
+            check_switch(SRC, &suffix, "alt"),
+            Err(StoreError::BadBootFile(_))
+        ));
+    }
 }

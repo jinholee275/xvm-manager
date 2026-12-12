@@ -181,6 +181,18 @@ pub fn save_file(
     new_bytes: &[u8],
     backup: &mut BackupSession,
 ) -> Result<Fingerprint, SaveError> {
+    save_file_with(root, rel, expected, new_bytes, backup, win32::replace_file)
+}
+
+/// `save_file`의 본체. `replace`는 테스트에서 교체 동작을 바꾸기 위한 주입점이다.
+fn save_file_with(
+    root: &XvmRoot,
+    rel: &str,
+    expected: &Fingerprint,
+    new_bytes: &[u8],
+    backup: &mut BackupSession,
+    replace: impl FnMut(&Path, &Path, &Path) -> io::Result<()>,
+) -> Result<Fingerprint, SaveError> {
     let target = root.resolve(rel).map_err(SaveError::Store)?;
 
     // 1. 다시 읽어 로드 시점과 비교한다.
@@ -199,25 +211,32 @@ pub fn save_file(
     let old = sibling(&target, OLD_SUFFIX);
     let result = write_tmp(&tmp, new_bytes)
         .map_err(|e| io_err(rel, e, true))
-        .and_then(|()| {
-            commit(
-                &target,
-                &tmp,
-                &old,
-                &current,
-                new_bytes,
-                rel,
-                win32::replace_file,
-            )
-        });
+        .and_then(|()| commit(&target, &tmp, &old, &current, new_bytes, rel, replace));
     // 5. 어떤 경우에도 임시 파일은 남기지 않는다. 성공했으면 이미 없다.
     remove_quiet(&tmp);
     result?;
 
-    let (_, fp) = with_lock_retry(|| read_fp(&target)).map_err(|e| io_err(rel, e, false))?;
-    // 성공했으므로 ReplaceFileW가 남긴 원본 사본은 필요 없다. 지우지 못해도 무시한다.
+    // commit이 Ok를 돌려준 시점에 저장은 끝났다. ReplaceFileW가 남긴 원본 사본은 필요 없다.
+    // 지우지 못해도 무시한다.
     remove_quiet(&old);
-    Ok(fp)
+    Ok(committed_fingerprint(&target, new_bytes))
+}
+
+/// 교체가 끝난 뒤 세션에 넘길 Fingerprint. 우리가 쓴 `new_bytes`를 기준으로 만든다.
+///
+/// 디스크를 다시 읽어 해시를 내면, 교체와 재읽기 사이에 다른 프로그램이 쓴 내용의 해시를
+/// 우리 텍스트에 붙이게 되어 다음 저장이 그 변경을 몰래 덮어쓴다. 그래서 sha256과 길이는
+/// 항상 `new_bytes`에서 계산하고, 디스크에서는 수정 시각만 가져온다. 그사이 누가 파일을
+/// 바꿨다면 해시가 달라 다음 저장이 `Conflict`로 거절된다.
+///
+/// 메타데이터조차 읽지 못해도 저장 자체는 성공했으므로 `Ok`로 다룬다. 이때 수정 시각을
+/// `UNIX_EPOCH`로 두면 실제 파일과 절대 일치하지 않으므로, 다음 저장은 덮어쓰지 않고
+/// `Conflict`를 보고한다.
+fn committed_fingerprint(target: &Path, new_bytes: &[u8]) -> Fingerprint {
+    let mtime = fs::metadata(target)
+        .and_then(|m| m.modified())
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+    Fingerprint::of(new_bytes, mtime)
 }
 
 /// `tmp`를 `target` 자리로 옮긴다. `old`는 `ReplaceFileW`의 백업 이름이다.
@@ -504,6 +523,70 @@ mod tests {
         .unwrap_err();
         assert!(err.original_untouched());
         assert_eq!(fs::read(&f.target).unwrap(), ORIGINAL);
+    }
+
+    /// `save_file_with`를 돌릴 임시 루트와 백업 세션.
+    fn save_fx() -> (TempDir, XvmRoot, BackupSession) {
+        let t = TempDir::new().unwrap();
+        let dir = t.path().join("xvm");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("xvm.xc"), ORIGINAL).unwrap();
+        let root = XvmRoot::open(&dir).unwrap();
+        let backup = crate::BackupStore::new(t.path().join("bk"))
+            .begin(&root)
+            .unwrap();
+        (t, root, backup)
+    }
+
+    fn disk_fp(root: &XvmRoot) -> Fingerprint {
+        read_with_fingerprint(root, "xvm.xc").unwrap().1
+    }
+
+    #[test]
+    fn fingerprint_describes_written_bytes_even_if_overwritten_after_replace() {
+        let (_t, root, mut backup) = save_fx();
+        let fp = disk_fp(&root);
+        let got = save_file_with(&root, "xvm.xc", &fp, NEW, &mut backup, |t, r, o| {
+            win32::replace_file(t, r, o)?;
+            // 교체 직후 다른 프로그램이 파일을 바꾼다.
+            fs::write(t, b"external").unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let want: [u8; 32] = Sha256::digest(NEW).into();
+        assert_eq!(got.sha256, want);
+        assert_eq!(got.len, NEW.len() as u64);
+        // 다음 저장은 바뀐 내용을 덮어쓰지 않고 Conflict로 거절해야 한다.
+        let err = save_file(&root, "xvm.xc", &got, b"{}", &mut backup).unwrap_err();
+        assert!(matches!(err, SaveError::Conflict { .. }), "{err}");
+        assert_eq!(fs::read(root.path().join("xvm.xc")).unwrap(), b"external");
+    }
+
+    #[test]
+    fn unreadable_target_after_commit_is_still_success() {
+        let (_t, root, mut backup) = save_fx();
+        let fp = disk_fp(&root);
+        let target = root.path().join("xvm.xc");
+        let got = save_file_with(&root, "xvm.xc", &fp, NEW, &mut backup, |t, r, o| {
+            win32::replace_file(t, r, o)?;
+            // 교체 직후 대상이 사라져 메타데이터조차 읽을 수 없다.
+            fs::remove_file(t).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let want: [u8; 32] = Sha256::digest(NEW).into();
+        assert_eq!(got.sha256, want);
+        assert_eq!(got.mtime, SystemTime::UNIX_EPOCH);
+        assert!(!sibling(&target, OLD_SUFFIX).exists());
+        assert!(!sibling(&target, TMP_SUFFIX).exists());
+    }
+
+    #[test]
+    fn normal_save_fingerprint_matches_disk() {
+        let (_t, root, mut backup) = save_fx();
+        let fp = disk_fp(&root);
+        let got = save_file(&root, "xvm.xc", &fp, NEW, &mut backup).unwrap();
+        assert_eq!(got, disk_fp(&root));
     }
 
     #[test]

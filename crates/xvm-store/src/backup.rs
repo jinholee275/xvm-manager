@@ -108,10 +108,11 @@ impl BackupStore {
         Ok(true)
     }
 
-    /// 새 타임스탬프 백업 세션을 시작한다.
+    /// 새 타임스탬프 백업 세션을 시작한다. 폴더 이름은 UTC 시각이라 시간대나 서머타임이
+    /// 바뀌어도 이름순이 곧 시간순이다(`prune`이 이 순서에 기댄다).
     pub fn begin(&self, root: &XvmRoot) -> Result<BackupSession, StoreError> {
         fs::create_dir_all(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
-        let stem = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f").to_string();
+        let stem = chrono::Utc::now().format("%Y%m%d-%H%M%S-%3f").to_string();
         let dir = unique_dir(&self.dir, &stem)?;
         Ok(BackupSession {
             store: self.clone(),
@@ -212,7 +213,9 @@ pub struct BackupSession {
 impl BackupSession {
     /// `rel` 파일의 기존 내용을 백업에 기록한다. 같은 `rel`이면 덮어쓴다.
     ///
-    /// 내구성 보장: 이 함수가 `Ok`를 돌려주면 백업 파일은 `sync_all`로 디스크에 내려가 있다.
+    /// 내구성 보장: 이 함수가 `Ok`를 돌려주기 전에 백업 파일의 내용은 `sync_all`로 디스크에
+    /// 내려간다. 파일 디렉터리 항목(이름)의 내구성은 따로 fsync하지 않고 NTFS 메타데이터
+    /// 저널링에 기댄다.
     /// `save_file`은 이 보장에 기대어 원본을 교체하고 `.xvm-old`를 지운다. 이 보장이 없으면
     /// 저장 직후 전원이 꺼졌을 때 원본이 어디에도 남지 않을 수 있다.
     pub fn record(&mut self, rel: &str, bytes: &[u8]) -> Result<(), StoreError> {
