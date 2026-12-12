@@ -1,0 +1,380 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+use xc_core::{Location, NewValue, NodePath, Seg, Value, ValueType};
+use xvm_app::messages::UNTOUCHED;
+use xvm_app::tree_model::{FileView, Row, RowKind, TreeState, rows};
+use xvm_session::Session;
+use xvm_store::{BackupStore, XvmRoot};
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures")
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for ent in fs::read_dir(from).unwrap() {
+        let ent = ent.unwrap();
+        let dest = to.join(ent.file_name());
+        if ent.file_type().unwrap().is_dir() {
+            copy_dir(&ent.path(), &dest);
+        } else {
+            fs::copy(ent.path(), dest).unwrap();
+        }
+    }
+}
+
+/// fixture XVM 폴더를 임시 디렉터리로 복사한다. `prepare`로 세션을 열기 전에 사본을 바꿀 수 있다.
+fn open_with(prepare: impl FnOnce(&Path)) -> (TempDir, Session) {
+    let tmp = TempDir::new().unwrap();
+    let xvm = tmp.path().join("xvm");
+    copy_dir(&fixtures().join("xvm"), &xvm);
+    prepare(&xvm);
+    let root = XvmRoot::open(&xvm).unwrap();
+    let backups = BackupStore::new(tmp.path().join("backups"));
+    let s = Session::open(root, backups).unwrap();
+    (tmp, s)
+}
+
+fn open() -> (TempDir, Session) {
+    open_with(|_| {})
+}
+
+fn p(s: &str) -> NodePath {
+    NodePath::from_dotted(s)
+}
+
+fn rows_of(s: &Session, file: &str, st: &TreeState, filter: Option<&str>) -> Vec<Row> {
+    match rows(s, file, st, filter) {
+        FileView::Rows(r) => r,
+        FileView::ParseFailed { message } => panic!("parse failed: {message}"),
+    }
+}
+
+fn find<'a>(rows: &'a [Row], path: &NodePath) -> &'a Row {
+    rows.iter()
+        .find(|r| &r.path == path)
+        .unwrap_or_else(|| panic!("row {path} not found"))
+}
+
+#[test]
+fn root_children_are_depth_zero_and_collapsed() {
+    let (_tmp, s) = open();
+    let r = rows_of(&s, "hangar.xc", &TreeState::default(), None);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].label, "hangar");
+    assert_eq!(r[0].depth, 0);
+    assert!(matches!(
+        r[0].kind,
+        RowKind::Object { expanded: false, len } if len > 0
+    ));
+}
+
+#[test]
+fn hangar_bool_row_is_editable_with_description() {
+    let (_tmp, s) = open();
+    let mut st = TreeState::default();
+    st.toggle(&p("hangar"));
+    let r = rows_of(&s, "hangar.xc", &st, None);
+    assert!(matches!(r[0].kind, RowKind::Object { expanded: true, .. }));
+    let row = r
+        .iter()
+        .find(|r| r.label == "showBuyPremiumButton")
+        .unwrap();
+    assert_eq!(row.path, p("hangar.showBuyPremiumButton"));
+    assert_eq!(row.depth, 1);
+    assert_eq!(
+        row.kind,
+        RowKind::Editable {
+            ty: ValueType::Bool,
+            text: "true".to_string(),
+            dirty: false
+        }
+    );
+    assert!(row.description.is_some());
+    // 펼친 hangar 아래에는 직속 자식만 나온다(손자 객체는 접혀 있다).
+    let doc = s
+        .files()
+        .find(|f| f.name == "hangar.xc")
+        .unwrap()
+        .doc
+        .as_ref()
+        .unwrap();
+    let hangar_children = match &doc.get(&p("hangar")).unwrap().value {
+        Value::Object(ms) => ms.len(),
+        _ => unreachable!(),
+    };
+    assert_eq!(r.len(), 1 + hangar_children);
+}
+
+#[test]
+fn pending_edit_marks_row_dirty() {
+    let (_tmp, mut s) = open();
+    s.set_value(
+        "hangar.xc",
+        &p("hangar.showBuyPremiumButton"),
+        NewValue::Bool(false),
+    )
+    .unwrap();
+    let mut st = TreeState::default();
+    st.toggle(&p("hangar"));
+    let r = rows_of(&s, "hangar.xc", &st, None);
+    let row = find(&r, &p("hangar.showBuyPremiumButton"));
+    assert_eq!(
+        row.kind,
+        RowKind::Editable {
+            ty: ValueType::Bool,
+            text: "false".to_string(),
+            dirty: true
+        }
+    );
+}
+
+#[test]
+fn xvm_root_macro_row_previews_target() {
+    let (_tmp, s) = open();
+    let r = rows_of(&s, "@xvm.xc", &TreeState::default(), None);
+    let row = find(&r, &p("hangar"));
+    assert_eq!(row.depth, 0);
+    assert_eq!(row.usages, 0);
+    match &row.kind {
+        RowKind::Macro {
+            target,
+            preview,
+            error,
+        } => {
+            assert_eq!(
+                target,
+                &Some(Location {
+                    file: "hangar.xc".to_string(),
+                    path: p("hangar")
+                })
+            );
+            assert!(preview.starts_with("{…}"), "{preview}");
+            assert!(preview.ends_with('개'), "{preview}");
+            assert_eq!(error, &None);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `def.hitLogBackground`는 `enabled`, `$ref`, `format`만 로컬에 두고
+/// `$ref: def.hitLogBody`에서 나머지 키를 상속한다.
+#[test]
+fn ref_object_shows_ref_source_and_inherited_rows() {
+    let (_tmp, s) = open();
+    let obj = p("def.hitLogBackground");
+    let mut st = TreeState::default();
+    st.reveal(&obj);
+    st.toggle(&obj);
+    let r = rows_of(&s, "battleLabelsTemplates.xc", &st, None);
+    let obj_row = find(&r, &obj);
+    assert_eq!(obj_row.depth, 1);
+    assert!(matches!(
+        obj_row.kind,
+        RowKind::Object {
+            expanded: true,
+            len: 3
+        }
+    ));
+
+    let children: Vec<&Row> = r
+        .iter()
+        .filter(|row| obj.is_prefix_of(&row.path) && row.path != obj)
+        .collect();
+    assert!(children.iter().all(|c| c.depth == obj_row.depth + 1));
+
+    let labels: Vec<&str> = children.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "enabled",
+            "$ref",
+            "format",
+            "updateEvent",
+            "x",
+            "y",
+            "width",
+            "height",
+            "layer",
+            "textFormat",
+            "mouseEvents"
+        ]
+    );
+
+    let refs: Vec<_> = children
+        .iter()
+        .filter(|c| matches!(c.kind, RowKind::RefSource { .. }))
+        .collect();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(
+        refs[0].kind,
+        RowKind::RefSource {
+            file: None,
+            path: "def.hitLogBody".to_string()
+        }
+    );
+
+    let inherited: Vec<_> = children
+        .iter()
+        .filter(|c| matches!(c.kind, RowKind::Inherited { .. }))
+        .collect();
+    assert_eq!(inherited.len(), 8);
+    assert!(inherited.iter().all(|c| c.usages == 0));
+    let width = inherited.iter().find(|c| c.label == "width").unwrap();
+    assert_eq!(width.path, obj.child(Seg::Key("width".into())));
+    assert_eq!(
+        width.kind,
+        RowKind::Inherited {
+            source: Location {
+                file: "battleLabelsTemplates.xc".to_string(),
+                path: p("def.hitLogBody.width"),
+            },
+            preview: "400".to_string(),
+        }
+    );
+    let tf = inherited.iter().find(|c| c.label == "textFormat").unwrap();
+    assert!(matches!(&tf.kind, RowKind::Inherited { preview, .. } if preview == "{…} 2개"));
+}
+
+#[test]
+fn parse_failed_file_view() {
+    let (_tmp, s) = open_with(|xvm| {
+        fs::copy(
+            fixtures().join("synthetic/parse_fail_truncated.xc"),
+            xvm.join("default/parse_fail_truncated.xc"),
+        )
+        .unwrap();
+    });
+    match rows(&s, "parse_fail_truncated.xc", &TreeState::default(), None) {
+        FileView::ParseFailed { message } => {
+            assert!(message.contains("parse_fail_truncated.xc"), "{message}");
+            assert!(message.contains("행"), "{message}");
+            assert!(message.contains(UNTOUCHED), "{message}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // 로드되지 않은 파일은 빈 행 목록이다.
+    assert_eq!(
+        rows(&s, "nope.xc", &TreeState::default(), None),
+        FileView::Rows(Vec::new())
+    );
+}
+
+#[test]
+fn filter_keeps_match_and_ancestors_only() {
+    let (_tmp, s) = open();
+    // 상태와 상관없이 조상은 펼친다.
+    let r = rows_of(
+        &s,
+        "hangar.xc",
+        &TreeState::default(),
+        Some("showBuyPremium"),
+    );
+    let labels: Vec<_> = r.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["hangar", "showBuyPremiumButton"]);
+    assert!(matches!(r[0].kind, RowKind::Object { expanded: true, .. }));
+    // 대소문자는 search와 같이 무시한다.
+    let r2 = rows_of(
+        &s,
+        "hangar.xc",
+        &TreeState::default(),
+        Some("SHOWBUYPREMIUM"),
+    );
+    assert_eq!(r2, r);
+    // 빈 필터는 필터가 없는 것과 같다.
+    let r3 = rows_of(&s, "hangar.xc", &TreeState::default(), Some(""));
+    assert_eq!(r3, rows_of(&s, "hangar.xc", &TreeState::default(), None));
+}
+
+#[test]
+fn filter_hides_inherited_rows() {
+    let (_tmp, s) = open();
+    let obj = p("def.hitLogBackground");
+    let mut st = TreeState::default();
+    st.reveal(&obj);
+    st.toggle(&obj);
+    let r = rows_of(
+        &s,
+        "battleLabelsTemplates.xc",
+        &st,
+        Some("hitLogBackground"),
+    );
+    assert!(r.iter().any(|row| row.path == obj));
+    assert!(
+        r.iter()
+            .all(|row| !matches!(row.kind, RowKind::Inherited { .. }))
+    );
+}
+
+#[test]
+fn array_elements_are_labeled_by_index() {
+    let (_tmp, s) = open();
+    // 비어 있지 않은 배열 하나를 찾아 펼친다.
+    let (name, path, len) = s
+        .files()
+        .find_map(|f| {
+            let doc = f.doc.as_ref().ok()?;
+            doc.walk()
+                .into_iter()
+                .find_map(|(path, node)| match &node.value {
+                    Value::Array(items) if !items.is_empty() && !path.0.is_empty() => {
+                        Some((f.name.clone(), path, items.len()))
+                    }
+                    _ => None,
+                })
+        })
+        .unwrap();
+    let mut st = TreeState::default();
+    st.reveal(&path);
+    st.toggle(&path);
+    let r = rows_of(&s, &name, &st, None);
+    let arr = find(&r, &path);
+    assert_eq!(
+        arr.kind,
+        RowKind::Array {
+            expanded: true,
+            len
+        }
+    );
+    let first = find(&r, &path.child(Seg::Index(0)));
+    assert_eq!(first.label, "[0]");
+    assert_eq!(first.depth, arr.depth + 1);
+}
+
+/// 모든 파일의 모든 컨테이너를 펼치면 루트를 뺀 모든 노드가 행으로 나온다(상속 행은 그 밖에 더해진다).
+#[test]
+fn fully_expanded_files_show_every_node() {
+    let (_tmp, s) = open();
+    let start = std::time::Instant::now();
+    for f in s.files() {
+        let doc = f.doc.as_ref().unwrap();
+        let mut st = TreeState::default();
+        let walk = doc.walk();
+        for (path, node) in &walk {
+            if matches!(node.value, Value::Object(_) | Value::Array(_)) && !path.0.is_empty() {
+                st.toggle(path);
+            }
+        }
+        let r = rows_of(&s, &f.name, &st, None);
+        // `$ref` 객체의 하위 필드(`file`, `path`)는 RefSource 한 행으로 접힌다.
+        let hidden = walk
+            .iter()
+            .filter(|(p, _)| {
+                p.0.iter()
+                    .rev()
+                    .skip(1)
+                    .any(|seg| matches!(seg, Seg::Key(k) if k == "$ref"))
+            })
+            .count();
+        let local = r
+            .iter()
+            .filter(|row| !matches!(row.kind, RowKind::Inherited { .. }))
+            .count();
+        assert_eq!(local, walk.len() - 1 - hidden, "{}", f.name);
+    }
+    eprintln!("fully expanded all files in {:?}", start.elapsed());
+}

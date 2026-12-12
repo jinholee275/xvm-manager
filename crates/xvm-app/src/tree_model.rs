@@ -1,0 +1,399 @@
+//! 트리 행 모델. GPUI 없이 세션에서 화면에 그릴 행 목록을 만든다.
+//!
+//! 트리 뷰는 `rows()`가 돌려준 행을 그대로 그리기만 한다. 어떤 행이 보이는지, 깊이와
+//! 이름, 매크로 미리보기, `$ref` 상속 행, 검색 필터는 모두 여기서 정한다.
+
+use std::collections::HashSet;
+
+use xc_core::{
+    Descriptions, Document, Location, Node, NodePath, Scalar, Seg, Value, ValueType, Workspace,
+    classify,
+};
+use xvm_session::Session;
+
+use crate::messages;
+
+/// `$ref` 상속을 지정하는 멤버 키.
+const REF_KEY: &str = "$ref";
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowKind {
+    /// `len`은 로컬 멤버 수다(상속 키는 세지 않는다).
+    Object {
+        expanded: bool,
+        len: usize,
+    },
+    Array {
+        expanded: bool,
+        len: usize,
+    },
+    /// bool·숫자·색상·문자열. `text`는 pending 편집이 있으면 그 토큰 원문, 없으면 원본 토큰 원문이다.
+    Editable {
+        ty: ValueType,
+        text: String,
+        dirty: bool,
+    },
+    Null,
+    /// `target`은 매크로를 끝까지 따라간 위치다. 해석에 실패하면 `None`이고 `error`에 이유가 있다.
+    Macro {
+        target: Option<Location>,
+        preview: String,
+        error: Option<String>,
+    },
+    /// `"$ref": { "file"?, "path" }` 멤버. 자식 행은 만들지 않는다.
+    RefSource {
+        file: Option<String>,
+        path: String,
+    },
+    /// `$ref`로 상속받은 키. `source`는 그 키를 실제로 정의한 위치(객체 경로 + 키)다.
+    Inherited {
+        source: Location,
+        preview: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row {
+    pub path: NodePath,
+    pub depth: usize,
+    pub label: String,
+    pub kind: RowKind,
+    pub description: Option<String>,
+    /// `Editable` 행에서만 다른 곳이 이 값을 참조하는 수다. 나머지 행은 0이다.
+    pub usages: usize,
+}
+
+/// 파일 하나의 펼침 상태. 컨테이너는 기본으로 접혀 있다.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TreeState {
+    expanded: HashSet<NodePath>,
+}
+
+impl TreeState {
+    pub fn toggle(&mut self, path: &NodePath) {
+        if !self.expanded.remove(path) {
+            self.expanded.insert(path.clone());
+        }
+    }
+
+    pub fn is_expanded(&self, path: &NodePath) -> bool {
+        self.expanded.contains(path)
+    }
+
+    /// `path`가 보이도록 조상(루트 제외)을 모두 펼친다. `path` 자신은 건드리지 않는다.
+    pub fn reveal(&mut self, path: &NodePath) {
+        for i in 1..path.0.len() {
+            self.expanded.insert(NodePath(path.0[..i].to_vec()));
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum FileView {
+    Rows(Vec<Row>),
+    ParseFailed { message: String },
+}
+
+/// `file`의 보이는 행을 문서 순서(전위 순회)로 만든다. 루트는 행이 아니며 루트의 자식이 depth 0이다.
+///
+/// `filter`가 비어 있지 않으면 `Session::search` 결과 가운데 이 파일의 노드와 그 조상만 보인다.
+/// 조상은 `state`와 상관없이 펼치고, 상속 행은 보이지 않는다.
+pub fn rows(session: &Session, file: &str, state: &TreeState, filter: Option<&str>) -> FileView {
+    let Some(loaded) = session.files().find(|f| f.name == file) else {
+        return FileView::Rows(Vec::new());
+    };
+    let doc = match &loaded.doc {
+        Ok(doc) => doc,
+        Err(e) => {
+            return FileView::ParseFailed {
+                message: messages::parse_error(file, e),
+            };
+        }
+    };
+    let filter = filter
+        .filter(|q| !q.is_empty())
+        .map(|q| Filter::new(session, file, q));
+    let b = Builder {
+        session,
+        workspace: session.workspace(),
+        file,
+        doc,
+        descriptions: &loaded.descriptions,
+        state,
+        filter: filter.as_ref(),
+    };
+    let mut out = Vec::new();
+    b.children(
+        &NodePath::default(),
+        &doc.root,
+        0,
+        b.filter.is_some(),
+        &mut out,
+    );
+    FileView::Rows(out)
+}
+
+/// 필터 결과: 일치한 노드와 그 조상(루트 제외). 행을 만들기 전에 한 번만 계산한다.
+struct Filter {
+    matched: HashSet<NodePath>,
+    ancestors: HashSet<NodePath>,
+}
+
+impl Filter {
+    fn new(session: &Session, file: &str, query: &str) -> Filter {
+        let mut matched = HashSet::new();
+        let mut ancestors = HashSet::new();
+        for loc in session.search(query) {
+            if loc.file != file {
+                continue;
+            }
+            for i in 1..loc.path.0.len() {
+                ancestors.insert(NodePath(loc.path.0[..i].to_vec()));
+            }
+            matched.insert(loc.path);
+        }
+        Filter { matched, ancestors }
+    }
+
+    fn visible(&self, path: &NodePath) -> bool {
+        self.matched.contains(path) || self.ancestors.contains(path)
+    }
+}
+
+struct Builder<'a> {
+    session: &'a Session,
+    workspace: &'a Workspace,
+    file: &'a str,
+    doc: &'a Document,
+    descriptions: &'a Descriptions,
+    state: &'a TreeState,
+    filter: Option<&'a Filter>,
+}
+
+impl Builder<'_> {
+    fn loc(&self, path: &NodePath) -> Location {
+        Location {
+            file: self.file.to_string(),
+            path: path.clone(),
+        }
+    }
+
+    /// 펼친 컨테이너 `node`의 자식 행을 붙인다. `filtered`면 필터에 보이는 자식만 붙인다.
+    fn children(
+        &self,
+        parent: &NodePath,
+        node: &Node,
+        depth: usize,
+        filtered: bool,
+        out: &mut Vec<Row>,
+    ) {
+        let filter = self.filter.filter(|_| filtered);
+        let shown = |path: &NodePath| filter.is_none_or(|f| f.visible(path));
+        match &node.value {
+            Value::Object(ms) => {
+                for m in ms {
+                    let path = parent.child(Seg::Key(m.key.clone()));
+                    if !shown(&path) {
+                        continue;
+                    }
+                    if m.key == REF_KEY {
+                        out.push(self.ref_source_row(path, depth, &m.value));
+                    } else {
+                        self.node(path, m.key.clone(), &m.value, depth, filtered, out);
+                    }
+                }
+                // 필터 중에는 상속 행을 보이지 않는다.
+                if self.filter.is_none() && ms.iter().any(|m| m.key == REF_KEY) {
+                    self.inherited_rows(parent, depth, out);
+                }
+            }
+            Value::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    let path = parent.child(Seg::Index(i));
+                    if shown(&path) {
+                        self.node(path, format!("[{i}]"), item, depth, filtered, out);
+                    }
+                }
+            }
+            Value::Scalar(_) | Value::Macro(_) => {}
+        }
+    }
+
+    /// 노드 하나의 행을 붙이고, 펼친 컨테이너면 자식도 붙인다.
+    fn node(
+        &self,
+        path: NodePath,
+        label: String,
+        node: &Node,
+        depth: usize,
+        filtered: bool,
+        out: &mut Vec<Row>,
+    ) {
+        // 필터 중 조상은 항상 펼치고 자식도 걸러 낸다. 일치한 컨테이너 자신은
+        // 상태대로 펼치며, 펼치면 자식을 거르지 않고 모두 보인다.
+        let ancestor = || {
+            self.filter
+                .filter(|_| filtered)
+                .is_some_and(|f| f.ancestors.contains(&path))
+        };
+        let description = self.descriptions.by_path.get(&path).cloned();
+        let mut usages = 0;
+        let mut expand = None;
+        let kind = match &node.value {
+            Value::Object(ms) => {
+                let anc = ancestor();
+                let expanded = anc || self.state.is_expanded(&path);
+                expand = expanded.then_some(anc);
+                RowKind::Object {
+                    expanded,
+                    len: ms.len(),
+                }
+            }
+            Value::Array(items) => {
+                let anc = ancestor();
+                let expanded = anc || self.state.is_expanded(&path);
+                expand = expanded.then_some(anc);
+                RowKind::Array {
+                    expanded,
+                    len: items.len(),
+                }
+            }
+            Value::Scalar(Scalar::Null) => RowKind::Null,
+            Value::Macro(_) => self.macro_kind(&path),
+            Value::Scalar(_) => {
+                let ty = classify(self.doc, node);
+                let pending = self.session.pending_text(self.file, &path);
+                usages = self.session.semantic().usages(&self.loc(&path));
+                RowKind::Editable {
+                    ty,
+                    text: pending
+                        .unwrap_or_else(|| self.doc.text(node.span))
+                        .to_string(),
+                    dirty: pending.is_some(),
+                }
+            }
+        };
+        out.push(Row {
+            path: path.clone(),
+            depth,
+            label,
+            kind,
+            description,
+            usages,
+        });
+        // `Some(걸러 낼지)`: 펼친 컨테이너면 자식 행을 붙인다.
+        if let Some(filter_children) = expand {
+            self.children(&path, node, depth + 1, filter_children, out);
+        }
+    }
+
+    fn macro_kind(&self, path: &NodePath) -> RowKind {
+        match self.workspace.resolve(&self.loc(path)) {
+            Ok((target, node)) => RowKind::Macro {
+                preview: preview(self.workspace, &target, node),
+                target: Some(target),
+                error: None,
+            },
+            Err(e) => RowKind::Macro {
+                target: None,
+                preview: String::new(),
+                error: Some(e.to_string()),
+            },
+        }
+    }
+
+    fn ref_source_row(&self, path: NodePath, depth: usize, node: &Node) -> Row {
+        let kind = match &node.value {
+            Value::Object(fields) => {
+                let string = |name: &str| {
+                    fields
+                        .iter()
+                        .find(|f| f.key == name)
+                        .map(|f| match &f.value.value {
+                            Value::Scalar(Scalar::String(s)) => s.clone(),
+                            _ => self.doc.text(f.value.span).to_string(),
+                        })
+                };
+                RowKind::RefSource {
+                    file: string("file"),
+                    path: string("path").unwrap_or_default(),
+                }
+            }
+            // 형식이 잘못된 `$ref`는 원문을 그대로 보인다.
+            _ => RowKind::RefSource {
+                file: None,
+                path: self.doc.text(node.span).to_string(),
+            },
+        };
+        Row {
+            description: self.descriptions.by_path.get(&path).cloned(),
+            path,
+            depth,
+            label: REF_KEY.to_string(),
+            kind,
+            usages: 0,
+        }
+    }
+
+    /// 펼친 `$ref` 객체의 로컬 자식 뒤에 상속 키 행을 붙인다.
+    fn inherited_rows(&self, obj: &NodePath, depth: usize, out: &mut Vec<Row>) {
+        for inh in self.workspace.inherited(&self.loc(obj)) {
+            let source = Location {
+                file: inh.source.file,
+                path: inh.source.path.child(Seg::Key(inh.key.clone())),
+            };
+            let preview = match self.workspace.resolve(&source) {
+                Ok((loc, node)) => preview(self.workspace, &loc, node),
+                Err(e) => e.to_string(),
+            };
+            out.push(Row {
+                path: obj.child(Seg::Key(inh.key.clone())),
+                depth,
+                label: inh.key,
+                kind: RowKind::Inherited { source, preview },
+                description: None,
+                usages: 0,
+            });
+        }
+    }
+}
+
+/// 해석된(매크로가 아닌) 노드의 한 줄 미리보기.
+/// 스칼라는 토큰 원문, 객체는 `"{…} N개"`, 배열은 `"[…] N개"`다.
+fn preview(ws: &Workspace, loc: &Location, node: &Node) -> String {
+    match &node.value {
+        Value::Object(ms) => format!("{{…}} {}개", ms.len()),
+        Value::Array(items) => format!("[…] {}개", items.len()),
+        Value::Scalar(_) | Value::Macro(_) => ws
+            .docs
+            .get(&loc.file)
+            .map(|d| d.text(node.span).to_string())
+            .unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reveal_expands_ancestors() {
+        let mut st = TreeState::default();
+        st.reveal(&NodePath::from_dotted("a.b.c"));
+        assert!(st.is_expanded(&NodePath::from_dotted("a")));
+        assert!(st.is_expanded(&NodePath::from_dotted("a.b")));
+        assert!(!st.is_expanded(&NodePath::from_dotted("a.b.c")));
+    }
+
+    #[test]
+    fn toggle_flips_expansion() {
+        let mut st = TreeState::default();
+        let p = NodePath::from_dotted("hangar");
+        assert!(!st.is_expanded(&p));
+        st.toggle(&p);
+        assert!(st.is_expanded(&p));
+        st.toggle(&p);
+        assert!(!st.is_expanded(&p));
+    }
+}
