@@ -183,7 +183,8 @@ fn close_with_entry_writes_manifest() {
 
 #[cfg(windows)]
 #[test]
-fn failed_switch_leaves_no_session_dir() {
+fn locked_boot_file_fails_before_backup_session() {
+    // 저장 실패 뒤 세션 정리(close)는 `close` 단위 테스트가 다루며, 여기서는 읽기 단계 실패만 확인한다.
     use std::os::windows::fs::OpenOptionsExt;
     let (t, p, root) = with_alt();
     let bk = t.path().join("bk");
@@ -194,6 +195,9 @@ fn failed_switch_leaves_no_session_dir() {
         .share_mode(0)
         .open(p.join("xvm.xc"))
         .unwrap();
-    assert!(switch_profile(&root, &store, "alt").is_err());
+    assert!(matches!(
+        switch_profile(&root, &store, "alt"),
+        Err(StoreError::Io { .. })
+    ));
     assert!(!bk.exists() || fs::read_dir(&bk).unwrap().count() == 0);
 }
