@@ -414,7 +414,7 @@ impl MainView {
     }
 
     /// 모델에 아직 반영하지 않은 입력(사용자가 고친 글자, 고른 색, 막힌 확정)이 남아 있으면 true.
-    fn has_uncommitted(&self, cx: &Context<Self>) -> bool {
+    pub(super) fn has_uncommitted(&self, cx: &Context<Self>) -> bool {
         self.editors.map.values().any(|ed| match ed {
             Editor::Input(i) => i.deferred || i.state.read(cx).value() != i.buffer,
             Editor::Color(c) => c.deferred || c.pending.is_some(),

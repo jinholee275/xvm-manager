@@ -21,6 +21,8 @@ use crate::tree_model::TreeState;
 const APP_NAME: &str = "XVM Manager";
 /// 샌드박스로 실행할 때 제목 뒤에 붙는 표시.
 const SANDBOX_SUFFIX: &str = " (샌드박스)";
+/// 실제 폴더를 편집할 때 제목 뒤에 붙는 표시.
+const REAL_SUFFIX: &str = " (실제 폴더)";
 /// 변경된 파일 표시.
 const DIRTY_MARK: &str = "●";
 /// 파싱에 실패한(읽기 전용) 파일 표시.
@@ -141,16 +143,24 @@ pub struct FileEntry {
     pub parse_failed: bool,
 }
 
-/// `"XVM Manager — {profile}"`, 샌드박스면 뒤에 `" (샌드박스)"`.
+/// `"XVM Manager — {profile}"` 뒤에 어느 폴더를 편집하는지 붙인다.
+/// 샌드박스면 `" (샌드박스)"`, 실제 폴더면 `" (실제 폴더)"`.
 pub fn window_title(profile: Option<&str>, mode: RunMode) -> String {
     let mut title = match profile {
         Some(p) => format!("{APP_NAME} — {p}"),
         None => APP_NAME.to_string(),
     };
-    if mode == RunMode::Sandbox {
-        title.push_str(SANDBOX_SUFFIX);
-    }
+    title.push_str(match mode {
+        RunMode::Sandbox => SANDBOX_SUFFIX,
+        RunMode::Real => REAL_SUFFIX,
+    });
     title
+}
+
+/// [저장] 버튼을 누를 수 있는지. 변경이 있거나, 아직 확정하지 않은 입력이 있으면 누를 수 있다.
+/// 확정하지 않은 입력은 누를 때 먼저 확정하며, 그래도 변경이 없으면 알림만 띄운다.
+pub fn save_button_enabled(pending_count: usize, uncommitted: bool) -> bool {
+    pending_count > 0 || uncommitted
 }
 
 /// 파일 목록에 보일 글자. 변경되면 `●`, 파싱에 실패하면 `⚠`를 붙인다.
@@ -567,7 +577,11 @@ impl AppState {
 
     /// 충돌 대화상자에서 [다시 불러오기(편집 버림)]를 눌렀을 때. 편집을 모두 버리고
     /// 디스크에서 다시 읽는다. 읽지 못하면 세션은 그대로이고 알림을 띄운다.
+    /// 충돌 대화상자가 열려 있지 않으면 아무것도 하지 않는다.
     pub fn reload_after_conflict(&mut self) {
+        if self.dialog != Some(Dialog::Conflict) {
+            return;
+        }
         self.dialog = None;
         let Some(session) = self.session.as_mut() else {
             return;
@@ -606,10 +620,32 @@ impl AppState {
         self.dialog = None;
     }
 
-    /// 탐색기로 백업 폴더를 연다. 실패하면 `toast`에 넣는다.
+    /// 지금 실행 모드의 백업 폴더(`AppPaths::backups_dir_for`). 세션도 이 폴더에 백업한다.
+    pub fn backups_dir(&self) -> PathBuf {
+        self.paths.backups_dir_for(self.mode)
+    }
+
+    /// [백업 폴더 열기]로 열 폴더. 폴더가 없으면 알림 문구를 돌려준다
+    /// (없는 경로를 탐색기에 넘기면 엉뚱하게 문서 폴더가 열린다).
+    pub fn backup_folder_target(&self) -> Result<PathBuf, String> {
+        let dir = self.backups_dir();
+        if dir.is_dir() {
+            Ok(dir)
+        } else {
+            Err(messages::backups_folder_missing(&dir))
+        }
+    }
+
+    /// 탐색기로 백업 폴더를 연다. 폴더가 없거나 열지 못하면 `toast`에 넣는다.
     pub fn open_backup_folder(&mut self) {
-        let dir = &self.paths.backups_dir;
-        if let Err(e) = std::process::Command::new("explorer.exe").arg(dir).spawn() {
+        let dir = match self.backup_folder_target() {
+            Ok(dir) => dir,
+            Err(msg) => {
+                self.toast = Some(msg);
+                return;
+            }
+        };
+        if let Err(e) = std::process::Command::new("explorer.exe").arg(&dir).spawn() {
             self.toast = Some(messages::open_backups_failed(&e.to_string()));
         }
     }
@@ -671,7 +707,7 @@ fn open_session(
     let config = AppConfig::load(&paths.config_file)?;
     let (root, mode) = resolve_root(args, paths, &config, debug_build)?;
     let xvm_root = XvmRoot::open(&root).map_err(SessionError::from)?;
-    let session = Session::open(xvm_root, BackupStore::new(paths.backups_dir.clone()))?;
+    let session = Session::open(xvm_root, BackupStore::new(paths.backups_dir_for(mode)))?;
     Ok((root, mode, session))
 }
 

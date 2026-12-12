@@ -3,7 +3,12 @@
 //! 순서: 경로 → 로그 → 설정 → 루트 결정 → 세션 열기. 세션을 열기 전에 실패하면
 //! 오류 창만 띄우고 어디에도 쓰지 않는다.
 
+// 릴리스 빌드는 콘솔 창 없이 GUI 앱으로 실행한다. 디버그 빌드는 콘솔을 남겨 로그를 본다.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod views;
+
+use std::io::Write;
 
 use gpui::{App, AppContext, SharedString, TaskExt, TitlebarOptions, WindowOptions};
 use gpui_component::{Root, Theme};
@@ -26,8 +31,11 @@ fn main() {
         Ok(paths) => {
             match init_logging(&paths.logs_dir) {
                 Ok(guard) => _log_guard = Some(guard),
-                // 로그 없이도 앱은 계속 쓸 수 있다.
-                Err(e) => eprintln!("로그 없이 실행합니다: {e}"),
+                // 로그 없이도 앱은 계속 쓸 수 있다. 콘솔이 없을 수 있으므로(릴리스)
+                // `eprintln!` 대신 쓰기 실패를 무시하는 `writeln!`을 쓴다(패닉하지 않는다).
+                Err(e) => {
+                    let _ = writeln!(std::io::stderr(), "로그 없이 실행합니다: {e}");
+                }
             }
             AppState::open(paths, &args, debug_build)
         }

@@ -5,9 +5,12 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::{ActiveTheme, Disableable, h_flex};
 
 use super::MainView;
+use xvm_app::app_state::save_button_enabled;
 use xvm_app::messages;
 
 pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
+    // 입력만 하고 확정하지 않은 값도 [저장]으로 확정해 저장할 수 있게 한다.
+    let save_enabled = save_button_enabled(view.state.pending_count(), view.has_uncommitted(cx));
     let theme = cx.theme();
     let border = theme.border;
     let bg = theme.status_bar;
@@ -52,7 +55,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
             Button::new("save")
                 .primary()
                 .label(messages::BUTTON_SAVE)
-                .disabled(!state.can_save())
+                .disabled(!save_enabled)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.show_changes(window, cx);
                 })),

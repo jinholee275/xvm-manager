@@ -155,6 +155,13 @@ pub fn config_file_line(path: &std::path::Path) -> String {
 }
 
 /// 백업 폴더를 열지 못했을 때.
+pub fn backups_folder_missing(dir: &std::path::Path) -> String {
+    format!(
+        "백업 폴더가 아직 없습니다: {}. 앱이 파일을 열거나 저장하면 만들어집니다.",
+        dir.display()
+    )
+}
+
 pub fn open_backups_failed(detail: &str) -> String {
     format!("백업 폴더를 열지 못했습니다: {detail}")
 }

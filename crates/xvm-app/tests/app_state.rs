@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, ValueType};
 use xvm_app::app_state::{
     AppState, CloseDecision, CommitOutcome, Dialog, EditOutcome, EditorSnapshot, FileEntry,
-    GateDecision, GateRequest, close_guard, file_label, gate, window_title,
+    GateDecision, GateRequest, close_guard, file_label, gate, save_button_enabled, window_title,
 };
 use xvm_app::env::{AppPaths, RunMode};
 use xvm_app::input_rules::parse_number_input;
@@ -66,13 +66,13 @@ fn title_has_profile_and_sandbox_suffix() {
     );
     assert_eq!(
         window_title(Some("default"), RunMode::Real),
-        "XVM Manager — default"
+        "XVM Manager — default (실제 폴더)"
     );
     assert_eq!(
         window_title(None, RunMode::Sandbox),
         "XVM Manager (샌드박스)"
     );
-    assert_eq!(window_title(None, RunMode::Real), "XVM Manager");
+    assert_eq!(window_title(None, RunMode::Real), "XVM Manager (실제 폴더)");
 }
 
 #[test]
@@ -435,7 +435,7 @@ fn edit_premium(app: &mut AppState) {
 }
 
 fn backup_dirs(app: &AppState) -> Vec<PathBuf> {
-    let Ok(rd) = fs::read_dir(&app.paths.backups_dir) else {
+    let Ok(rd) = fs::read_dir(app.backups_dir()) else {
         return Vec::new();
     };
     rd.map(|e| e.unwrap().path())
@@ -863,4 +863,66 @@ fn close_confirm_body_mentions_uncommitted_input() {
         messages::close_confirm_body(0, true),
         "아직 반영하지 않은 입력이 있습니다. 저장하지 않고 닫으면 입력 내용을 잃습니다."
     );
+}
+
+#[test]
+fn sandbox_backups_are_separate_from_real_backups() {
+    let (_tmp, _src, app) = open_app();
+    assert!(app.open_error.is_none(), "{:?}", app.open_error);
+    let sandbox_backups = app.paths.base.join("sandbox").join("backups");
+    assert_eq!(app.backups_dir(), sandbox_backups);
+    assert!(sandbox_backups.join("initial").is_dir());
+    assert!(!app.paths.backups_dir.exists());
+}
+
+#[test]
+fn real_mode_uses_app_backups_dir() {
+    let (_tmp, src, paths) = home_with(|_| {});
+    let args = vec!["app.exe".to_string(), "--real".to_string()];
+    let app = AppState::open(paths.clone(), &args, true);
+    assert!(app.open_error.is_none(), "{:?}", app.open_error);
+    assert_eq!(app.mode, RunMode::Real);
+    assert_eq!(app.root.as_deref(), Some(src.as_path()));
+    assert_eq!(app.backups_dir(), paths.backups_dir);
+    assert!(paths.backups_dir.join("initial").is_dir());
+    assert!(!paths.base.join("sandbox").exists());
+}
+
+#[test]
+fn reload_after_conflict_ignored_without_conflict_dialog() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    let generation = app.view_generation;
+
+    app.reload_after_conflict();
+    assert_eq!(app.pending_count(), 1);
+    assert_eq!(app.view_generation, generation);
+
+    app.open_diff_preview();
+    assert_eq!(app.dialog, Some(Dialog::DiffPreview));
+    app.reload_after_conflict();
+    assert_eq!(app.dialog, Some(Dialog::DiffPreview));
+    assert_eq!(app.pending_count(), 1);
+    assert_eq!(app.view_generation, generation);
+}
+
+#[test]
+fn backup_folder_target_existing_and_missing() {
+    let (_tmp, _src, app) = open_app();
+    assert_eq!(app.backup_folder_target(), Ok(app.backups_dir()));
+
+    let tmp = TempDir::new().unwrap();
+    let paths = AppPaths::new(tmp.path().join("home"));
+    let failed = AppState::failed("x".into(), paths.clone(), RunMode::Sandbox);
+    let msg = failed.backup_folder_target().unwrap_err();
+    assert!(msg.contains("백업 폴더가 아직 없습니다"), "{msg}");
+    assert!(!paths.base.exists());
+}
+
+#[test]
+fn save_button_enabled_with_pending_or_uncommitted_input() {
+    assert!(!save_button_enabled(0, false));
+    assert!(save_button_enabled(0, true));
+    assert!(save_button_enabled(1, false));
+    assert!(save_button_enabled(3, true));
 }

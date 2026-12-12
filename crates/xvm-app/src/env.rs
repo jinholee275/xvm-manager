@@ -1,6 +1,5 @@
 //! 경로, 설정, 실행 모드, 로그 초기화. GPUI에 의존하지 않는다.
 //! XVM 루트에는 쓰지 않는다. 샌드박스 복사는 앱 데이터 폴더에만 쓴다.
-
 use std::path::{Path, PathBuf};
 
 use thiserror::Error;
@@ -54,6 +53,17 @@ impl AppPaths {
         let appdata = std::env::var_os("APPDATA").ok_or(EnvError::NoAppData)?;
         Ok(AppPaths::new(PathBuf::from(appdata).join("XvmManager")))
     }
+
+    /// 실행 모드에 맞는 백업 폴더. 실제 폴더는 `<base>\backups`, 샌드박스는
+    /// `<base>\sandbox\backups`다. 샌드박스 백업이 실제 폴더의 첫 스냅샷(`initial`)을
+    /// 차지하거나 보관 개수에 섞여 실제 백업을 지우지 않게 나눈다.
+    /// 샌드박스 백업 폴더는 샌드박스 XVM 루트(`<base>\sandbox\xvm`) 밖에 있다.
+    pub fn backups_dir_for(&self, mode: RunMode) -> PathBuf {
+        match mode {
+            RunMode::Real => self.backups_dir.clone(),
+            RunMode::Sandbox => self.base.join("sandbox").join("backups"),
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -87,11 +97,20 @@ impl AppConfig {
             path: path.to_path_buf(),
             message: e.to_string(),
         })?;
-        Ok(AppConfig {
-            root: raw
-                .root
-                .map_or_else(|| PathBuf::from(DEFAULT_ROOT), PathBuf::from),
-        })
+        let root = match raw.root {
+            None => PathBuf::from(DEFAULT_ROOT),
+            Some(r) => {
+                let root = PathBuf::from(&r);
+                if r.trim().is_empty() || !root.is_absolute() {
+                    return Err(EnvError::BadConfig {
+                        path: path.to_path_buf(),
+                        message: format!("root는 비어 있지 않은 절대 경로여야 합니다: '{r}'"),
+                    });
+                }
+                root
+            }
+        };
+        Ok(AppConfig { root })
     }
 }
 
@@ -129,8 +148,41 @@ fn check_root(root: &Path, mode: RunMode) -> Result<(PathBuf, RunMode), EnvError
 }
 
 /// `*.xc`만 재귀로 바이트 그대로 복사한다. `py_macro`와 링크는 건너뛰고, 원본은 읽기만 한다.
+/// 샌드박스가 있는지는 `sandbox_root/xvm.xc`로 판단하므로, 루트의 `xvm.xc`를 맨 마지막에
+/// 복사한다. 중간에 실패해도 반쯤 복사된 폴더가 완성된 샌드박스로 보이지 않고,
+/// 다음 실행에서 처음부터 다시 복사한다.
 pub fn prepare_sandbox(src_root: &Path, dst_root: &Path) -> Result<(), EnvError> {
-    copy_xc_tree(src_root, dst_root)
+    let plan = sandbox_copy_plan(src_root, dst_root)?;
+    std::fs::create_dir_all(dst_root).map_err(io_err(dst_root))?;
+    for (from, to) in &plan {
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+        }
+        std::fs::copy(from, to).map_err(io_err(to))?;
+    }
+    Ok(())
+}
+
+/// 샌드박스로 복사할 `(원본, 대상)` 목록. 읽기만 하고 아무것도 쓰지 않는다.
+/// 루트의 `xvm.xc`(있으면)는 언제나 마지막 항목이다.
+pub fn sandbox_copy_plan(
+    src_root: &Path,
+    dst_root: &Path,
+) -> Result<Vec<(PathBuf, PathBuf)>, EnvError> {
+    let mut plan = Vec::new();
+    collect_xc_tree(src_root, dst_root, &mut plan)?;
+    // Windows 파일 이름은 대소문자를 가리지 않으므로 이름은 대소문자 무시로 비교한다.
+    let is_boot = |from: &PathBuf| {
+        from.parent() == Some(src_root)
+            && from
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("xvm.xc"))
+    };
+    if let Some(i) = plan.iter().position(|(from, _)| is_boot(from)) {
+        let item = plan.remove(i);
+        plan.push(item);
+    }
+    Ok(plan)
 }
 
 fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> EnvError + '_ {
@@ -140,8 +192,12 @@ fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> EnvError + '_ {
     }
 }
 
-fn copy_xc_tree(src: &Path, dst: &Path) -> Result<(), EnvError> {
-    std::fs::create_dir_all(dst).map_err(io_err(dst))?;
+/// `*.xc`만 재귀로 모은다. `py_macro`와 링크는 건너뛴다.
+fn collect_xc_tree(
+    src: &Path,
+    dst: &Path,
+    plan: &mut Vec<(PathBuf, PathBuf)>,
+) -> Result<(), EnvError> {
     for entry in std::fs::read_dir(src).map_err(io_err(src))? {
         let entry = entry.map_err(io_err(src))?;
         let from = entry.path();
@@ -157,13 +213,13 @@ fn copy_xc_tree(src: &Path, dst: &Path) -> Result<(), EnvError> {
             if name.to_string_lossy().eq_ignore_ascii_case("py_macro") {
                 continue;
             }
-            copy_xc_tree(&from, &to)?;
+            collect_xc_tree(&from, &to, plan)?;
         } else if ft.is_file() {
             let is_xc = from
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("xc"));
             if is_xc {
-                std::fs::copy(&from, &to).map_err(io_err(&to))?;
+                plan.push((from, to));
             }
         }
     }
@@ -342,6 +398,58 @@ mod tests {
         assert!(dst.join("sub").join("B.XC").exists());
         assert!(!dst.join("sub").join("note.txt").exists());
         assert!(!dst.join("py_macro").exists());
+    }
+
+    #[test]
+    fn backups_dir_depends_on_mode() {
+        let b = PathBuf::from("base");
+        let p = AppPaths::new(b.clone());
+        assert_eq!(p.backups_dir_for(RunMode::Real), b.join("backups"));
+        assert_eq!(
+            p.backups_dir_for(RunMode::Sandbox),
+            b.join("sandbox").join("backups")
+        );
+        assert!(
+            !p.backups_dir_for(RunMode::Sandbox)
+                .starts_with(&p.sandbox_root)
+        );
+    }
+
+    #[test]
+    fn empty_or_relative_root_is_bad_config() {
+        let tmp = TempDir::new().unwrap();
+        let f = tmp.path().join("config.toml");
+        for text in ["root = ''\n", "root = '   '\n", "root = 'relative\\xvm'\n"] {
+            std::fs::write(&f, text).unwrap();
+            match AppConfig::load(&f) {
+                Err(EnvError::BadConfig { message, .. }) => {
+                    assert!(message.contains("절대 경로"), "{text}: {message}");
+                }
+                other => panic!("{text}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn sandbox_copy_plan_puts_root_xvm_xc_last() {
+        let tmp = TempDir::new().unwrap();
+        let src = tmp.path().join("s");
+        std::fs::create_dir_all(src.join("a")).unwrap();
+        std::fs::create_dir_all(src.join("z")).unwrap();
+        std::fs::write(src.join("xvm.xc"), b"root").unwrap();
+        std::fs::write(src.join("a").join("xvm.xc"), b"a").unwrap();
+        std::fs::write(src.join("z").join("z.xc"), b"z").unwrap();
+        std::fs::write(src.join("zz.xc"), b"zz").unwrap();
+        let dst = tmp.path().join("d");
+        let plan = sandbox_copy_plan(&src, &dst).unwrap();
+        assert_eq!(plan.len(), 4);
+        assert_eq!(
+            plan.last().unwrap(),
+            &(src.join("xvm.xc"), dst.join("xvm.xc"))
+        );
+        assert!(plan.contains(&(src.join("a").join("xvm.xc"), dst.join("a").join("xvm.xc"))));
+        // 계획만 세우고 아무것도 쓰지 않는다.
+        assert!(!dst.exists());
     }
 
     #[test]
