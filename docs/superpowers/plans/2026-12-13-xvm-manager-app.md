@@ -216,13 +216,13 @@ docs/manual-checklist.md                         Task 10 수동 확인 목록
   - `pub fn session_error(e: &SessionError) -> String`: 변형마다 한 문장. `Dirty`는 `"저장하지 않은 변경이 있어 프로필을 바꿀 수 없습니다."`, `SwitchedBackupIncomplete`는 `"프로필은 바뀌었지만 백업 기록을 마무리하지 못했습니다: {msg}"`, `ReadOnlyFile`은 `"읽기 전용 파일이라 편집할 수 없습니다."`
   - `pub fn env_error(e: &EnvError) -> String`
 
-- [ ] **Step 1: 실패하는 테스트** — 변형마다 문구를 단언한다.
+- [x] **Step 1: 실패하는 테스트** — 변형마다 문구를 단언한다.
   - `parse_error`, `Conflict`, `VerifyFailed`에는 `UNTOUCHED`가 들어 있다.
   - `Failed { original_untouched: false }`이면 결과에 `UNTOUCHED`가 없다.
   - `save_summary`에서 `backup_error`가 있을 때만 경고 줄이 붙는다.
   - `session_error(Dirty)`가 위 문장과 정확히 같다.
-- [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: PASS**
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 한글 사용자 메시지`
+- [x] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: PASS**
+- [x] **Step 5: 커밋** — `feat(xvm-app): 한글 사용자 메시지`
 
 ---
 
