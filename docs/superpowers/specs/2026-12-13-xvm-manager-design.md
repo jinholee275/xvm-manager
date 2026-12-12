@@ -152,7 +152,10 @@ crates/
 
 ## 6. 테스트 전략 (TDD)
 
-- **fixture:** 3개 프로필과 `xvm.xc`를 `tests/fixtures/xvm/`에 복사한다. 실제 게임 폴더는 테스트에서 열지 않는다.
+- **fixture:** 실제 게임 폴더는 테스트에서 열지 않는다.
+  - 커밋 대상: XVM 공식 `default` 프로필과 `xvm.xc`만 `tests/fixtures/xvm/`에 복사해 커밋한다.
+  - 로컬 전용: 다른 사람이 만든 프로필(windfury, flemishpiotr 등)은 `tests/fixtures/local/`에 둘 수 있다. 이 폴더는 `.gitignore`로 제외하고, 폴더가 없으면 관련 테스트는 건너뛴다.
+  - 줄바꿈 보존: `.gitattributes`에 `*.xc -text`를 지정해 Git이 BOM/CRLF를 변환하지 못하게 한다. 라운드트립 테스트가 바이트 비교이므로 필수다.
 - **xc-core**
   - 무편집 라운드트립: 모든 fixture 파일에서 파싱 → 직렬화 결과가 원본과 바이트 단위로 같아야 한다.
   - 렉서 경계 사례: URL 안의 `//`, 공백이 섞인 `${ }`, 블록 주석, BOM, CRLF
