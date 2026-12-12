@@ -3,7 +3,9 @@
 mod backup;
 mod error;
 mod root;
+mod save;
 
 pub use backup::{BackupSession, BackupStore};
 pub use error::StoreError;
 pub use root::XvmRoot;
+pub use save::{Fingerprint, SaveError, read_with_fingerprint, save_file};
