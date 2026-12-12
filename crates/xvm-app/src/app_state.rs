@@ -18,7 +18,7 @@ use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
 use crate::row_text::display_value;
-use crate::tree_model::{FileView, TreeState, rows};
+use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help};
 
 /// 창 제목의 앱 이름.
 const APP_NAME: &str = "XVM Manager";
@@ -208,6 +208,9 @@ pub struct AppState {
     /// 세션 내용을 통째로 바꾼 횟수(다시 불러오기, 프로필 전환). 뷰는 이 값이 바뀌면
     /// 들고 있던 편집기 상태를 버린다.
     pub view_generation: u64,
+    /// 같은 언어와 세션에서 연 파일의 설명을 재사용한다.
+    help_scope: (Lang, u64),
+    file_help: HashMap<String, FileHelp>,
     /// 닫기 확인을 띄울 때 아직 반영하지 않은 입력이 있었다.
     pub close_uncommitted: bool,
 }
@@ -273,6 +276,8 @@ impl AppState {
             input_errors: HashMap::new(),
             last_save_text: None,
             view_generation: 0,
+            help_scope: (lang, 0),
+            file_help: HashMap::new(),
             close_uncommitted: false,
         }
     }
@@ -347,32 +352,42 @@ impl AppState {
             .collect()
     }
 
-    pub fn sidebar_entries(&self, tree: Option<&FileView>) -> Vec<FileEntry> {
+    pub fn sidebar_entries(&self) -> Vec<FileEntry> {
         let mut entries = self.file_entries();
         if !self.filter.is_empty() {
             let query = self.filter.to_lowercase();
             let selected = self.selected_file.as_deref();
-            let has_matching_rows = matches!(tree, Some(FileView::Rows(rows)) if !rows.is_empty());
             entries.retain(|entry| {
-                entry.title.to_lowercase().contains(&query)
+                selected == Some(entry.name.as_str())
+                    || entry.title.to_lowercase().contains(&query)
                     || entry.name.to_lowercase().contains(&query)
-                    || (has_matching_rows && selected == Some(entry.name.as_str()))
             });
         }
         entries
     }
 
-    pub fn file_view(&self) -> Option<FileView> {
+    pub fn file_view(&mut self) -> Option<FileView> {
+        let scope = (self.lang, self.view_generation);
+        if self.help_scope != scope {
+            self.file_help.clear();
+            self.help_scope = scope;
+        }
         let session = self.session.as_ref()?;
         let file = self.selected_file.as_deref()?;
+        let loaded = session.files().find(|loaded| loaded.name == file)?;
         let collapsed = TreeState::default();
         let state = self.trees.get(file).unwrap_or(&collapsed);
-        Some(rows(
+        let help = self
+            .file_help
+            .entry(file.to_owned())
+            .or_insert_with(|| FileHelp::new(session, loaded, Descriptions::get(self.lang)));
+        Some(rows_with_help(
             session,
-            file,
+            loaded,
             state,
             Some(&self.filter),
-            Descriptions::get(self.lang),
+            Catalog::get(self.lang),
+            help,
         ))
     }
 

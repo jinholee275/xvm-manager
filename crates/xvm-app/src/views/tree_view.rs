@@ -43,7 +43,8 @@ impl MainView {
             return;
         }
         self.tree_dirty = false;
-        let (Some(file), Some(view)) = (&self.state.selected_file, self.state.file_view()) else {
+        let view = self.state.file_view();
+        let (Some(file), Some(view)) = (&self.state.selected_file, view) else {
             self.tree = None;
             self.shown_file = None;
             self.file_comment_expanded = false;
@@ -147,6 +148,11 @@ impl MainView {
                 .p_4()
                 .text_color(danger)
                 .child(message.clone())
+                .into_any_element(),
+            Some(FileView::Rows(rows)) if rows.is_empty() && !self.state.filter.is_empty() => div()
+                .p_4()
+                .text_color(muted)
+                .child(self.state.cat().ui("tree_no_matches"))
                 .into_any_element(),
             Some(FileView::Rows(rows)) => {
                 let count = rows.len();
@@ -356,7 +362,8 @@ impl MainView {
                 .child(label(row.label.clone()))
                 .child(
                     div()
-                        .max_w(px(EDITOR_WIDTH))
+                        .w(px(EDITOR_WIDTH))
+                        .flex_none()
                         .min_w_0()
                         .truncate()
                         .child(first_line(preview)),

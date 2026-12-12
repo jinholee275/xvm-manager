@@ -393,7 +393,7 @@ fn filter_keeps_match_and_ancestors_only() {
 }
 
 #[test]
-fn filter_hides_inherited_rows() {
+fn filter_shows_inherited_children_of_matching_expanded_container() {
     let (_tmp, s) = open();
     let obj = p("def.hitLogBackground");
     let mut st = TreeState::default();
@@ -403,12 +403,41 @@ fn filter_hides_inherited_rows() {
         &s,
         "battleLabelsTemplates.xc",
         &st,
-        Some("hitLogBackground"),
+        Some("Background of the log of applied damage."),
     );
     assert!(r.iter().any(|row| row.path == obj));
     assert!(
         r.iter()
-            .all(|row| !matches!(row.kind, RowKind::Inherited { .. }))
+            .any(|row| matches!(row.kind, RowKind::Inherited { .. }))
+    );
+}
+
+#[test]
+fn filter_matches_inherited_key_and_preview() {
+    let (_tmp, s) = open();
+    let file = "battleLabelsTemplates.xc";
+    let path = p("def.hitLogBackground.updateEvent");
+    for query in ["UPDATEEVENT", "on_hit_log"] {
+        let rows = rows_of(&s, file, &TreeState::default(), Some(query));
+        assert!(matches!(find(&rows, &path).kind, RowKind::Inherited { .. }));
+    }
+}
+
+#[test]
+fn filter_matches_display_value_without_token_quotes() {
+    let (_tmp, s) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default/quotes.xc"),
+            r#"{"plain":"normal","quoted":"a\"b"}"#,
+        )
+        .unwrap();
+    });
+    let rows = rows_of(&s, "quotes.xc", &TreeState::default(), Some("\""));
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.label.as_str())
+            .collect::<Vec<_>>(),
+        ["quoted"]
     );
 }
 

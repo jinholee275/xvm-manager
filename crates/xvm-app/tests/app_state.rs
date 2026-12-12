@@ -2,6 +2,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, ValueType};
@@ -14,6 +16,7 @@ use xvm_app::i18n::{Catalog, Lang, detect_system_lang};
 use xvm_app::input_rules::parse_number_input;
 use xvm_app::messages;
 use xvm_app::prefs::ThemePref;
+use xvm_app::tree_model::FileView;
 use xvm_session::SessionError;
 
 fn fixtures() -> PathBuf {
@@ -94,19 +97,82 @@ fn file_entries_unknown_file_title_is_name() {
 fn sidebar_filter_by_title() {
     let (_tmp, _src, mut app) = open_app();
     app.filter = "준 피해 기록".into();
-    let entries = app.sidebar_entries(app.file_view().as_ref());
+    let entries = app.sidebar_entries();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].name, "hitLog.xc");
 }
 
 #[test]
-fn sidebar_keeps_selected_file_with_matching_rows() {
+fn sidebar_keeps_selected_file_without_matching_rows() {
     let (_tmp, _src, mut app) = open_app();
     app.select_file("hitLog.xc");
-    app.filter = "스스로 입힌 피해".into();
-    let entries = app.sidebar_entries(app.file_view().as_ref());
+    app.filter = "매치되지 않는 검색어".into();
+    let view = app.file_view().unwrap();
+    assert!(matches!(&view, FileView::Rows(rows) if rows.is_empty()));
+    let entries = app.sidebar_entries();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].name, "hitLog.xc");
+}
+
+#[test]
+fn row_help_is_reused_until_language_or_session_changes() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hitLog.xc");
+    let path = p("hitLog.showSelfDamage");
+    let help = |app: &mut AppState| -> Arc<str> {
+        let Some(FileView::Rows(rows)) = app.file_view() else {
+            panic!("expected rows");
+        };
+        rows.into_iter()
+            .find(|row| row.path == path)
+            .unwrap()
+            .help
+            .unwrap()
+    };
+    app.filter = "showsel".into();
+    let first = help(&mut app);
+    app.filter.push_str("fDamage");
+    assert!(Arc::ptr_eq(&first, &help(&mut app)));
+    assert_eq!(&*first, "내 전차가 스스로 입힌 피해를 기록에 표시합니다.");
+
+    app.set_language(Lang::En);
+    let english = help(&mut app);
+    assert_eq!(&*english, "Shows damage dealt to your own vehicle.");
+    app.dialog = Some(Dialog::Conflict);
+    app.reload_after_conflict();
+    app.select_file("hitLog.xc");
+    let reloaded = help(&mut app);
+    assert_eq!(reloaded, english);
+    assert!(!Arc::ptr_eq(&reloaded, &english));
+}
+
+#[test]
+fn fully_expanded_vehicle_names_filter_timing() {
+    let (_tmp, _src, mut app) = open_app();
+    let file = "vehicleNames.xc";
+    app.select_file(file);
+    app.trees
+        .get_mut(file)
+        .unwrap()
+        .expand_all(app.session.as_ref().unwrap(), file);
+    let Some(FileView::Rows(all)) = app.file_view() else {
+        panic!("expected vehicle rows");
+    };
+    assert!(all.len() > 1_000);
+
+    app.filter = "type59".into();
+    let start = Instant::now();
+    let filtered = app.file_view();
+    let elapsed = start.elapsed();
+    let Some(FileView::Rows(matches)) = filtered else {
+        panic!("expected filtered rows");
+    };
+    assert!(matches.iter().any(|row| row.label == "china-Ch01_Type59"));
+    eprintln!(
+        "vehicleNames.xc: {}행에서 {}행을 표시, 캐시 준비 후 필터 1회 {elapsed:?}",
+        all.len(),
+        matches.len()
+    );
 }
 
 #[test]
