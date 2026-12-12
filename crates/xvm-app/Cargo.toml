@@ -1,0 +1,25 @@
+[package]
+name = "xvm-app"
+version = "0.1.0"
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# 의존성 고정 (Task 1 스파이크, 2026-12-13)
+#
+# - gpui: crates.io 최신 0.3.x인 0.3.0을 `=`로 고정한다. 0.3부터 플랫폼 백엔드가
+#   `gpui_platform`으로 분리되어 같은 버전으로 함께 고정한다.
+# - gpui-component: crates.io에 올라온 버전(0.6.0~0.13.0)은 모두 `gpui` 대신
+#   `gpui-pre`(zed 저장소 스냅샷)에 의존하고, 0.5.x 이하는 `gpui` 0.2.x에 의존한다.
+#   gpui 0.3.0으로 해석되는 crates.io 버전이 없으므로, 저장소(longbridge/gpui-kit,
+#   옛 gpui-component) main의 최신 커밋을 git rev로 고정한다. 이 커밋의 워크스페이스
+#   Cargo.toml이 `gpui = "=0.3.0"`, `gpui_platform = "=0.3.0"`(crates.io)을 쓰므로
+#   gpui는 crates.io 0.3.0 하나로 합쳐진다.
+# - gpui-kit-assets: 컴포넌트가 그리는 아이콘(체크박스 체크 표시 등) 데이터. 같은 rev.
+# 자세한 내용: docs/superpowers/spikes/2026-12-13-gpui-ime.md
+[dependencies]
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+gpui-component = { git = "https://github.com/longbridge/gpui-kit", rev = "c21e755cb4af6e97a74315eea2a9c40884eb2abc" }
+gpui-kit-assets = { git = "https://github.com/longbridge/gpui-kit", rev = "c21e755cb4af6e97a74315eea2a9c40884eb2abc" }
