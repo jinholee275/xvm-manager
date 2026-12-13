@@ -72,10 +72,11 @@ pub struct Semantic {
 
 impl Semantic {
     /// 키나 그 하위 값에 대한 참조를 확인한다. 함께 지우는 하위의 참조는 제외한다.
+    /// 루트 파일은 섹션 전체를 가리키므로, 루트에서 온 참조는 대상 자신이나 하위를
+    /// 가리킬 때만 센다(조상을 가리키는 참조는 키 하나를 지워도 끊기지 않는다).
     pub fn subtree_referenced(&self, target: &Location, removed_sources: &[NodePath]) -> bool {
         let use_survives = |edge: &RefEdge| {
-            edge.from.file != ROOT_FILE
-                && edge.to.file == target.file
+            edge.to.file == target.file
                 && (edge.from.file != target.file
                     || !removed_sources
                         .iter()
@@ -85,7 +86,8 @@ impl Semantic {
             .iter()
             .filter(|edge| use_survives(edge))
             .any(|edge| {
-                target.path.is_prefix_of(&edge.to.path) || edge.to.path.is_prefix_of(&target.path)
+                target.path.is_prefix_of(&edge.to.path)
+                    || (edge.from.file != ROOT_FILE && edge.to.path.is_prefix_of(&target.path))
             })
             || self
                 .macro_steps

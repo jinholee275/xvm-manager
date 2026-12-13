@@ -233,6 +233,8 @@ impl Session {
     pub(crate) fn replace_with(&mut self, loaded: Loaded) {
         self.profile = loaded.profile;
         self.files = loaded.files;
+        // 기본 프로필도 다시 읽도록 캐시를 비운다(프로필 전환·다시 읽기).
+        self.defaults.clear();
         for name in self.files.keys() {
             self.defaults.entry(name.clone()).or_default();
         }
@@ -590,6 +592,14 @@ impl Session {
         let to = member_append_indent(doc, object).ok_or_else(not_editable)?;
         let from = line_indent(&default.src, member.key_span.start);
         let text = reindent(default.text(member.value.span), from, to);
+        // 여러 줄 값 안쪽 줄바꿈도 대상 파일의 줄바꿈으로 맞춘다(JSON 문자열에는
+        // 날 줄바꿈이 없으므로 값 원문 전체를 바꿔도 된다).
+        let lf = text.replace("\r\n", "\n");
+        let text = if doc.src.contains("\r\n") {
+            lf.replace('\n', "\r\n")
+        } else {
+            lf
+        };
         self.insert_key(
             Location {
                 file: file.to_owned(),

@@ -241,3 +241,45 @@ fn remove_key_keeps_default_profile_read_only() {
     assert!(session.remove_key(FILE, &p("o"), "a").is_err());
     assert_eq!(session.pending_count(), 0);
 }
+
+#[test]
+fn add_key_uses_target_line_endings() {
+    let default =
+        "{\r\n  \"o\": {\r\n    \"a\": 1,\r\n    \"b\": {\r\n      \"x\": 2\r\n    }\r\n  }\r\n}";
+    let (tmp, mut session) = open("mine", default, MINE);
+    session.add_key(FILE, &p("o"), "b").unwrap();
+    assert!(session.save().all_saved());
+    assert_eq!(
+        fs::read(tmp.path().join("xvm/mine").join(FILE)).unwrap(),
+        b"{\n  \"o\": {\n    \"a\": 1, // c\n    \"b\": {\n      \"x\": 2\n    }\n  }\n}"
+    );
+}
+
+#[test]
+fn remove_key_rejected_when_root_references_section() {
+    let (tmp, mut session) = open("mine", DEFAULT, r#"{"o":{"a":1},"p":{"q":1}}"#);
+    fs::write(
+        tmp.path().join("xvm/mine/@xvm.xc"),
+        format!(r#"{{"o":${{"{FILE}":"o"}},"p":${{"{FILE}":"p"}}}}"#),
+    )
+    .unwrap();
+    session.reload_discarding().unwrap();
+    assert!(session.remove_key(FILE, &NodePath::default(), "o").is_err());
+    assert_eq!(session.pending_count(), 0);
+    session.remove_key(FILE, &p("p"), "q").unwrap();
+    assert_eq!(session.pending_count(), 1);
+}
+
+#[test]
+fn default_cache_resets_on_reload() {
+    let (tmp, mut session) = open("mine", DEFAULT, MINE);
+    assert_eq!(addable(&session), ["b", "c"]);
+    fs::write(
+        tmp.path().join("xvm/default").join(FILE),
+        DEFAULT.replace("3", "4"),
+    )
+    .unwrap();
+    session.reload_discarding().unwrap();
+    session.add_key(FILE, &p("o"), "c").unwrap();
+    assert_eq!(session.diff_preview()[0].changes[0].new_text, "4");
+}
