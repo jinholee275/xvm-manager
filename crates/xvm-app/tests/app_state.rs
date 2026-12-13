@@ -1349,6 +1349,27 @@ fn reload_after_conflict_ignored_without_conflict_dialog() {
 }
 
 #[test]
+fn reload_after_conflict_refused_with_toast_when_input_unfinished() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    let sandbox = sandbox_file(&app, "default/hangar.xc");
+    let mut bytes = fs::read(&sandbox).unwrap();
+    bytes.push(b' ');
+    fs::write(&sandbox, &bytes).unwrap();
+    app.open_diff_preview();
+    app.confirm_save();
+    assert_eq!(app.dialog, Some(Dialog::Conflict));
+    let finish = app.cat().ui("finish_input_first");
+
+    for snapshot in [snap(false, false, false), snap(false, true, true)] {
+        app.reload_after_conflict(snapshot);
+        assert_eq!(app.dialog, Some(Dialog::Conflict));
+        assert_eq!(app.pending_count(), 1);
+        assert_eq!(app.take_toast().as_deref(), Some(finish));
+    }
+}
+
+#[test]
 fn backup_folder_target_existing_and_missing() {
     let (_tmp, _src, app) = open_app();
     assert_eq!(app.backup_folder_target(), Ok(app.backups_dir()));
@@ -1441,6 +1462,28 @@ fn select_backup_checks_only_selectable() {
         [HANGAR_REL]
     );
     assert!(view.candidates.iter().any(|file| !file.selectable()));
+}
+
+#[test]
+fn select_backup_lists_changed_files_first() {
+    let (_tmp, _src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    let view = app.restore.as_ref().unwrap();
+    let info = &view.backups[view.selected.unwrap()];
+    let mut expected = app.session.as_ref().unwrap().restore_candidates(info);
+    // 원래 순서에서 Changed가 맨 앞이 아니어야 정렬을 검증할 수 있다.
+    assert!(expected.first().is_some_and(|file| !file.selectable()));
+    expected.sort_by_key(|file| !file.selectable());
+    let rels = |files: &[xvm_session::RestoreCandidate]| {
+        files
+            .iter()
+            .map(|file| file.rel.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rels(&view.candidates), rels(&expected));
+    assert_eq!(view.candidates[0].rel, HANGAR_REL);
+    assert!(view.candidates[0].selectable());
 }
 
 #[test]

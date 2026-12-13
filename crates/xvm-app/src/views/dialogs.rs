@@ -29,7 +29,10 @@ const DIALOG_WIDTH: f32 = 640.;
 const SETTINGS_WIDTH: f32 = 420.;
 const RESTORE_WIDTH: f32 = 820.;
 const RESTORE_FILE_ROW_HEIGHT: f32 = 28.;
-const RESTORE_FILES_MAX_HEIGHT: f32 = 150.;
+/// 파일이 많을 때 10줄 남짓 보이게 한다. 반 줄을 더 보여 아래로 더 있음을 알린다.
+const RESTORE_FILES_MAX_HEIGHT: f32 = RESTORE_FILE_ROW_HEIGHT * 10.5;
+/// 복원 대화상자 본문 높이. 파일 목록 아래 남는 높이를 미리보기가 쓴다.
+const RESTORE_BODY_HEIGHT: f32 = 540.;
 /// 내용이 길 때 스크롤되는 본문 영역의 최대 높이.
 const BODY_MAX_HEIGHT: f32 = 380.;
 /// 대화상자 단축키 문맥 이름(Esc로 취소).
@@ -379,7 +382,7 @@ impl MainView {
                 }));
         }
         h_flex()
-            .h(px(BODY_MAX_HEIGHT))
+            .h(px(RESTORE_BODY_HEIGHT))
             .gap_3()
             .items_stretch()
             .child(history)

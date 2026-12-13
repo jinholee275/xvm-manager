@@ -85,6 +85,13 @@ fn multiline_first_line_single() {
 }
 
 #[test]
+fn multiline_first_line_ellipsis_only_with_more_text() {
+    assert_eq!(multiline_first_line("\"a\n\""), "a");
+    assert_eq!(multiline_first_line("\"a\r\n  \r\n\""), "a");
+    assert_eq!(multiline_first_line("\"a\nb\""), "a…");
+}
+
+#[test]
 fn same_color_ignores_prefix_and_case() {
     assert!(same_color("#ff00AA", "0xFF00aa"));
     assert!(!same_color("#ff00aa", "#ff00ab"));

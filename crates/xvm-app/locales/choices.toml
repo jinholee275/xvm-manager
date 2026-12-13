@@ -1,7 +1,7 @@
 [keys]
 # default/markersAliveNormal.xc:94
 align = ["left", "center", "right"]
-# default/login.xc:36-38, default/minimapLabelsTemplates.xc:20-21,33-37, default/widgetsTemplates.xc:53
+# default/camera.xc:100, default/minimapLabelsTemplates.xc:21,34,37, default/widgetsTemplates.xc:53
 valign = ["top", "center", "bottom"]
 
 [[file]]

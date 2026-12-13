@@ -76,13 +76,14 @@ pub fn is_single_line(s: &str) -> bool {
 }
 
 /// 따옴표를 벗긴 값에서 첫 번째 비지 않은 줄을 보여 준다.
+/// 그 뒤에 비지 않은 줄이 더 있을 때만 "…"를 붙인다.
 pub fn multiline_first_line(token: &str) -> String {
     let display = display_value(token);
     let mut lines = display.split(['\r', '\n']);
     let Some(first) = lines.by_ref().map(str::trim).find(|line| !line.is_empty()) else {
         return String::new();
     };
-    if lines.next().is_some() {
+    if lines.any(|line| !line.trim().is_empty()) {
         format!("{first}…")
     } else {
         first.to_owned()

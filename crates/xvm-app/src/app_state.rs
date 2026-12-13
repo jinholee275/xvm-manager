@@ -792,11 +792,18 @@ impl AppState {
     /// 디스크에서 다시 읽는다. 읽지 못하면 세션은 그대로이고 알림을 띄운다.
     /// 충돌 대화상자가 열려 있지 않으면 아무것도 하지 않는다.
     pub fn reload_after_conflict(&mut self, snapshot: EditorSnapshot) {
-        if self.dialog != Some(Dialog::Conflict)
-            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
-            || snapshot.uncommitted
-        {
+        if self.dialog != Some(Dialog::Conflict) {
             return;
+        }
+        match self.gate_request(GateRequest::OpenDialog, snapshot) {
+            // 조합 중이면 gate_request가 이미 알림을 띄웠다.
+            GateDecision::RefuseComposing => return,
+            GateDecision::OpenDialog if !snapshot.uncommitted => {}
+            // 형식이 틀린 입력이나 아직 반영하지 않은 입력이 있으면 반응 없이 끝나지 않도록 알린다.
+            _ => {
+                self.toast = Some(self.cat().ui("finish_input_first").to_string());
+                return;
+            }
         }
         self.dialog = None;
         let Some(session) = self.session.as_mut() else {
@@ -913,6 +920,8 @@ impl AppState {
         let mut candidates = session.restore_candidates(info);
         let mut seen = BTreeSet::new();
         candidates.retain(|file| seen.insert(file.rel.clone()));
+        // 바뀐 파일(고를 수 있는 파일)을 먼저 보여 준다. 안정 정렬이라 그 안의 순서는 유지된다.
+        candidates.sort_by_key(|file| !file.selectable());
         let Some(view) = &mut self.restore else {
             return;
         };
