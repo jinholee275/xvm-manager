@@ -363,10 +363,9 @@ impl MainView {
         let SelectEvent::Confirm(Some(name)) = event else {
             return;
         };
-        if self.state.dialog.is_none()
-            && self.gate_editors(GateRequest::OpenDialog, window, cx).0 == GateDecision::OpenDialog
-        {
-            self.state.request_profile_switch(name);
+        if self.state.dialog.is_none() {
+            let snapshot = self.commit_before_dialog(window, cx);
+            self.state.request_profile_switch(name, snapshot);
         }
         // 실제 전환은 대화상자에서 확인한 뒤에 한다. 그 전까지 선택은 현재 프로필로 되돌린다.
         if let Some(current) = self.state.session.as_ref().map(|s| s.profile().to_string()) {

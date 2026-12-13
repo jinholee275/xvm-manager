@@ -86,6 +86,19 @@ fn save_manifest_has_no_kind_field() {
 }
 
 #[test]
+fn begin_with_initial_kind_records_save() {
+    let (_tmp, root, store) = setup();
+    let dir = store
+        .begin_with_kind(&root, BackupKind::Initial)
+        .unwrap()
+        .finish()
+        .unwrap();
+    let manifest = fs::read_to_string(dir.join("manifest.json")).unwrap();
+    assert!(!manifest.contains("\"kind\""));
+    assert_eq!(store.list().unwrap()[0].kind, BackupKind::Save);
+}
+
+#[test]
 fn read_entry_returns_backup_bytes() {
     let (_tmp, root, store) = setup();
     let mut session = store.begin(&root).unwrap();

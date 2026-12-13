@@ -12,7 +12,7 @@ use xvm_session::{Session, SessionError};
 use xvm_store::{BackupStore, XvmRoot, list_profiles};
 
 use crate::describe::Descriptions;
-use crate::env::{AppConfig, AppPaths, EnvError, RunMode, resolve_root};
+use crate::env::{AppConfig, AppPaths, EnvError, RunMode, check_base_outside_root, resolve_root};
 use crate::i18n::{Catalog, Lang, detect_system_lang};
 use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
@@ -185,6 +185,7 @@ pub struct AppState {
     pub mode: RunMode,
     pub paths: AppPaths,
     pub config_path: PathBuf,
+    prefs_writable: bool,
     pub lang: Lang,
     language_is_explicit: bool,
     pub theme: ThemePref,
@@ -218,9 +219,23 @@ pub struct AppState {
 
 impl AppState {
     /// 설정을 읽고 루트를 정해 세션을 연다. 실패하면 `open_error`에 메시지를 담는다.
-    /// 로그 초기화는 호출하는 쪽(`main`)이 먼저 한다.
     pub fn open(paths: AppPaths, args: &[String], debug_build: bool) -> AppState {
         let config = AppConfig::load(&paths.config_file);
+        if let Ok(config) = &config
+            && let Err(error) = check_base_outside_root(&paths.base, &config.root)
+        {
+            return AppState::failed(&error, paths, expected_mode(args, debug_build));
+        }
+        Self::open_with_config(paths, config, args, debug_build)
+    }
+
+    /// 위치 검사를 마친 뒤, 검사에 사용한 설정으로 세션을 연다.
+    pub fn open_with_config(
+        paths: AppPaths,
+        config: Result<AppConfig, EnvError>,
+        args: &[String],
+        debug_build: bool,
+    ) -> AppState {
         let lang = config
             .as_ref()
             .ok()
@@ -238,7 +253,11 @@ impl AppState {
                 app.root = Some(root);
                 app.session = Some(session);
             }
-            Err(OpenError::Env(e)) => app.open_error = Some(messages::env_error(app.cat(), &e)),
+            Err(OpenError::Env(e)) => {
+                app.prefs_writable =
+                    !matches!(e, EnvError::BadConfig { .. } | EnvError::BadRoot { .. });
+                app.open_error = Some(messages::env_error(app.cat(), &e));
+            }
             Err(OpenError::Session(e)) => {
                 app.open_error = Some(messages::session_error(app.cat(), &e))
             }
@@ -253,6 +272,14 @@ impl AppState {
     pub fn failed(error: &EnvError, paths: AppPaths, mode: RunMode) -> AppState {
         let lang = detect_system_lang(sys_locale::get_locale().as_deref());
         let mut app = AppState::empty(paths, mode, lang);
+        app.prefs_writable = !matches!(
+            error,
+            EnvError::BaseInsideRoot { .. }
+                | EnvError::BadConfig { .. }
+                | EnvError::BadRoot { .. }
+                | EnvError::NoAppData
+                | EnvError::Io { .. }
+        );
         app.open_error = Some(messages::env_error(app.cat(), error));
         app
     }
@@ -263,6 +290,7 @@ impl AppState {
             open_error: None,
             mode,
             config_path: paths.config_file.clone(),
+            prefs_writable: true,
             paths,
             lang,
             language_is_explicit: false,
@@ -309,6 +337,14 @@ impl AppState {
     }
 
     fn persist_preferences(&mut self) {
+        if !self.prefs_writable {
+            let cat = self.cat();
+            self.toast = Some(cat.fmt(
+                "prefs_save_failed",
+                &[("detail", cat.ui("prefs_write_disabled"))],
+            ));
+            return;
+        }
         let language = self.language_is_explicit.then_some(self.lang);
         if let Err(error) = save_prefs(&self.config_path, self.theme, language) {
             self.toast = Some(messages::prefs_save_failed(self.cat(), &error));
@@ -605,11 +641,16 @@ impl AppState {
     }
 
     /// 다른 프로필로 바꾸려는 요청. 변경이 남아 있으면 바꿀 수 없다는 알림만 띄운다.
-    pub fn request_profile_switch(&mut self, name: &str) {
+    pub fn request_profile_switch(&mut self, name: &str, snapshot: EditorSnapshot) {
+        if self.dialog.is_some()
+            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
+        {
+            return;
+        }
         let Some(session) = &self.session else {
             return;
         };
-        if session.profile() == name || self.dialog.is_some() {
+        if session.profile() == name {
             return;
         }
         if session.pending_count() > 0 {
@@ -711,8 +752,11 @@ impl AppState {
     /// 충돌 대화상자에서 [다시 불러오기(편집 버림)]를 눌렀을 때. 편집을 모두 버리고
     /// 디스크에서 다시 읽는다. 읽지 못하면 세션은 그대로이고 알림을 띄운다.
     /// 충돌 대화상자가 열려 있지 않으면 아무것도 하지 않는다.
-    pub fn reload_after_conflict(&mut self) {
-        if self.dialog != Some(Dialog::Conflict) {
+    pub fn reload_after_conflict(&mut self, snapshot: EditorSnapshot) {
+        if self.dialog != Some(Dialog::Conflict)
+            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
+            || snapshot.uncommitted
+        {
             return;
         }
         self.dialog = None;

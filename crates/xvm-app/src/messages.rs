@@ -5,7 +5,7 @@ use std::path::Path;
 
 use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError, ValueType};
 use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
-use xvm_store::{SaveError, StoreError};
+use xvm_store::{BootFileProblem, SaveError, StoreError};
 
 use crate::env::EnvError;
 use crate::i18n::Catalog;
@@ -85,7 +85,7 @@ pub fn save_result(cat: &Catalog, file: &str, r: &FileSaveResult) -> String {
             ..
         } => {
             let detail = match reason {
-                SaveFailReason::NotLoaded => cat.fmt("save_not_loaded", file_arg),
+                SaveFailReason::NotLoaded => cat.ui("save_not_loaded").to_string(),
                 SaveFailReason::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
                 SaveFailReason::Io { rel, os } => save_io(cat, rel, os, *original_untouched),
                 SaveFailReason::Store { source } => store_error(cat, source),
@@ -158,7 +158,26 @@ fn store_error(cat: &Catalog, e: &StoreError) -> String {
         StoreError::InvalidProfileName(name) => {
             cat.fmt("store_invalid_profile_name", &[("name", name)])
         }
-        StoreError::BadBootFile(detail) => cat.fmt("store_bad_boot_file", &[("detail", detail)]),
+        StoreError::BadBootFile(problem) => {
+            let detail = match problem {
+                BootFileProblem::NotUtf8 => Cow::Borrowed(cat.ui("boot_not_utf8")),
+                BootFileProblem::Lex(source) => {
+                    Cow::Owned(cat.fmt("boot_lex", &[("detail", source)]))
+                }
+                BootFileProblem::Macro(source) => {
+                    Cow::Owned(cat.fmt("boot_macro", &[("detail", source)]))
+                }
+                BootFileProblem::NoString => Cow::Borrowed(cat.ui("boot_no_string")),
+                BootFileProblem::Unclosed => Cow::Borrowed(cat.ui("boot_unclosed")),
+                BootFileProblem::NotProfilePath(path) => {
+                    Cow::Owned(cat.fmt("boot_not_profile_path", &[("detail", path)]))
+                }
+                BootFileProblem::SwitchCheck(source) => {
+                    Cow::Owned(cat.fmt("boot_switch_check", &[("detail", source)]))
+                }
+            };
+            cat.fmt("store_bad_boot_file", &[("detail", &detail)])
+        }
         StoreError::BackupInsideRoot(path) => cat.fmt(
             "store_backup_inside_root",
             &[("path", &path.to_string_lossy())],
@@ -239,6 +258,10 @@ pub fn env_error(cat: &Catalog, e: &EnvError) -> String {
         EnvError::BadRoot { path, value } => cat.fmt(
             "env_bad_root",
             &[("path", &path.to_string_lossy()), ("value", value)],
+        ),
+        EnvError::BaseInsideRoot { base, .. } => with_untouched(
+            cat,
+            &cat.fmt("env_base_inside_root", &[("base", &base.to_string_lossy())]),
         ),
         EnvError::MissingRoot(path) => {
             cat.fmt("env_missing_root", &[("path", &path.to_string_lossy())])

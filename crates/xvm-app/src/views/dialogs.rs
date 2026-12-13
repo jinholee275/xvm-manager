@@ -82,7 +82,14 @@ impl MainView {
                             .danger()
                             .label(cat.ui("button_reload_discard"))
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.state.reload_after_conflict();
+                                if this.state.dialog != Some(Dialog::Conflict) {
+                                    return;
+                                }
+                                // 대화상자에 막혀 미뤘던 편집도 다시 읽기 전에 확정한다.
+                                let dialog = this.state.dialog.take();
+                                let snapshot = this.commit_before_dialog(window, cx);
+                                this.state.dialog = dialog;
+                                this.state.reload_after_conflict(snapshot);
                                 this.after_change(window, cx);
                             })),
                     )

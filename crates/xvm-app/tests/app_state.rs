@@ -139,7 +139,7 @@ fn row_help_is_reused_until_language_or_session_changes() {
     let english = help(&mut app);
     assert_eq!(&*english, "Shows damage dealt to your own vehicle.");
     app.dialog = Some(Dialog::Conflict);
-    app.reload_after_conflict();
+    app.reload_after_conflict(snap(false, true, false));
     app.select_file("hitLog.xc");
     let reloaded = help(&mut app);
     assert_eq!(reloaded, english);
@@ -477,15 +477,15 @@ fn set_value_error_goes_to_toast() {
 #[test]
 fn profile_switch_request() {
     let (_tmp, _src, mut app) = open_app();
-    app.request_profile_switch("default");
+    app.request_profile_switch("default", snap(false, true, false));
     assert_eq!(app.dialog, None);
-    app.request_profile_switch("other");
+    app.request_profile_switch("other", snap(false, true, false));
     assert_eq!(app.dialog, Some(Dialog::SwitchProfile("other".into())));
 
     app.dialog = None;
     app.select_file("hangar.xc");
     app.set_value(&p("hangar.showBuyPremiumButton"), NewValue::Bool(false));
-    app.request_profile_switch("other");
+    app.request_profile_switch("other", snap(false, true, false));
     assert_eq!(app.dialog, None);
     assert_eq!(
         app.toast.as_deref(),
@@ -884,7 +884,7 @@ fn reload_after_conflict_discards_edits_and_resets_view() {
     assert_eq!(app.dialog, Some(Dialog::Conflict));
     let generation = app.view_generation;
 
-    app.reload_after_conflict();
+    app.reload_after_conflict(snap(false, true, false));
 
     assert_eq!(app.dialog, None);
     assert_eq!(app.pending_count(), 0);
@@ -913,7 +913,7 @@ fn switch_prompt_text() {
 fn switch_dirty_shows_toast_without_dialog() {
     let (_tmp, _src, mut app) = open_app_with_alt();
     edit_premium(&mut app);
-    app.request_profile_switch("alt");
+    app.request_profile_switch("alt", snap(false, true, false));
     assert_eq!(app.dialog, None);
     assert_eq!(
         app.toast.as_deref(),
@@ -932,7 +932,7 @@ fn switch_clean_confirms_and_changes_profile() {
     let generation = app.view_generation;
     let backups_before = backup_dirs(&app).len();
 
-    app.request_profile_switch("alt");
+    app.request_profile_switch("alt", snap(false, true, false));
     assert_eq!(app.dialog, Some(Dialog::SwitchProfile("alt".into())));
     app.confirm_switch();
 
@@ -967,7 +967,7 @@ fn profile_switch_rebuilds_row_help_cache() {
     };
     let before = help(&mut app);
 
-    app.request_profile_switch("alt");
+    app.request_profile_switch("alt", snap(false, true, false));
     app.confirm_switch();
 
     assert_eq!(app.session.as_ref().unwrap().profile(), "alt");
@@ -980,7 +980,7 @@ fn profile_switch_rebuilds_row_help_cache() {
 #[test]
 fn switch_unknown_profile_keeps_session() {
     let (_tmp, _src, mut app) = open_app_with_alt();
-    app.request_profile_switch("nope");
+    app.request_profile_switch("nope", snap(false, true, false));
     app.confirm_switch();
     assert_eq!(app.dialog, None);
     assert_eq!(app.session.as_ref().unwrap().profile(), "default");
@@ -1007,7 +1007,7 @@ fn switch_backup_incomplete_keeps_switch_and_warns() {
 #[test]
 fn cancel_switch_keeps_profile() {
     let (_tmp, _src, mut app) = open_app_with_alt();
-    app.request_profile_switch("alt");
+    app.request_profile_switch("alt", snap(false, true, false));
     app.cancel_dialog();
     assert_eq!(app.dialog, None);
     assert_eq!(app.session.as_ref().unwrap().profile(), "default");
@@ -1039,6 +1039,122 @@ fn snap(composing: bool, commit_ok: bool, uncommitted: bool) -> EditorSnapshot {
         commit_ok,
         uncommitted,
     }
+}
+
+#[test]
+fn prefs_not_written_when_base_inside_root() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().to_path_buf();
+    let base = root.join("home");
+    let paths = AppPaths::new(base.clone());
+    let error = EnvError::BaseInsideRoot { base, root };
+    let mut app = AppState::failed(&error, paths.clone(), RunMode::Sandbox);
+
+    app.set_language(Lang::En);
+    assert_eq!(app.lang, Lang::En);
+    assert!(!paths.config_file.exists());
+    assert!(
+        app.take_toast()
+            .unwrap()
+            .contains("Changes apply only for this session.")
+    );
+    app.set_theme(ThemePref::Dark);
+    assert_eq!(app.theme, ThemePref::Dark);
+    assert!(!paths.base.exists());
+    assert!(app.take_toast().is_some());
+}
+
+#[test]
+fn prefs_not_written_when_config_cannot_be_read() {
+    let tmp = TempDir::new().unwrap();
+    let paths = AppPaths::new(tmp.path().to_path_buf());
+    // TOML 자체는 유효하지만 앱 설정으로는 해석할 수 없다.
+    let original = "root = false\n";
+    fs::write(&paths.config_file, original).unwrap();
+    let mut app = AppState::open(paths.clone(), &[], true);
+
+    app.set_language(Lang::En);
+    assert_eq!(fs::read_to_string(paths.config_file).unwrap(), original);
+    assert!(
+        app.take_toast()
+            .unwrap()
+            .contains("Changes apply only for this session.")
+    );
+}
+
+#[test]
+fn prefs_not_written_when_config_root_is_invalid() {
+    let tmp = TempDir::new().unwrap();
+    let paths = AppPaths::new(tmp.path().to_path_buf());
+    let original = b"root = 'relative/xvm'\r\n";
+    fs::write(&paths.config_file, original).unwrap();
+    assert!(matches!(
+        AppConfig::load(&paths.config_file),
+        Err(EnvError::BadRoot { .. })
+    ));
+    let mut app = AppState::open(paths.clone(), &[], true);
+
+    app.set_language(Lang::En);
+    app.set_theme(ThemePref::Dark);
+    assert_eq!(fs::read(paths.config_file).unwrap(), original);
+    assert!(
+        app.take_toast()
+            .unwrap()
+            .contains("Changes apply only for this session.")
+    );
+}
+
+#[test]
+fn pending_input_committed_before_profile_switch() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let ty = ValueType::Number { quoted: false };
+    app.request_profile_switch("alt", snap(true, true, true));
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 0);
+
+    // 뷰는 입력을 확정한 결과를 스냅샷으로 전한다.
+    let outcome = app.commit_input_at("hangar.xc", &alpha, ty, "55");
+    app.request_profile_switch("alt", snap(false, outcome.ok(), false));
+
+    assert_eq!(
+        app.current_display("hangar.xc", &alpha).as_deref(),
+        Some("55")
+    );
+    assert_eq!(app.pending_count(), 1);
+    assert_eq!(app.dialog, None);
+    assert_eq!(
+        app.take_toast(),
+        Some(messages::session_error(
+            Catalog::get(Lang::Ko),
+            &SessionError::Dirty
+        ))
+    );
+}
+
+#[test]
+fn pending_input_committed_before_reload() {
+    let (_tmp, _src, mut app) = open_app();
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let ty = ValueType::Number { quoted: false };
+    app.dialog = Some(Dialog::Conflict);
+    app.reload_after_conflict(snap(true, true, true));
+    assert_eq!(app.dialog, Some(Dialog::Conflict));
+    app.reload_after_conflict(snap(false, false, true));
+    assert_eq!(app.dialog, Some(Dialog::Conflict));
+
+    // 뷰는 충돌 대화상자 상태를 잠시 꺼내 입력을 확정한다.
+    let dialog = app.dialog.take();
+    let outcome = app.commit_input_at("hangar.xc", &alpha, ty, "55");
+    app.dialog = dialog;
+    assert_eq!(app.pending_count(), 1);
+    app.reload_after_conflict(snap(false, outcome.ok(), false));
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.current_display("hangar.xc", &alpha).as_deref(),
+        Some("70")
+    );
 }
 
 #[test]
@@ -1220,13 +1336,13 @@ fn reload_after_conflict_ignored_without_conflict_dialog() {
     edit_premium(&mut app);
     let generation = app.view_generation;
 
-    app.reload_after_conflict();
+    app.reload_after_conflict(snap(false, true, false));
     assert_eq!(app.pending_count(), 1);
     assert_eq!(app.view_generation, generation);
 
     app.open_diff_preview();
     assert_eq!(app.dialog, Some(Dialog::DiffPreview));
-    app.reload_after_conflict();
+    app.reload_after_conflict(snap(false, true, false));
     assert_eq!(app.dialog, Some(Dialog::DiffPreview));
     assert_eq!(app.pending_count(), 1);
     assert_eq!(app.view_generation, generation);

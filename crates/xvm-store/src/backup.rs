@@ -312,6 +312,7 @@ impl BackupStore {
     }
 
     /// 타임스탬프 백업을 시작한다. 복원 백업에는 원본 백업 이름을 기록한다.
+    /// `Initial`은 `Save`로 기록된다.
     pub fn begin_with_kind(
         &self,
         root: &XvmRoot,

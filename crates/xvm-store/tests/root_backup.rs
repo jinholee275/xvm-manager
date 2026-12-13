@@ -218,7 +218,12 @@ fn backup_dir_inside_root_is_rejected() {
     let (_t, p) = temp_xvm();
     let root = XvmRoot::open(&p).unwrap();
     // 아직 없는 폴더(가장 가까운 상위가 루트), 루트 자신, 루트 안의 기존 폴더 모두 거부한다.
-    for dir in [p.join("bk"), p.join("bk/deeper"), p.clone(), p.join("default")] {
+    for dir in [
+        p.join("bk"),
+        p.join("bk/deeper"),
+        p.clone(),
+        p.join("default"),
+    ] {
         let store = BackupStore::new(dir.clone());
         assert!(
             matches!(

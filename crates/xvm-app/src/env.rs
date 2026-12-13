@@ -1,6 +1,6 @@
 //! 경로, 설정, 실행 모드, 로그 초기화. GPUI에 의존하지 않는다.
 //! XVM 루트에는 쓰지 않는다. 샌드박스 복사는 앱 데이터 폴더에만 쓴다.
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use thiserror::Error;
 
@@ -18,6 +18,8 @@ pub enum EnvError {
     BadConfig { path: PathBuf, message: String },
     #[error("Invalid config at {path}: root must be a non-empty absolute path: '{value}'")]
     BadRoot { path: PathBuf, value: String },
+    #[error("App data folder is inside the XVM folder: {base} (XVM root: {root})")]
+    BaseInsideRoot { base: PathBuf, root: PathBuf },
     #[error("xvm.xc not found in XVM root: {0}")]
     MissingRoot(PathBuf),
     #[error("File operation failed at {path}: {source}")]
@@ -69,6 +71,54 @@ impl AppPaths {
             RunMode::Sandbox => self.base.join("sandbox").join("backups"),
         }
     }
+}
+
+/// base가 XVM 루트(루트 자신 포함) 밖에 있는지 읽기 전용으로 확인한다.
+pub fn check_base_outside_root(base: &Path, root: &Path) -> Result<(), EnvError> {
+    let normalized_base = normalize_location(base)?;
+    let normalized_root = normalize_location(root)?;
+    let inside_root = if cfg!(windows) {
+        let mut base_components = normalized_base.components();
+        normalized_root.components().all(|root| {
+            base_components.next().is_some_and(|base| {
+                base.as_os_str().to_string_lossy().to_lowercase()
+                    == root.as_os_str().to_string_lossy().to_lowercase()
+            })
+        })
+    } else {
+        normalized_base.starts_with(&normalized_root)
+    };
+    if inside_root {
+        return Err(EnvError::BaseInsideRoot {
+            base: base.to_path_buf(),
+            root: root.to_path_buf(),
+        });
+    }
+    Ok(())
+}
+
+/// 백업 폴더 검사와 같이 존재하는 상위 폴더를 정규화한 뒤 없는 부분을 붙인다.
+fn normalize_location(path: &Path) -> Result<PathBuf, EnvError> {
+    let absolute = std::path::absolute(path).map_err(io_err(path))?;
+    let mut ancestor = absolute.as_path();
+    while std::fs::symlink_metadata(ancestor).is_err() {
+        let Some(parent) = ancestor.parent() else {
+            break;
+        };
+        ancestor = parent;
+    }
+    let mut full = std::fs::canonicalize(ancestor).map_err(io_err(ancestor))?;
+    let rest = absolute.strip_prefix(ancestor).unwrap_or(Path::new(""));
+    for component in rest.components() {
+        match component {
+            Component::ParentDir => {
+                full.pop();
+            }
+            Component::Normal(name) => full.push(name),
+            _ => {}
+        }
+    }
+    Ok(full)
 }
 
 #[derive(serde::Deserialize)]
@@ -273,6 +323,36 @@ pub fn init_logging(
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn base_inside_root_is_rejected() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("xvm");
+        std::fs::create_dir(&root).unwrap();
+        let base = root.join("sub");
+        assert!(matches!(
+            check_base_outside_root(&base, &root),
+            Err(EnvError::BaseInsideRoot { base: rejected, root: xvm })
+                if rejected == base && xvm == root
+        ));
+    }
+
+    #[test]
+    fn base_equal_root_is_rejected() {
+        let tmp = TempDir::new().unwrap();
+        assert!(matches!(
+            check_base_outside_root(tmp.path(), tmp.path()),
+            Err(EnvError::BaseInsideRoot { .. })
+        ));
+    }
+
+    #[test]
+    fn base_outside_root_is_ok() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("xvm");
+        std::fs::create_dir(&root).unwrap();
+        assert!(check_base_outside_root(&tmp.path().join("home"), &root).is_ok());
+    }
 
     fn copy_dir(src: &Path, dst: &Path) {
         std::fs::create_dir_all(dst).unwrap();

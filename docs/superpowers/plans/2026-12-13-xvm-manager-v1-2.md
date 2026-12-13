@@ -242,7 +242,7 @@
   - `boot_not_utf8`, `boot_lex`, `boot_macro`, `boot_no_string`, `boot_unclosed`, `boot_not_profile_path`, `boot_switch_check`. 원문 상세는 `{detail}`로 받는다.
 - 다듬기 8: `save_not_loaded`의 5개 언어 문구에서 `{file}`을 뺀다. 파일 이름은 앞머리에만 남긴다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
   - `base_inside_root_is_rejected`: `root=T/xvm`, `base=T/xvm/sub`(없는 경로)면 `Err(BaseInsideRoot)`다.
   - `base_equal_root_is_rejected`
   - `base_outside_root_is_ok`: `base=T/home`이면 `Ok`다.
@@ -252,10 +252,10 @@
   - `prefs_not_written_when_base_inside_root`: `failed(BaseInsideRoot..)` 상태에서 `set_language(En)` 뒤 config 파일이 생기지 않고, 토스트가 있다.
   - `pending_input_committed_before_profile_switch`: 보류 입력이 있는 스냅샷으로 전환을 요청하면, 값이 먼저 기록되어 `pending_count()==1`이다. 전환 대화상자 대신 Dirty 알림이 뜬다.
   - `pending_input_committed_before_reload`
-- [ ] **Step 2:** 테스트가 실패하는지 확인한다.
-- [ ] **Step 3:** 구현한다. `root_backup.rs`는 `cargo fmt`만 한다. AGENTS.md 확인 명령에 `cargo fmt --all -- --check`를 더한다.
-- [ ] **Step 4:** 세 확인 명령이 모두 통과한다.
-- [ ] **Step 5:** 커밋한다. `fix: 시작 위치 검사·xvm.xc 오류 다국어화·보류 입력 확정`
+- [x] **Step 2:** 테스트가 실패하는지 확인한다.
+- [x] **Step 3:** 구현한다. `root_backup.rs`는 `cargo fmt`만 한다. AGENTS.md 확인 명령에 `cargo fmt --all -- --check`를 더한다.
+- [x] **Step 4:** 세 확인 명령이 모두 통과한다.
+- [x] **Step 5:** 커밋한다. `fix: 시작 위치 검사·xvm.xc 오류 다국어화·보류 입력 확정`
 
 ### Task 4: 화면 다듬기(다듬기 2, 3, 5, 6, 9, 11)
 

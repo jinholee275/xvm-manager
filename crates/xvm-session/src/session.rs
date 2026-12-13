@@ -8,7 +8,8 @@ use xc_core::{
     Workspace, classify, encode_value, extract, parse,
 };
 use xvm_store::{
-    BackupStore, Fingerprint, StoreError, XvmRoot, active_profile, read_with_fingerprint,
+    BackupStore, BootFileProblem, Fingerprint, StoreError, XvmRoot, active_profile,
+    read_with_fingerprint,
 };
 
 use crate::SessionError;
@@ -103,7 +104,7 @@ impl Loaded {
 pub(crate) fn read_active_profile(root: &XvmRoot) -> Result<String, SessionError> {
     let (bytes, _) = read_with_fingerprint(root, BOOT_FILE)?;
     let boot =
-        String::from_utf8(bytes).map_err(|_| StoreError::BadBootFile("UTF-8이 아닙니다".into()))?;
+        String::from_utf8(bytes).map_err(|_| StoreError::BadBootFile(BootFileProblem::NotUtf8))?;
     Ok(active_profile(&boot)?)
 }
 

@@ -433,8 +433,8 @@ impl MainView {
         outcome
     }
 
-    /// 대화상자를 열거나 창을 닫기 직전에 부른다. 포커스된 입력창의 글자와 열린 색상 선택기의
-    /// 고른 색을 지금 확정하고, 그 뒤의 편집기 상태를 돌려준다. 조합 중인 입력은 건드리지 않는다.
+    /// 대화상자나 창 상태를 바꾸기 전에 보류한 입력과 색을 확정한다. 조합 중인 입력은
+    /// 건드리지 않고, 확정 후의 편집기 상태를 돌려준다.
     pub(super) fn commit_before_dialog(
         &mut self,
         window: &mut Window,
@@ -443,34 +443,43 @@ impl MainView {
         let mut composing = false;
         let mut commit_ok = true;
 
-        let focused = self.editors.map.iter().find_map(|(k, ed)| match ed {
-            Editor::Input(i) if i.state.focus_handle(cx).is_focused(window) => {
-                Some((k.clone(), i.ty, i.state.clone(), i.buffer.clone()))
-            }
-            _ => None,
-        });
-        if let Some((key, ty, state, buffer)) = focused {
+        let inputs: Vec<_> = self
+            .editors
+            .map
+            .iter()
+            .filter_map(|(k, ed)| match ed {
+                Editor::Input(i) => {
+                    let input = i.state.read(cx);
+                    let needs_commit = i.deferred || input.value() != i.buffer;
+                    let focused = i.state.focus_handle(cx).is_focused(window);
+                    (needs_commit || focused)
+                        .then(|| (k.clone(), i.ty, i.state.clone(), needs_commit))
+                }
+                _ => None,
+            })
+            .collect();
+        for (key, ty, state, needs_commit) in inputs {
             let input = state.read(cx);
             let value = input.value();
             if input.is_composing() {
                 composing = true;
-            } else if value != buffer {
+            } else if needs_commit {
                 let outcome = self.state.commit_input_at(&key.0, &key.1, ty, &value);
                 commit_ok &= outcome.ok();
                 self.after_input_commit(&key, &state, outcome, window, cx);
             }
         }
 
-        let open_colors: Vec<(EditorKey, Hsla)> = self
+        let pending_colors: Vec<(EditorKey, Hsla)> = self
             .editors
             .map
             .iter()
             .filter_map(|(k, ed)| match ed {
-                Editor::Color(c) if c.state.read(cx).is_open() => c.pending.map(|p| (k.clone(), p)),
+                Editor::Color(c) => c.pending.map(|p| (k.clone(), p)),
                 _ => None,
             })
             .collect();
-        for (key, color) in open_colors {
+        for (key, color) in pending_colors {
             commit_ok &= self.commit_color_value(&key, color).ok();
         }
 

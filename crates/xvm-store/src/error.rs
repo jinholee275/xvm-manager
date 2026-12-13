@@ -3,6 +3,31 @@ use std::path::PathBuf;
 
 use crate::save::SaveError;
 
+/// xvm.xc를 읽거나 프로필 전환 결과를 확인하지 못한 이유.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BootFileProblem {
+    NotUtf8,
+    Lex(String),
+    Macro(String),
+    NoString,
+    Unclosed,
+    NotProfilePath(String),
+    SwitchCheck(String),
+}
+
+impl std::fmt::Display for BootFileProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotUtf8 => f.write_str("UTF-8이 아닙니다"),
+            Self::Lex(detail) | Self::Macro(detail) => f.write_str(detail),
+            Self::NoString => f.write_str("매크로에 문자열이 없습니다"),
+            Self::Unclosed => f.write_str("문자열이 닫히지 않았습니다"),
+            Self::NotProfilePath(path) => write!(f, "프로필 경로가 아닙니다: {path}"),
+            Self::SwitchCheck(why) => write!(f, "프로필 전환 결과를 확인하지 못했습니다: {why}"),
+        }
+    }
+}
+
 /// 저장소 계층 오류.
 #[derive(thiserror::Error, Debug)]
 pub enum StoreError {
@@ -24,7 +49,7 @@ pub enum StoreError {
     #[error("올바르지 않은 프로필 이름입니다: {0}")]
     InvalidProfileName(String),
     #[error("xvm.xc를 해석할 수 없습니다: {0}")]
-    BadBootFile(String),
+    BadBootFile(BootFileProblem),
     #[error("{0}")]
     Save(Box<SaveError>),
     #[error("백업 폴더가 XVM 폴더 안에 있어 사용할 수 없습니다: {0}")]

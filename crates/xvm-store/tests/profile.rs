@@ -7,8 +7,36 @@ use std::fs;
 use common::temp_xvm;
 use tempfile::TempDir;
 use xvm_store::{
-    BackupStore, StoreError, XvmRoot, active_profile, list_profiles, plan_switch, switch_profile,
+    BackupStore, BootFileProblem, StoreError, XvmRoot, active_profile, list_profiles, plan_switch,
+    switch_profile,
 };
+
+#[test]
+fn boot_file_problem_display_unchanged() {
+    for (problem, old_detail) in [
+        (BootFileProblem::NotUtf8, "UTF-8이 아닙니다"),
+        (BootFileProblem::Lex("렉서 원문".into()), "렉서 원문"),
+        (
+            BootFileProblem::Macro("매크로 파서 원문".into()),
+            "매크로 파서 원문",
+        ),
+        (BootFileProblem::NoString, "매크로에 문자열이 없습니다"),
+        (BootFileProblem::Unclosed, "문자열이 닫히지 않았습니다"),
+        (
+            BootFileProblem::NotProfilePath("other.xc".into()),
+            "프로필 경로가 아닙니다: other.xc",
+        ),
+        (
+            BootFileProblem::SwitchCheck("활성 프로필이 목표와 다릅니다".into()),
+            "프로필 전환 결과를 확인하지 못했습니다: 활성 프로필이 목표와 다릅니다",
+        ),
+    ] {
+        assert_eq!(
+            StoreError::BadBootFile(problem).to_string(),
+            format!("xvm.xc를 해석할 수 없습니다: {old_detail}")
+        );
+    }
+}
 
 fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
     fs::create_dir_all(to).unwrap();
