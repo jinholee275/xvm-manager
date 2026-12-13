@@ -265,6 +265,7 @@ impl Filter {
                 for (key, source) in inherited_sources(workspace, &file.name, &path) {
                     let inherited_path = path.child(Seg::Key(key.clone()));
                     if matches(&key)
+                        || source_comment(session, &source).is_some_and(matches)
                         || help.matches(&inherited_path, &query)
                         || value_matches(&inherited_preview(cat, workspace, &source))
                     {
@@ -507,12 +508,7 @@ impl Builder<'_> {
                 path,
                 depth,
                 label: key,
-                description: self
-                    .session
-                    .files()
-                    .find(|file| file.name == source.file)
-                    .and_then(|file| file.descriptions.by_path.get(&source.path))
-                    .cloned(),
+                description: source_comment(self.session, &source).map(str::to_owned),
                 kind: RowKind::Inherited { source, preview },
                 usages: 0,
             });
@@ -522,6 +518,16 @@ impl Builder<'_> {
 
 fn has_ref(node: &Node) -> bool {
     matches!(&node.value, Value::Object(members) if members.iter().any(|member| member.key == REF_KEY))
+}
+
+fn source_comment<'a>(session: &'a Session, source: &Location) -> Option<&'a str> {
+    session
+        .files()
+        .find(|file| file.name == source.file)?
+        .descriptions
+        .by_path
+        .get(&source.path)
+        .map(String::as_str)
 }
 
 fn inherited_preview(cat: &Catalog, workspace: &Workspace, source: &Location) -> String {

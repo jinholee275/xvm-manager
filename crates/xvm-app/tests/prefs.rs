@@ -55,7 +55,7 @@ fn save_keeps_root_and_comments() {
         format!("# 내 설정\n{ROOT}  # 경로\ntheme  = 'light' # 테마\n[extra]\nsaved = true\n");
     fs::write(&path, original).unwrap();
 
-    save_prefs(&path, ThemePref::Dark, Lang::En).unwrap();
+    save_prefs(&path, ThemePref::Dark, Some(Lang::En)).unwrap();
 
     let text = fs::read_to_string(&path).unwrap();
     assert!(text.contains(&format!("# 내 설정\n{ROOT}  # 경로\n")));
@@ -72,7 +72,7 @@ fn save_keeps_bom_and_crlf() {
     let path = tmp.path().join("config.toml");
     fs::write(&path, format!("\u{feff}# 설정\r\n{ROOT}\r\n")).unwrap();
 
-    save_prefs(&path, ThemePref::Dark, Lang::En).unwrap();
+    save_prefs(&path, ThemePref::Dark, Some(Lang::En)).unwrap();
 
     let text = fs::read_to_string(&path).unwrap();
     assert_eq!(
@@ -87,7 +87,7 @@ fn save_creates_missing_file() {
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("data").join("config.toml");
 
-    save_prefs(&path, ThemePref::Light, Lang::Ko).unwrap();
+    save_prefs(&path, ThemePref::Light, Some(Lang::Ko)).unwrap();
 
     let text = fs::read_to_string(&path).unwrap();
     let table: toml::Table = toml::from_str(&text).unwrap();
@@ -104,7 +104,7 @@ fn save_refuses_unparseable_file() {
     fs::write(&path, original).unwrap();
 
     assert!(matches!(
-        save_prefs(&path, ThemePref::Dark, Lang::En),
+        save_prefs(&path, ThemePref::Dark, Some(Lang::En)),
         Err(PrefsError::Parse { .. })
     ));
     assert_eq!(fs::read(&path).unwrap(), original);
@@ -122,7 +122,7 @@ fn save_to_readonly_file_errors_without_panic() {
     readonly.set_readonly(true);
     fs::set_permissions(&path, readonly).unwrap();
 
-    let result = save_prefs(&path, ThemePref::Dark, Lang::En);
+    let result = save_prefs(&path, ThemePref::Dark, Some(Lang::En));
     fs::set_permissions(&path, writable).unwrap();
 
     assert!(matches!(result, Err(PrefsError::Io { .. })));

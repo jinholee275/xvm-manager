@@ -186,6 +186,7 @@ pub struct AppState {
     pub paths: AppPaths,
     pub config_path: PathBuf,
     pub lang: Lang,
+    language_is_explicit: bool,
     pub theme: ThemePref,
     /// 열린 XVM 루트(샌드박스면 샌드박스 경로). 프로필 목록을 읽을 때 쓴다.
     pub root: Option<PathBuf>,
@@ -228,6 +229,7 @@ impl AppState {
         let mut app = AppState::empty(paths, expected_mode(args, debug_build), lang);
         match config.map_err(OpenError::from).and_then(|config| {
             app.theme = config.theme;
+            app.language_is_explicit = config.language.is_some();
             open_session(&app.paths, &config, args, debug_build)
         }) {
             Ok((root, mode, session)) => {
@@ -263,6 +265,7 @@ impl AppState {
             config_path: paths.config_file.clone(),
             paths,
             lang,
+            language_is_explicit: false,
             theme: ThemePref::default(),
             root: None,
             profiles: Vec::new(),
@@ -296,6 +299,7 @@ impl AppState {
 
     pub fn set_language(&mut self, lang: Lang) {
         self.lang = lang;
+        self.language_is_explicit = true;
         self.persist_preferences();
     }
 
@@ -305,7 +309,8 @@ impl AppState {
     }
 
     fn persist_preferences(&mut self) {
-        if let Err(error) = save_prefs(&self.config_path, self.theme, self.lang) {
+        let language = self.language_is_explicit.then_some(self.lang);
+        if let Err(error) = save_prefs(&self.config_path, self.theme, language) {
             self.toast = Some(messages::prefs_save_failed(self.cat(), &error));
         }
     }

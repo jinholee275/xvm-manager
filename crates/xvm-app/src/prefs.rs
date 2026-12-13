@@ -49,7 +49,11 @@ pub enum PrefsError {
     Parse { path: PathBuf, message: String },
 }
 
-pub fn save_prefs(config_path: &Path, theme: ThemePref, lang: Lang) -> Result<(), PrefsError> {
+pub fn save_prefs(
+    config_path: &Path,
+    theme: ThemePref,
+    language: Option<Lang>,
+) -> Result<(), PrefsError> {
     let io_error = |source| PrefsError::Io {
         path: config_path.to_path_buf(),
         source,
@@ -68,7 +72,9 @@ pub fn save_prefs(config_path: &Path, theme: ThemePref, lang: Lang) -> Result<()
             message: error.to_string(),
         })?;
     set_preference(&mut doc["theme"], theme.code());
-    set_preference(&mut doc["language"], lang.code());
+    if let Some(lang) = language {
+        set_preference(&mut doc["language"], lang.code());
+    }
 
     let parent = config_path
         .parent()

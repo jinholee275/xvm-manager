@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, ValueType};
@@ -164,6 +164,10 @@ fn fully_expanded_vehicle_names_filter_timing() {
     let start = Instant::now();
     let filtered = app.file_view();
     let elapsed = start.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(500),
+        "vehicleNames.xc 필터에 {elapsed:?} 걸렸습니다"
+    );
     let Some(FileView::Rows(matches)) = filtered else {
         panic!("expected filtered rows");
     };
@@ -348,6 +352,31 @@ fn set_theme_persists() {
     app.set_theme(ThemePref::Dark);
     let config = AppConfig::load(&app.paths.config_file).unwrap();
     assert_eq!(config.theme, ThemePref::Dark);
+    assert_eq!(config.language, Some(Lang::Ko));
+}
+
+#[test]
+fn set_theme_does_not_pin_detected_language() {
+    let (_tmp, src, paths) = home_with(|_| {});
+    fs::write(&paths.config_file, format!("root = '{}'\n", src.display())).unwrap();
+    let mut app = AppState::open(paths.clone(), &[], true);
+    let detected = detect_system_lang(sys_locale::get_locale().as_deref());
+    assert_eq!(app.lang, detected);
+
+    app.set_theme(ThemePref::Dark);
+
+    let config = AppConfig::load(&paths.config_file).unwrap();
+    assert_eq!(config.theme, ThemePref::Dark);
+    assert_eq!(config.language, None);
+    let saved = fs::read_to_string(&paths.config_file).unwrap();
+    let document = saved.parse::<toml_edit::DocumentMut>().unwrap();
+    assert!(!document.contains_key("language"));
+
+    app.set_language(detected);
+    assert_eq!(
+        AppConfig::load(&paths.config_file).unwrap().language,
+        Some(detected)
+    );
 }
 
 #[cfg(windows)]
@@ -371,11 +400,13 @@ fn prefs_save_failure_shows_toast_and_applies() {
         toast.contains("Changes apply only for this session."),
         "{toast}"
     );
-    assert_eq!(
-        toast
-            .matches(Catalog::get(Lang::En).ui("untouched"))
-            .count(),
-        1
+    assert!(
+        toast.contains("The settings file was not changed."),
+        "{toast}"
+    );
+    assert!(
+        !toast.contains(Catalog::get(Lang::En).ui("untouched")),
+        "{toast}"
     );
     assert_eq!(AppConfig::load(&path).unwrap().theme, ThemePref::System);
 }
@@ -917,6 +948,33 @@ fn switch_clean_confirms_and_changes_profile() {
     let boot = fs::read_to_string(sandbox_file(&app, "xvm.xc")).unwrap();
     assert!(boot.contains("alt/@xvm.xc"), "{boot}");
     assert_eq!(fs::read(src.join("xvm.xc")).unwrap(), src_boot);
+}
+
+#[test]
+fn profile_switch_rebuilds_row_help_cache() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    let help = |app: &mut AppState| {
+        app.select_file("hitLog.xc");
+        app.filter = "showSelfDamage".into();
+        let Some(FileView::Rows(rows)) = app.file_view() else {
+            panic!("expected rows");
+        };
+        rows.into_iter()
+            .find(|row| row.path == p("hitLog.showSelfDamage"))
+            .unwrap()
+            .help
+            .unwrap()
+    };
+    let before = help(&mut app);
+
+    app.request_profile_switch("alt");
+    app.confirm_switch();
+
+    assert_eq!(app.session.as_ref().unwrap().profile(), "alt");
+    let after = help(&mut app);
+    assert_eq!(before, after);
+    assert!(!Arc::ptr_eq(&before, &after));
+    assert!(Arc::ptr_eq(&after, &help(&mut app)));
 }
 
 #[test]

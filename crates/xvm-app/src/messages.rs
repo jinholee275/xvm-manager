@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError};
+use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError, ValueType};
 use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
 use xvm_store::{SaveError, StoreError};
 
@@ -19,8 +19,7 @@ fn with_untouched(cat: &Catalog, msg: &str) -> String {
 }
 
 pub fn prefs_save_failed(cat: &Catalog, error: &PrefsError) -> String {
-    let message = cat.fmt("prefs_save_failed", &[("detail", &error.to_string())]);
-    with_untouched(cat, &message)
+    cat.fmt("prefs_save_failed", &[("detail", &error.to_string())])
 }
 
 pub fn resolve_error(cat: &Catalog, error: &ResolveError) -> String {
@@ -198,7 +197,7 @@ pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
             let detail = match inner {
                 EncodeError::TypeMismatch { expected } => cat.fmt(
                     "encode_type_mismatch",
-                    &[("expected", &format!("{expected:?}"))],
+                    &[("expected", value_type_label(cat, *expected))],
                 ),
                 EncodeError::InvalidNumber(value) => {
                     cat.fmt("encode_invalid_number", &[("value", value)])
@@ -215,6 +214,18 @@ pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
             &[("msg", &store_error(cat, source))],
         ),
     }
+}
+
+fn value_type_label(cat: &Catalog, value_type: ValueType) -> &str {
+    cat.ui(match value_type {
+        ValueType::Bool => "value_type_bool",
+        ValueType::Number { .. } => "value_type_number",
+        ValueType::Color => "value_type_color",
+        ValueType::Text => "value_type_string",
+        ValueType::Null => "value_type_null",
+        ValueType::Macro => "value_type_macro",
+        ValueType::Container => "value_type_container",
+    })
 }
 
 pub fn env_error(cat: &Catalog, e: &EnvError) -> String {
@@ -420,6 +431,31 @@ mod tests {
             let m = session_error(ko(), &e);
             assert!(!m.is_empty());
             assert!(!m.contains(UNTOUCHED), "{m}");
+        }
+    }
+
+    #[test]
+    fn session_encode_errors_use_korean_value_type_and_details() {
+        for (error, expected) in [
+            (
+                EncodeError::TypeMismatch {
+                    expected: ValueType::Bool,
+                },
+                "값의 유형이 올바르지 않습니다. 필요한 유형은 참/거짓입니다.",
+            ),
+            (
+                EncodeError::InvalidNumber("abc".into()),
+                "올바르지 않은 숫자입니다. 입력값은 abc입니다.",
+            ),
+            (
+                EncodeError::InvalidColor("xyz".into()),
+                "올바르지 않은 색상입니다. 입력값은 xyz입니다.",
+            ),
+        ] {
+            assert_eq!(
+                session_error(ko(), &SessionError::Encode(error)),
+                format!("입력한 값을 변환할 수 없습니다: {expected}")
+            );
         }
     }
 

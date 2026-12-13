@@ -136,6 +136,37 @@ fn inherited_row_help_uses_source() {
 }
 
 #[test]
+fn filter_matches_inherited_source_comment() {
+    let (_tmp, s) = open_with(|xvm| {
+        let profile = xvm.join("default");
+        fs::write(
+            profile.join("source.xc"),
+            "{\n  // Original source comment\n  \"setting\": true\n}",
+        )
+        .unwrap();
+        fs::write(
+            profile.join("target.xc"),
+            r#"{"group": {"$ref": {"file": "source.xc", "path": "."}}}"#,
+        )
+        .unwrap();
+    });
+    let path = p("group.setting");
+    let state = TreeState::default();
+    let by_key = rows_of(&s, "target.xc", &state, Some("setting"));
+    let inherited = find(&by_key, &path);
+    assert_eq!(
+        inherited.description.as_deref(),
+        Some("Original source comment")
+    );
+
+    let filtered = rows_of(&s, "target.xc", &state, Some("SOURCE COMMENT"));
+    assert!(matches!(
+        find(&filtered, &path).kind,
+        RowKind::Inherited { .. }
+    ));
+}
+
+#[test]
 fn filter_matches_help_text() {
     let (_tmp, s) = open();
     let rows = rows_of(
