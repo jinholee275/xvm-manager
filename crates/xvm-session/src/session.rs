@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use xc_core::{
-    Descriptions, Document, Location, NewValue, NodePath, ParseError, Semantic, Span, ValueType,
-    Workspace, classify, encode_value, extract, parse,
+    Descriptions, Document, Location, NewValue, NodePath, ParseError, Scalar, Semantic, Span,
+    Value, ValueType, Workspace, classify, encode_value, extract, parse,
 };
 use xvm_store::{
     BackupStore, BootFileProblem, Fingerprint, StoreError, XvmRoot, active_profile,
@@ -211,6 +211,65 @@ impl Session {
         &self.workspace
     }
 
+    /// 매크로가 가리키는 최종 스칼라의 현재 원문을 이 위치의 편집으로 기록한다.
+    pub fn detach_macro(&mut self, file: &str, path: &NodePath) -> Result<(), SessionError> {
+        let loc = Location {
+            file: file.to_string(),
+            path: path.clone(),
+        };
+        let not_editable = || SessionError::NotEditable(loc.clone());
+        let node = self
+            .workspace()
+            .docs
+            .get(file)
+            .and_then(|doc| doc.get(path))
+            .ok_or_else(not_editable)?;
+        let span = node.span;
+        if path.0.is_empty()
+            || !matches!(node.value, Value::Macro(_))
+            || self.pending.contains_key(&(file.to_string(), span))
+        {
+            return Err(not_editable());
+        }
+
+        let (target, node) = self.workspace().resolve(&loc).map_err(|_| not_editable())?;
+        if !matches!(
+            node.value,
+            Value::Scalar(Scalar::String(_) | Scalar::Number | Scalar::Bool(_))
+        ) {
+            return Err(not_editable());
+        }
+        let doc = self
+            .workspace()
+            .docs
+            .get(&target.file)
+            .ok_or_else(not_editable)?;
+        let text = self
+            .pending_text(&target.file, &target.path)
+            .unwrap_or_else(|| doc.text(node.span))
+            .to_string();
+        self.record_change(Change {
+            file: loc.file,
+            span,
+            path: loc.path,
+            before: None,
+            after: Some(text),
+        });
+        Ok(())
+    }
+
+    /// 원본은 매크로이고 풀어서 편집 중인 경로인지 확인한다.
+    pub fn is_detached(&self, file: &str, path: &NodePath) -> bool {
+        self.workspace()
+            .docs
+            .get(file)
+            .and_then(|doc| doc.get(path))
+            .is_some_and(|node| {
+                matches!(node.value, Value::Macro(_))
+                    && self.pending.contains_key(&(file.to_string(), node.span))
+            })
+    }
+
     /// `file`의 `path` 값을 바꾼다. 원문과 디스크는 건드리지 않고 pending 맵만 바꾼다.
     /// 매크로나 `$ref`를 따라가지 않으므로 상속 키는 `NoSuchPath`다.
     pub fn set_value(
@@ -234,27 +293,32 @@ impl Session {
         let node = doc
             .get(path)
             .ok_or_else(|| SessionError::NoSuchPath(loc()))?;
-        if matches!(
-            classify(doc, node),
-            ValueType::Macro | ValueType::Container | ValueType::Null
-        ) {
-            return Err(SessionError::NotEditable(loc()));
-        }
         let original = doc.text(node.span);
-        let new_text = encode_value(original, &new)?;
         let key = (file.to_string(), node.span);
-        let before = self.pending.get(&key).map(|p| p.text.clone());
-        if new_text == before.as_deref().unwrap_or(original) {
+        let before = self.pending.get(&key).map(|p| p.text.as_str());
+        let encoding_source = match (classify(doc, node), before) {
+            (ValueType::Macro, Some(text)) => text,
+            (ValueType::Macro | ValueType::Container | ValueType::Null, _) => {
+                return Err(SessionError::NotEditable(loc()));
+            }
+            _ => original,
+        };
+        let new_text = encode_value(encoding_source, &new)?;
+        if new_text == before.unwrap_or(original) {
             return Ok(());
         }
         let after = (new_text != original).then_some(new_text);
-        let change = Change {
-            file: file.to_string(),
+        self.record_change(Change {
+            file: key.0,
             span: node.span,
             path: path.clone(),
-            before,
+            before: before.map(str::to_owned),
             after,
-        };
+        });
+        Ok(())
+    }
+
+    fn record_change(&mut self, change: Change) {
         self.apply(
             &change.file,
             change.span,
@@ -263,7 +327,6 @@ impl Session {
         );
         self.undo.push(change);
         self.redo.clear();
-        Ok(())
     }
 
     /// pending 맵의 한 항목을 `text`로 맞춘다(`None`이면 지운다).

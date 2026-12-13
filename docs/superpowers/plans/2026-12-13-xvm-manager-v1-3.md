@@ -142,7 +142,7 @@
   - `save_one`: 편집 가운데 원본 노드가 `Value::Macro`인 경로를 모아 `verify_with_detached`에 넘긴다.
 - `classify`가 매크로를 `NotEditable`로 거절하는 기존 규칙은 풀리지 않은 경로에서 그대로다(`macro_and_container_not_editable` 테스트 유지).
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(fixture: 공식 `default`. 대상 예: `markersAliveNormal.xc`에서 `${"def.…"}`가 쓰인 색 경로 하나. 구현자가 고르고, 테스트 상단 상수로 둔다)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(fixture: 공식 `default`. 대상 예: `markersAliveNormal.xc`에서 `${"def.…"}`가 쓰인 색 경로 하나. 구현자가 고르고, 테스트 상단 상수로 둔다)
 
 ```rust
 #[test] fn detach_puts_target_token_as_pending()
@@ -162,10 +162,10 @@
 // 풀고 저장 → 새 파일 바이트 == 원본 바이트에서 매크로 토큰 구간만 대상 원문으로 바꾼 것, 백업 1건, 다시 로드 후 노드는 Scalar
 ```
 
-- [ ] **Step 2:** `cargo test -p xvm-session --test detaching` → FAIL
-- [ ] **Step 3:** 위 Interfaces대로 구현한다.
-- [ ] **Step 4:** `cargo test --workspace` PASS, clippy와 fmt 통과
-- [ ] **Step 5: 커밋** `feat(xvm-session): 매크로를 고정값으로 풀기`
+- [x] **Step 2:** `cargo test -p xvm-session --test detaching` → FAIL
+- [x] **Step 3:** 위 Interfaces대로 구현한다.
+- [x] **Step 4:** `cargo test --workspace` PASS, clippy와 fmt 통과
+- [x] **Step 5: 커밋** `feat(xvm-session): 매크로를 고정값으로 풀기`
 
 ### Task 3: 앱 — [고정값으로]
 

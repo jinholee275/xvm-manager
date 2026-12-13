@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use xc_core::{Edit, VerifyError, apply_edits, extract, verify};
+use xc_core::{Edit, Value, VerifyError, apply_edits, extract, verify_with_detached};
 use xvm_store::{BackupSession, SaveError, StoreError, save_file};
 
 use crate::SessionError;
@@ -151,9 +151,17 @@ impl Session {
                 new_text: p.text.clone(),
             })
             .collect();
+        let detached: Vec<_> = edits
+            .iter()
+            .filter(|edit| {
+                doc.get(&edit.path)
+                    .is_some_and(|node| matches!(node.value, Value::Macro(_)))
+            })
+            .map(|edit| edit.path.clone())
+            .collect();
 
         let new_doc = match apply_edits(&f.text, &edits)
-            .and_then(|src| verify(doc, &edits, &src).map(|d| (src, d)))
+            .and_then(|src| verify_with_detached(doc, &edits, &detached, &src).map(|d| (src, d)))
         {
             Ok(v) => v,
             Err(e) => return FileSaveResult::VerifyFailed(e),
