@@ -191,8 +191,13 @@ Task 1의 IME 항목 1~6을 실제 앱의 문자열 편집기에서 다시 확�
 
 v1.4와 같은 방법으로 샌드박스를 준비한다(복사본 `target\xvm-fixture-v15`, 앱 데이터 폴더 `target\xvm-home-v15`). `config.toml`을 먼저 쓰고 `Get-Content`로 `root`를 확인한 뒤 실행한다.
 
-- [ ] `battleLabelsTemplates.xc`에서 `def.hitLogBackground.width`를 덮어쓴다. 값 칸에 커서를 둔 채 `410`으로 고치고 확정한 뒤, 커서를 그대로 두고 Ctrl+Z를 누른다. 칸이 바로 `400`으로 바뀐다(포커스를 옮기지 않아도 된다). Ctrl+Y를 누르면 칸이 바로 `410`으로 바뀐다.
-- [ ] 검색 칸에 `damageText`를 넣는다. `markersAliveExtended.xc`의 `ally.damageText` 아래 상속 행(`enabled`, `y` 등)이 보인다. `damageText.enabled`로 검색해도 `ally.damageText.enabled`가 보인다.
-- [ ] `minimapLines.xc`의 `lines.vehicle[0].inmeters`를 덮어쓰고 저장한다. 저장 뒤 일반 편집 행이 된 `inmeters`에도 저장 전 상속 행과 같은 설명이 보인다. 같은 객체의 `from`은 원래 설명(“차량에서 선분 시작점까지의 거리를 지정합니다.”)을 그대로 보인다.
-- [ ] `def.hitLogBackground.height`를 덮어쓴다. 둘째 줄에 “덮어씀(저장 전) · ” 뒤로 상속 원본 안내가 이어지고, 편집 칸 오른쪽에 [원본으로 이동]이 보인다. 버튼을 누르면 원본 위치로 이동한다.
-- [ ] 샌드박스 사본(`H\sandbox\xvm\default`)의 `battleLabelsTemplates.xc`에서 `def.hitLogBackground`의 `$ref` 줄 끝(쉼표 뒤)에 ` // note`를 손으로 붙이고 앱을 다시 연다. `width`를 덮어쓰고 저장한다. 주석은 `$ref` 줄에 그대로 남고, 다음 줄에 기존 들여쓰기로 `"width": 400,`이 들어간다. 추가한 줄을 빼면 저장 전 파일의 바이트와 같다.
+- [x] `battleLabelsTemplates.xc`에서 `def.hitLogBackground.width`를 덮어쓴다. 값 칸에 커서를 둔 채 `410`으로 고치고 확정한 뒤, 커서를 그대로 두고 Ctrl+Z를 누른다. 칸이 바로 `400`으로 바뀐다(포커스를 옮기지 않아도 된다). Ctrl+Y를 누르면 칸이 바로 `410`으로 바뀐다.
+- [x] 검색 칸에 `damageText`를 넣는다. `markersAliveExtended.xc`의 `ally.damageText` 아래 상속 행(`enabled`, `y` 등)이 보인다. `damageText.enabled`로 검색해도 `ally.damageText.enabled`가 보인다.
+- [x] `minimapLines.xc`의 `lines.vehicle[0].inmeters`를 덮어쓰고 저장한다. 저장 뒤 일반 편집 행이 된 `inmeters`에도 저장 전 상속 행과 같은 설명이 보인다. 같은 객체의 `from`은 원래 설명(“차량에서 선분 시작점까지의 거리를 지정합니다.”)을 그대로 보인다.
+- [x] `def.hitLogBackground.height`를 덮어쓴다. 둘째 줄에 “덮어씀(저장 전) · ” 뒤로 상속 원본 안내가 이어지고, 편집 칸 오른쪽에 [원본으로 이동]이 보인다. 버튼을 누르면 원본 위치로 이동한다.
+- [x] 샌드박스 사본(`H\sandbox\xvm\default`)의 `battleLabelsTemplates.xc`에서 `def.hitLogBackground`의 `$ref` 줄 끝(쉼표 뒤)에 ` // note`를 손으로 붙이고 앱을 다시 연다. `width`를 덮어쓰고 저장한다. 주석은 `$ref` 줄에 그대로 남고, 다음 줄에 기존 들여쓰기로 `"width": 400,`이 들어간다. 추가한 줄을 빼면 저장 전 파일의 바이트와 같다.
+
+### 알려진 한계
+
+- `$ref`가 여는 중괄호와 같은 줄에 있고(`"x": { "$ref": {…}, // 설명`) 줄 끝 주석이 붙어 있으면, 새 키는 그 줄의 들여쓰기(부모 키의 들여쓰기)로 들어간다. 바이트는 보존되고 화면 표시에만 영향이 있다.
+- 검색 칸은 왼쪽 파일 목록을 파일 이름과 제목으로만 거른다. 설정 키로 찾으려면 먼저 파일을 고른 뒤 검색한다.
