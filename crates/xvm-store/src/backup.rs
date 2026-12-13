@@ -2,7 +2,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::StoreError;
@@ -10,17 +10,47 @@ use crate::root::{XvmRoot, validate_rel};
 
 const KEEP: usize = 50;
 
-#[derive(Serialize)]
+/// 백업을 만든 작업. 최초 스냅샷은 폴더 이름으로 구분한다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackupKind {
+    Initial,
+    Save,
+    Restore { source: String },
+}
+
+/// manifest가 기록한 파일 경로와 체크섬.
+#[derive(Debug, Clone)]
+pub struct BackupEntry {
+    pub rel: String,
+    pub sha256: String,
+}
+
+/// 백업 목록의 한 항목. manifest가 손상된 경우에도 폴더 이름과 오류를 제공한다.
+#[derive(Debug, Clone)]
+pub struct BackupInfo {
+    pub name: String,
+    pub kind: BackupKind,
+    pub created: Option<String>,
+    pub root: Option<String>,
+    pub entries: Vec<BackupEntry>,
+    pub error: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
 struct Entry {
     path: String,
     sha256: String,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct Manifest {
     created: String,
     root: String,
     entries: Vec<Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -30,11 +60,22 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn write_manifest(dir: &Path, root: &str, entries: Vec<Entry>) -> Result<(), StoreError> {
+fn write_manifest(
+    dir: &Path,
+    root: &str,
+    entries: Vec<Entry>,
+    kind: BackupKind,
+) -> Result<(), StoreError> {
+    let (kind, source) = match kind {
+        BackupKind::Restore { source } => (Some("restore".to_string()), Some(source)),
+        BackupKind::Initial | BackupKind::Save => (None, None),
+    };
     let manifest = Manifest {
         created: chrono::Local::now().to_rfc3339(),
         root: root.to_string(),
         entries,
+        kind,
+        source,
     };
     let path = dir.join("manifest.json");
     let json = serde_json::to_string_pretty(&manifest).map_err(|source| StoreError::Json {
@@ -56,6 +97,77 @@ fn is_timestamp_dir(name: &str) -> bool {
     match parts.next() {
         None => true,
         Some(s) => !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && parts.next().is_none(),
+    }
+}
+
+/// 백업 폴더나 항목의 링크가 정해진 상위 폴더 밖으로 이어지는지 검사한다.
+fn canonical_inside(base: &Path, path: &Path) -> Result<PathBuf, StoreError> {
+    let canonical = fs::canonicalize(path).map_err(|e| StoreError::io(path, e))?;
+    if canonical == base || !canonical.starts_with(base) {
+        return Err(StoreError::OutsideRoot(path.to_string_lossy().into_owned()));
+    }
+    Ok(canonical)
+}
+
+/// 이름이 가리키는 백업 폴더가 다른 폴더로 연결되면 거절한다.
+fn backup_dir(base: &Path, name: &str) -> Result<PathBuf, StoreError> {
+    let path = base.join(name);
+    let canonical = fs::canonicalize(&path).map_err(|e| StoreError::io(&path, e))?;
+    if canonical != path {
+        return Err(StoreError::OutsideRoot(name.to_string()));
+    }
+    Ok(canonical)
+}
+
+fn read_manifest(base: &Path, name: &str) -> Result<Manifest, StoreError> {
+    let dir = backup_dir(base, name)?;
+    let path = canonical_inside(&dir, &dir.join("manifest.json"))?;
+    let bytes = fs::read(&path).map_err(|e| StoreError::io(&path, e))?;
+    serde_json::from_slice(&bytes).map_err(|source| StoreError::Json { path, source })
+}
+
+impl BackupInfo {
+    fn from_dir(base: &Path, name: String) -> Self {
+        let mut info = Self {
+            kind: if name == "initial" {
+                BackupKind::Initial
+            } else {
+                BackupKind::Save
+            },
+            name,
+            created: None,
+            root: None,
+            entries: Vec::new(),
+            error: None,
+        };
+        let manifest = match read_manifest(base, &info.name) {
+            Ok(manifest) => manifest,
+            Err(error) => {
+                info.error = Some(format!("{error:?}"));
+                return info;
+            }
+        };
+        match (manifest.kind.as_deref(), manifest.source) {
+            (None | Some("save"), _) => {}
+            (Some("restore"), Some(source)) if info.kind == BackupKind::Save => {
+                info.kind = BackupKind::Restore { source };
+            }
+            (Some(kind), _) => {
+                info.error = Some(format!("Invalid backup kind or source: {kind}"));
+                return info;
+            }
+        }
+        info.created = Some(manifest.created);
+        info.root = Some(manifest.root);
+        info.entries = manifest
+            .entries
+            .into_iter()
+            .map(|entry| BackupEntry {
+                rel: entry.path,
+                sha256: entry.sha256,
+            })
+            .collect();
+        info
     }
 }
 
@@ -86,6 +198,54 @@ pub struct BackupStore {
 impl BackupStore {
     pub fn new(dir: PathBuf) -> Self {
         Self { dir }
+    }
+
+    /// 최신 타임스탬프 폴더부터 읽고, 최초 스냅샷은 맨 끝에 둔다.
+    pub fn list(&self) -> Result<Vec<BackupInfo>, StoreError> {
+        let dirs = match fs::read_dir(&self.dir) {
+            Ok(dirs) => dirs,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(StoreError::io(&self.dir, e)),
+        };
+        let base = fs::canonicalize(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
+        let mut names = Vec::new();
+        for entry in dirs {
+            let entry = entry.map_err(|e| StoreError::io(&self.dir, e))?;
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if (name == "initial" || is_timestamp_dir(&name))
+                && !entry.file_type().is_ok_and(|kind| kind.is_file())
+            {
+                names.push(name);
+            }
+        }
+        names.sort_unstable_by(|a, b| (a == "initial").cmp(&(b == "initial")).then(b.cmp(a)));
+        Ok(names
+            .into_iter()
+            .map(|name| BackupInfo::from_dir(&base, name))
+            .collect())
+    }
+
+    /// manifest의 체크섬과 일치하는 백업 바이트만 돌려준다.
+    pub fn read_entry(&self, info: &BackupInfo, rel: &str) -> Result<Vec<u8>, StoreError> {
+        validate_rel(rel)?;
+        if info.name != "initial" && !is_timestamp_dir(&info.name) {
+            return Err(StoreError::OutsideRoot(info.name.clone()));
+        }
+        let entry = info
+            .entries
+            .iter()
+            .find(|entry| entry.rel == rel)
+            .ok_or_else(|| StoreError::BackupCorrupt(rel.to_string()))?;
+        let base = fs::canonicalize(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
+        let dir = backup_dir(&base, &info.name)?;
+        let path = canonical_inside(&dir, &dir.join(rel))?;
+        let bytes = fs::read(&path).map_err(|e| StoreError::io(path, e))?;
+        if sha256_hex(&bytes) != entry.sha256 {
+            return Err(StoreError::BackupCorrupt(rel.to_string()));
+        }
+        Ok(bytes)
     }
 
     /// 백업 폴더가 XVM 루트(루트 자신 포함) 안에 있으면 `BackupInsideRoot`다.
@@ -135,7 +295,12 @@ impl BackupStore {
         let mut entries = Vec::new();
         copy_xc(root.path(), root.path(), &tmp, &mut entries)?;
         entries.sort_by(|a, b| a.path.cmp(&b.path));
-        write_manifest(&tmp, &root.path().to_string_lossy(), entries)?;
+        write_manifest(
+            &tmp,
+            &root.path().to_string_lossy(),
+            entries,
+            BackupKind::Initial,
+        )?;
         fs::rename(&tmp, &initial).map_err(|e| StoreError::io(&initial, e))?;
         Ok(true)
     }
@@ -143,6 +308,15 @@ impl BackupStore {
     /// 새 타임스탬프 백업 세션을 시작한다. 폴더 이름은 UTC 시각이라 시간대나 서머타임이
     /// 바뀌어도 이름순이 곧 시간순이다(`prune`이 이 순서에 기댄다).
     pub fn begin(&self, root: &XvmRoot) -> Result<BackupSession, StoreError> {
+        self.begin_with_kind(root, BackupKind::Save)
+    }
+
+    /// 타임스탬프 백업을 시작한다. 복원 백업에는 원본 백업 이름을 기록한다.
+    pub fn begin_with_kind(
+        &self,
+        root: &XvmRoot,
+        kind: BackupKind,
+    ) -> Result<BackupSession, StoreError> {
         self.check_outside(root)?;
         fs::create_dir_all(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
         let stem = chrono::Utc::now().format("%Y%m%d-%H%M%S-%3f").to_string();
@@ -152,6 +326,7 @@ impl BackupStore {
             dir,
             root: root.path().to_string_lossy().into_owned(),
             entries: Vec::new(),
+            kind,
         })
     }
 
@@ -241,6 +416,7 @@ pub struct BackupSession {
     dir: PathBuf,
     root: String,
     entries: Vec<(String, String)>,
+    kind: BackupKind,
 }
 
 impl BackupSession {
@@ -273,7 +449,7 @@ impl BackupSession {
             .into_iter()
             .map(|(path, sha256)| Entry { path, sha256 })
             .collect();
-        write_manifest(&self.dir, &self.root, entries)?;
+        write_manifest(&self.dir, &self.root, entries, self.kind)?;
         self.store.prune_excluding(KEEP, Some(&self.dir))?;
         Ok(self.dir)
     }
@@ -311,6 +487,7 @@ mod tests {
             dir: t.path().join("session"),
             root: String::new(),
             entries: Vec::new(),
+            kind: BackupKind::Save,
         };
         s.record("default/a.xc", b"first, longer content").unwrap();
         assert_eq!(

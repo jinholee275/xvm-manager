@@ -112,7 +112,7 @@
   ```
 - `begin(root)`는 `begin_with_kind(root, BackupKind::Save)`와 같다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(TempDir 루트와 TempDir 백업 폴더만 쓴다)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(TempDir 루트와 TempDir 백업 폴더만 쓴다)
   - `list_orders_newest_first_initial_last`: `ensure_initial_snapshot`을 한 뒤 저장 세션 두 개를 `finish`한다. 이름이 `[두번째, 첫번째, "initial"]` 순서이고, kind가 `Save, Save, Initial`이다.
   - `list_marks_broken_manifest_without_failing`: 타임스탬프 폴더 하나의 `manifest.json`을 `"{"`로 덮는다. `list()`는 `Ok`이고, 그 항목만 `error.is_some()`이며 `entries`가 비어 있다.
   - `list_reads_restore_kind_and_source`: `begin_with_kind(.., Restore { source: "20261213-010203-000".into() })`로 기록하고 `finish`한다. 목록의 kind가 같다.
@@ -121,13 +121,13 @@
   - `read_entry_rejects_hash_mismatch`: 백업 파일을 바꾸면 `Err(StoreError::BackupCorrupt(_))`다.
   - `read_entry_rejects_escape`: `"../x.xc"`는 `Err(StoreError::OutsideRoot(_))`다.
   - `list_on_missing_dir_is_empty`
-- [ ] **Step 2:** `cargo test -p xvm-store --test backup_list`가 컴파일 오류로 실패하는지 확인한다.
-- [ ] **Step 3:** 위 시그니처를 구현한다.
+- [x] **Step 2:** `cargo test -p xvm-store --test backup_list`가 컴파일 오류로 실패하는지 확인한다.
+- [x] **Step 3:** 위 시그니처를 구현한다.
   - manifest 읽기는 `serde_json`과 `#[derive(Deserialize)]`이고, `kind`와 `source`는 `Option`이다.
   - 정렬은 폴더 이름의 내림차순이다. 이름이 UTC 타임스탬프라 시간순과 같다.
   - `is_timestamp_dir`이 아닌 폴더는 건너뛴다(`initial.tmp` 등).
-- [ ] **Step 4:** `cargo test -p xvm-store`가 모두 통과한다.
-- [ ] **Step 5:** 커밋한다. `feat(xvm-store): 백업 목록 읽기와 복원 백업 종류`
+- [x] **Step 4:** `cargo test -p xvm-store`가 모두 통과한다.
+- [x] **Step 5:** 커밋한다. `feat(xvm-store): 백업 목록 읽기와 복원 백업 종류`
 
 ### Task 2: 복원 후보와 복원 실행(`xvm-session`)
 

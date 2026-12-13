@@ -6,7 +6,7 @@ mod profile;
 mod root;
 mod save;
 
-pub use backup::{BackupSession, BackupStore};
+pub use backup::{BackupEntry, BackupInfo, BackupKind, BackupSession, BackupStore};
 pub use error::StoreError;
 pub use profile::{ProfileInfo, active_profile, list_profiles, plan_switch, switch_profile};
 pub use root::XvmRoot;

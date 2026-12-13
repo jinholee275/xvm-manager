@@ -163,6 +163,7 @@ fn store_error(cat: &Catalog, e: &StoreError) -> String {
             "store_backup_inside_root",
             &[("path", &path.to_string_lossy())],
         ),
+        StoreError::BackupCorrupt(path) => cat.fmt("store_backup_corrupt", &[("path", path)]),
         StoreError::Save(save) => match save.as_ref() {
             SaveError::Conflict { rel } => cat.fmt("store_save_conflict", &[("rel", rel)]),
             SaveError::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
