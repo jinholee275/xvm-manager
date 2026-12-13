@@ -7,6 +7,7 @@ use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, Seg, Value, ValueType};
 use xvm_app::describe::Descriptions;
 use xvm_app::i18n::{Catalog, Lang};
+use xvm_app::row_text::display_value;
 
 use xvm_app::tree_model::{FileView, Row, RowKind, TreeState, rows};
 use xvm_session::Session;
@@ -69,7 +70,7 @@ fn open_override() -> (TempDir, Session) {
         fs::write(
             xvm.join("default").join(OVERRIDE_FILE),
             r#"{
-                "base": {"width":400,"section":{},"list":[],"nil":null,"alias":${"base.width"}},
+                "base": {"width":400,"text":"abc","section":{},"list":[],"nil":null,"alias":${"base.width"}},
                 "direct": {"$ref":{"path":"base"}},
                 "duplicate": {"$ref":{"path":"base"},"$ref":{"path":"base"}},
                 "macroObject": ${"direct"},
@@ -186,6 +187,50 @@ fn overridden_row_becomes_editable_in_place() {
         }
     );
     assert_eq!(preview, "480");
+}
+
+#[test]
+fn override_string_retains_token_and_matches_inherited_display() {
+    let (_tmp, mut session) = open_override();
+    let object = p("direct");
+    let path = p("direct.text");
+    let mut state = TreeState::default();
+    state.toggle(&object);
+
+    let before = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let RowKind::Inherited { preview, .. } = &find(&before, &path).kind else {
+        panic!("상속 문자열 행이 아닙니다");
+    };
+    assert_eq!(preview, "abc");
+
+    session
+        .override_inherited(OVERRIDE_FILE, &object, "text")
+        .unwrap();
+    let after = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let RowKind::Editable {
+        ty: ValueType::Text,
+        text,
+        overridden: true,
+        ..
+    } = &find(&after, &path).kind
+    else {
+        panic!("덮어쓴 문자열 편집 행이 아닙니다");
+    };
+    assert_eq!(text, r#""abc""#);
+    assert_eq!(display_value(text), *preview);
+
+    session
+        .set_value(OVERRIDE_FILE, &path, NewValue::Text("a\"b".into()))
+        .unwrap();
+    assert_eq!(
+        session.pending_text(OVERRIDE_FILE, &path),
+        Some(r#""a\"b""#)
+    );
+    let edited = rows_of(&session, OVERRIDE_FILE, &state, None);
+    assert!(matches!(
+        &find(&edited, &path).kind,
+        RowKind::Editable { text, overridden: true, .. } if display_value(text) == "a\"b"
+    ));
 }
 
 #[test]

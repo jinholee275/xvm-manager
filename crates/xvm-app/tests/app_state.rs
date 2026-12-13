@@ -1102,6 +1102,68 @@ fn override_multiline_value_opens_editor() {
 }
 
 #[test]
+fn override_keeps_source_choices_and_commits_selection() {
+    let file = "carousel.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(
+            src.join("default").join(file),
+            r#"{"carousel":{"cellType":"normal"},"copy":{"$ref":{"path":"carousel"}}}"#,
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let path = p("copy.cellType");
+    app.go_to(&Location {
+        file: file.into(),
+        path: path.clone(),
+    });
+
+    let Some(FileView::Rows(before)) = app.file_view() else {
+        panic!("덮어쓰기 전 트리를 읽지 못했습니다");
+    };
+    let inherited = before.iter().find(|row| row.path == path).unwrap();
+    assert!(matches!(inherited.kind, RowKind::Inherited { .. }));
+    assert!(inherited.choices.is_none());
+
+    app.request_override_inherited(file, &p("copy"), "cellType", snap(false, true, false));
+
+    let Some(FileView::Rows(after)) = app.file_view() else {
+        panic!("덮어쓴 트리를 읽지 못했습니다");
+    };
+    let overridden = after.iter().find(|row| row.path == path).unwrap();
+    assert!(matches!(
+        overridden.kind,
+        RowKind::Editable {
+            ty: ValueType::Text,
+            overridden: true,
+            ..
+        }
+    ));
+    assert_eq!(overridden.choices.unwrap(), ["default", "normal", "small"]);
+    assert_eq!(app.choice_display(file, &path).as_deref(), Some("normal"));
+
+    assert_eq!(
+        app.commit_choice_at(file, &path, "small"),
+        CommitOutcome::Applied
+    );
+    assert_eq!(app.choice_display(file, &path).as_deref(), Some("small"));
+    let Some(FileView::Rows(edited)) = app.file_view() else {
+        panic!("선택을 적용한 트리를 읽지 못했습니다");
+    };
+    let edited = edited.iter().find(|row| row.path == path).unwrap();
+    assert!(matches!(
+        &edited.kind,
+        RowKind::Editable { text, overridden: true, .. } if text == r#""small""#
+    ));
+    assert_eq!(
+        app.current_display(file, &p("carousel.cellType"))
+            .as_deref(),
+        Some("normal")
+    );
+    assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
 fn override_failure_reports_untouched_file() {
     let (_tmp, _src, mut app) = open_app();
     app.request_override_inherited(
