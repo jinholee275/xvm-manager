@@ -12,7 +12,7 @@ use std::io::Write;
 use gpui::{App, AppContext, SharedString, TaskExt, TitlebarOptions, WindowOptions};
 use gpui_component::{Root, Theme, ThemeMode};
 use xvm_app::app_state::{AppState, expected_mode};
-use xvm_app::env::{AppConfig, AppPaths, DEFAULT_ROOT, check_base_outside_root, init_logging};
+use xvm_app::env::{AppConfig, AppPaths, check_base_outside_root, init_logging};
 use xvm_app::i18n::Lang;
 use xvm_app::messages;
 use xvm_app::prefs::ThemePref;
@@ -45,20 +45,23 @@ fn start(
     AppState,
     Option<tracing_appender::non_blocking::WorkerGuard>,
 ) {
-    let config = AppConfig::load(&paths.config_file);
-    let root = config.as_ref().map_or_else(
-        |_| std::path::Path::new(DEFAULT_ROOT),
-        |config| config.root.as_path(),
-    );
-    if let Err(error) = check_base_outside_root(&paths.base, root) {
-        return (
-            AppState::failed(&error, paths, expected_mode(args, debug_build)),
-            None,
-        );
-    }
+    // 설정을 읽지 못하면 로그 경로가 XVM 루트 밖인지 확인할 수 없다.
+    let config = AppConfig::load(&paths.config_file).and_then(|config| {
+        check_base_outside_root(&paths.base, &config.root)?;
+        Ok(config)
+    });
+    let config = match config {
+        Ok(config) => config,
+        Err(error) => {
+            return (
+                AppState::failed(&error, paths, expected_mode(args, debug_build)),
+                None,
+            );
+        }
+    };
 
     let logging_result = init_logging(&paths.logs_dir);
-    let state = AppState::open_with_config(paths, config, args, debug_build);
+    let state = AppState::open_with_config(paths, Ok(config), args, debug_build);
     let guard = match logging_result {
         Ok(guard) => Some(guard),
         // 로그 없이도 앱은 계속 쓸 수 있다. 릴리스 빌드에는 콘솔이 없을 수 있다.
@@ -117,6 +120,7 @@ fn main() {
 mod tests {
     use super::*;
     use std::fs;
+    use xvm_app::env::EnvError;
 
     #[test]
     fn rejected_base_does_not_create_logs_or_other_app_data() {
@@ -132,5 +136,38 @@ mod tests {
         assert!(guard.is_none());
         assert_eq!(fs::read_dir(&paths.base).unwrap().count(), 1);
         assert!(!paths.logs_dir.exists());
+    }
+
+    #[test]
+    fn config_errors_do_not_create_logs_or_other_app_data() {
+        for input in [Some("root ="), Some("root = 'relative/xvm'"), None] {
+            let tmp = tempfile::TempDir::new().unwrap();
+            let paths = AppPaths::new(tmp.path().join("home"));
+            fs::create_dir_all(&paths.base).unwrap();
+            if let Some(content) = input {
+                fs::write(&paths.config_file, content).unwrap();
+            } else {
+                fs::create_dir(&paths.config_file).unwrap();
+            }
+            let error = AppConfig::load(&paths.config_file).unwrap_err();
+            assert!(matches!(
+                error,
+                EnvError::BadConfig { .. } | EnvError::BadRoot { .. } | EnvError::Io { .. }
+            ));
+
+            let (mut state, guard) = start(paths.clone(), &[], true);
+
+            assert_eq!(
+                state.open_error,
+                Some(messages::env_error(state.cat(), &error))
+            );
+            assert!(guard.is_none());
+            assert!(!paths.logs_dir.exists());
+            state.set_language(Lang::En);
+            assert_eq!(fs::read_dir(&paths.base).unwrap().count(), 1);
+            if let Some(content) = input {
+                assert_eq!(fs::read_to_string(&paths.config_file).unwrap(), content);
+            }
+        }
     }
 }

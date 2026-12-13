@@ -7,7 +7,7 @@ use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError, V
 use xvm_session::{
     FileSaveResult, RestoreReport, RestoreState, SaveFailReason, SaveReport, SessionError,
 };
-use xvm_store::{BootFileProblem, SaveError, StoreError};
+use xvm_store::{BootFileProblem, SaveError, StoreError, SwitchCheckReason};
 
 use crate::env::EnvError;
 use crate::i18n::Catalog;
@@ -220,8 +220,12 @@ fn store_error(cat: &Catalog, e: &StoreError) -> String {
                 BootFileProblem::NotProfilePath(path) => {
                     Cow::Owned(cat.fmt("boot_not_profile_path", &[("detail", path)]))
                 }
-                BootFileProblem::SwitchCheck(source) => {
-                    Cow::Owned(cat.fmt("boot_switch_check", &[("detail", source)]))
+                BootFileProblem::SwitchCheck(reason) => {
+                    let key = match reason {
+                        SwitchCheckReason::WrongProfile => "boot_switch_wrong_profile",
+                        SwitchCheckReason::OutsideChanged => "boot_switch_outside_changed",
+                    };
+                    Cow::Owned(cat.fmt("boot_switch_check", &[("detail", cat.ui(key))]))
                 }
             };
             cat.fmt("store_bad_boot_file", &[("detail", &detail)])

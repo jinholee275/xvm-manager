@@ -3,7 +3,33 @@ use xvm_app::env::EnvError;
 use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::messages::{env_error, parse_error, save_result, save_summary, session_error};
 use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
-use xvm_store::{BootFileProblem, StoreError};
+use xvm_store::{BootFileProblem, StoreError, SwitchCheckReason};
+
+#[test]
+fn boot_switch_check_has_no_korean_outside_ko() {
+    for lang in Lang::ALL {
+        let cat = Catalog::get(lang);
+        let messages = [
+            SwitchCheckReason::WrongProfile,
+            SwitchCheckReason::OutsideChanged,
+        ]
+        .map(|reason| {
+            let error = SessionError::Store(StoreError::BadBootFile(BootFileProblem::SwitchCheck(
+                reason,
+            )));
+            session_error(cat, &error)
+        });
+        assert_ne!(messages[0], messages[1], "{lang:?}");
+        for message in messages {
+            assert_eq!(
+                message.chars().any(|c| ('가'..='힣').contains(&c)),
+                lang == Lang::Ko,
+                "{lang:?}: {message}"
+            );
+            assert_eq!(message.matches(cat.ui("untouched")).count(), 1);
+        }
+    }
+}
 
 #[test]
 fn boot_file_problem_localized_in_every_language() {
@@ -17,7 +43,6 @@ fn boot_file_problem_localized_in_every_language() {
             (BootFileProblem::NoString, false),
             (BootFileProblem::Unclosed, false),
             (BootFileProblem::NotProfilePath(detail.into()), true),
-            (BootFileProblem::SwitchCheck(detail.into()), true),
         ] {
             let error = SessionError::Store(StoreError::BadBootFile(problem));
             let message = session_error(cat, &error);

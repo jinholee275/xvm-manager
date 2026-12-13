@@ -7,8 +7,8 @@ use std::fs;
 use common::temp_xvm;
 use tempfile::TempDir;
 use xvm_store::{
-    BackupStore, BootFileProblem, StoreError, XvmRoot, active_profile, list_profiles, plan_switch,
-    switch_profile,
+    BackupStore, BootFileProblem, StoreError, SwitchCheckReason, XvmRoot, active_profile,
+    list_profiles, plan_switch, switch_profile,
 };
 
 #[test]
@@ -27,10 +27,15 @@ fn boot_file_problem_display_unchanged() {
             "프로필 경로가 아닙니다: other.xc",
         ),
         (
-            BootFileProblem::SwitchCheck("활성 프로필이 목표와 다릅니다".into()),
+            BootFileProblem::SwitchCheck(SwitchCheckReason::WrongProfile),
             "프로필 전환 결과를 확인하지 못했습니다: 활성 프로필이 목표와 다릅니다",
         ),
+        (
+            BootFileProblem::SwitchCheck(SwitchCheckReason::OutsideChanged),
+            "프로필 전환 결과를 확인하지 못했습니다: 경로 문자열 밖의 내용이 바뀌었습니다",
+        ),
     ] {
+        assert_eq!(problem.to_string(), old_detail);
         assert_eq!(
             StoreError::BadBootFile(problem).to_string(),
             format!("xvm.xc를 해석할 수 없습니다: {old_detail}")

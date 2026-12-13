@@ -4,7 +4,10 @@ use std::fs;
 
 use xc_core::lexer::{TokenKind, lex, parse_macro};
 
-use crate::{BackupStore, BootFileProblem, StoreError, XvmRoot, read_with_fingerprint, save_file};
+use crate::{
+    BackupStore, BootFileProblem, StoreError, SwitchCheckReason, XvmRoot, read_with_fingerprint,
+    save_file,
+};
 
 const BOOT_FILE: &str = "xvm.xc";
 const PROFILE_FILE: &str = "@xvm.xc";
@@ -95,9 +98,9 @@ pub fn plan_switch(xvm_xc_src: &str, target: &str) -> Result<String, StoreError>
 /// `plan_switch` 결과를 쓰기 전에 다시 확인한다. 새 텍스트의 활성 프로필이 `target`이고,
 /// 경로 리터럴 앞뒤 바이트가 원본과 같아야 한다. 아니면 `BadBootFile`.
 fn check_switch(src: &str, new_src: &str, target: &str) -> Result<(), StoreError> {
-    let bad = |why: &str| StoreError::BadBootFile(BootFileProblem::SwitchCheck(why.into()));
+    let bad = |why| StoreError::BadBootFile(BootFileProblem::SwitchCheck(why));
     if active_profile(new_src)? != target {
-        return Err(bad("활성 프로필이 목표와 다릅니다"));
+        return Err(bad(SwitchCheckReason::WrongProfile));
     }
     let (range, _) = active_path(src)?;
     let (prefix, suffix) = (&src[..range.start], &src[range.end..]);
@@ -106,7 +109,7 @@ fn check_switch(src: &str, new_src: &str, target: &str) -> Result<(), StoreError
         || !new_src.starts_with(prefix)
         || !new_src.ends_with(suffix)
     {
-        return Err(bad("경로 문자열 밖의 내용이 바뀌었습니다"));
+        return Err(bad(SwitchCheckReason::OutsideChanged));
     }
     Ok(())
 }
@@ -165,19 +168,25 @@ mod tests {
         // 활성 프로필이 목표와 다르다.
         assert!(matches!(
             check_switch(SRC, &out, "other"),
-            Err(StoreError::BadBootFile(_))
+            Err(StoreError::BadBootFile(BootFileProblem::SwitchCheck(
+                SwitchCheckReason::WrongProfile
+            )))
         ));
         // 경로 리터럴 앞 바이트가 바뀌었다.
         let prefix = out.replacen("// c", "// x", 1);
         assert!(matches!(
             check_switch(SRC, &prefix, "alt"),
-            Err(StoreError::BadBootFile(_))
+            Err(StoreError::BadBootFile(BootFileProblem::SwitchCheck(
+                SwitchCheckReason::OutsideChanged
+            )))
         ));
         // 경로 리터럴 뒤 바이트가 바뀌었다.
         let suffix = out.replacen("\".\"", "\"..\"", 1);
         assert!(matches!(
             check_switch(SRC, &suffix, "alt"),
-            Err(StoreError::BadBootFile(_))
+            Err(StoreError::BadBootFile(BootFileProblem::SwitchCheck(
+                SwitchCheckReason::OutsideChanged
+            )))
         ));
     }
 }

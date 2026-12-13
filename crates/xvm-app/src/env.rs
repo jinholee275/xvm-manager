@@ -354,6 +354,40 @@ mod tests {
         assert!(check_base_outside_root(&tmp.path().join("home"), &root).is_ok());
     }
 
+    #[test]
+    fn base_with_sibling_prefix_is_outside_root() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("xvm");
+        std::fs::create_dir(&root).unwrap();
+        assert!(check_base_outside_root(&tmp.path().join("xvm2"), &root).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn base_inside_root_with_different_case_is_rejected() {
+        let tmp = TempDir::new().unwrap();
+        // 아직 없는 폴더는 canonicalize로 대소문자가 통일되지 않는다.
+        let root = tmp.path().join("xvm");
+        let base = tmp.path().join("XVM/sub");
+        assert!(matches!(
+            check_base_outside_root(&base, &root),
+            Err(EnvError::BaseInsideRoot { .. })
+        ));
+    }
+
+    #[test]
+    fn base_inside_root_after_parent_component_is_rejected() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("xvm");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(tmp.path().join("other")).unwrap();
+        let base = tmp.path().join("other/../xvm/sub");
+        assert!(matches!(
+            check_base_outside_root(&base, &root),
+            Err(EnvError::BaseInsideRoot { .. })
+        ));
+    }
+
     fn copy_dir(src: &Path, dst: &Path) {
         std::fs::create_dir_all(dst).unwrap();
         for e in std::fs::read_dir(src).unwrap() {

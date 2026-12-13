@@ -3,6 +3,15 @@ use std::path::PathBuf;
 
 use crate::save::SaveError;
 
+/// 프로필 전환 결과가 저장 조건을 만족하지 못한 이유.
+#[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchCheckReason {
+    #[error("활성 프로필이 목표와 다릅니다")]
+    WrongProfile,
+    #[error("경로 문자열 밖의 내용이 바뀌었습니다")]
+    OutsideChanged,
+}
+
 /// xvm.xc를 읽거나 프로필 전환 결과를 확인하지 못한 이유.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BootFileProblem {
@@ -12,7 +21,7 @@ pub enum BootFileProblem {
     NoString,
     Unclosed,
     NotProfilePath(String),
-    SwitchCheck(String),
+    SwitchCheck(SwitchCheckReason),
 }
 
 impl std::fmt::Display for BootFileProblem {
