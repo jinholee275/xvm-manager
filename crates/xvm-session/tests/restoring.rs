@@ -337,7 +337,16 @@ fn restore_xvm_xc_blocked_when_target_profile_unreadable() {
     report.reloaded.unwrap();
     assert!(matches!(
         &report.results[..],
-        [(rel, FileSaveResult::Failed { original_untouched: true, .. })] if rel == "xvm.xc"
+        [(
+            rel,
+            FileSaveResult::Failed {
+                reason: SaveFailReason::Store { source },
+                original_untouched: true,
+                ..
+            }
+        )] if rel == "xvm.xc"
+            && matches!(source.as_ref(), StoreError::Io { path, source }
+                if path.ends_with(REL) && source.raw_os_error() == Some(32))
     ));
     assert_eq!(fs::read(&boot).unwrap(), before);
     assert_eq!(session.profile(), "alt");

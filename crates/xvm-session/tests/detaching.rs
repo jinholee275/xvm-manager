@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
-use xc_core::{NewValue, NodePath, Scalar, Value};
+use xc_core::{Location, NewValue, NodePath, Scalar, Value};
 use xvm_session::{FileSaveResult, Session, SessionError};
 use xvm_store::{BackupKind, BackupStore, XvmRoot};
 
@@ -103,6 +103,74 @@ fn detach_follows_macro_chain() {
     session.detach_macro(file, &path).unwrap();
 
     assert_eq!(session.pending_text(file, &path), Some("\"x\""));
+}
+
+#[test]
+fn detach_after_intermediate_copies_pending_token() {
+    let (tmp, xvm) = common::temp_xvm();
+    let file = "chain.xc";
+    fs::write(
+        xvm.join("default").join(file),
+        r#"{"a": ${"b"}, "b": ${"c"}, "c": "original"}"#,
+    )
+    .unwrap();
+    let mut session = open_at(&xvm, &tmp);
+    let a = NodePath::from_dotted("a");
+    let b = NodePath::from_dotted("b");
+    session.detach_macro(file, &b).unwrap();
+    session
+        .set_value(file, &b, NewValue::Text("pending".into()))
+        .unwrap();
+
+    session.detach_macro(file, &a).unwrap();
+
+    assert_eq!(session.pending_text(file, &a), Some(r#""pending""#));
+}
+
+#[test]
+fn preview_workspace_reuses_document_until_an_edit() {
+    let (_tmp, _xvm, mut session) = open();
+    let path = NodePath::from_dotted(MACRO_KEY);
+    let location = Location {
+        file: FILE.into(),
+        path: path.clone(),
+    };
+    session.detach_macro(FILE, &path).unwrap();
+    {
+        let first = session.preview_workspace();
+        let second = session.preview_workspace();
+        let (_, first_node) = first.resolve(&location).unwrap();
+        let (_, second_node) = second.resolve(&location).unwrap();
+        assert!(std::ptr::eq(first_node, second_node));
+    }
+    let check_color = |session: &Session, expected: &str| {
+        let preview = session.preview_workspace();
+        let (target, node) = preview.resolve(&location).unwrap();
+        assert_eq!(target, location);
+        assert_eq!(node.value, Value::Scalar(Scalar::String(expected.into())));
+    };
+    session
+        .set_value(FILE, &path, NewValue::Color("123456".into()))
+        .unwrap();
+    check_color(&session, "0x123456");
+    assert!(session.undo());
+    check_color(&session, "0xF50800");
+    assert!(session.redo());
+    check_color(&session, "0x123456");
+
+    session.reload_discarding().unwrap();
+    let original_target = session.preview_workspace().resolve(&location).unwrap().0;
+    assert_eq!(original_target.path, NodePath::from_dotted(TARGET_KEY));
+
+    session.detach_macro(FILE, &path).unwrap();
+    check_color(&session, "0xF50800");
+    assert!(matches!(
+        &session.save().results[..],
+        [(_, FileSaveResult::Saved)]
+    ));
+    let saved = session.workspace().resolve(&location).unwrap().1;
+    let preview = session.preview_workspace();
+    assert!(std::ptr::eq(saved, preview.resolve(&location).unwrap().1));
 }
 
 #[test]

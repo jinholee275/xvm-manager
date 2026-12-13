@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::sync::OnceLock;
 
 use xc_core::{
     Descriptions, Document, Edit, Location, NewValue, NodePath, ParseError, Scalar, Semantic, Span,
@@ -72,6 +73,7 @@ pub struct Session {
     pub(crate) files: BTreeMap<String, LoadedFile>,
     workspace: Workspace,
     semantic: Semantic,
+    preview_cache: OnceLock<Option<(Workspace, Semantic)>>,
     pub(crate) pending: BTreeMap<(String, Span), PendingEdit>,
     pub(crate) undo: Vec<Change>,
     pub(crate) redo: Vec<Change>,
@@ -165,6 +167,7 @@ impl Session {
             files: BTreeMap::new(),
             workspace: Workspace::default(),
             semantic: Semantic::default(),
+            preview_cache: OnceLock::new(),
             pending: BTreeMap::new(),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -185,6 +188,7 @@ impl Session {
 
     /// 로드한 파일들로 `Workspace`와 `Semantic`을 다시 만든다. 파싱에 실패한 파일은 뺀다.
     pub(crate) fn rebuild_semantics(&mut self) {
+        self.preview_cache.take();
         self.workspace = Workspace {
             docs: self
                 .files
@@ -212,8 +216,26 @@ impl Session {
         &self.workspace
     }
 
+    /// 다음 편집이나 원본 재로드까지 캐시한 미리보기 문서를 사용한다.
+    pub fn preview_workspace(&self) -> &Workspace {
+        self.preview()
+            .map_or(&self.workspace, |(workspace, _)| workspace)
+    }
+
+    /// 미리보기 문서에 대응하는 참조와 사용처를 반환한다.
+    pub fn preview_semantic(&self) -> &Semantic {
+        self.preview()
+            .map_or(&self.semantic, |(_, semantic)| semantic)
+    }
+
+    fn preview(&self) -> Option<&(Workspace, Semantic)> {
+        self.preview_cache
+            .get_or_init(|| self.build_preview())
+            .as_ref()
+    }
+
     /// 참조를 해석할 때 풀린 매크로에서 멈추도록 보류 토큰을 반영한 문서를 만든다.
-    pub fn preview_workspace(&self) -> Cow<'_, Workspace> {
+    fn build_preview(&self) -> Option<(Workspace, Semantic)> {
         let mut edits = BTreeMap::<&str, Vec<Edit>>::new();
         for ((file, span), pending) in &self.pending {
             if self
@@ -232,13 +254,20 @@ impl Session {
         }
         let mut workspace = Cow::Borrowed(&self.workspace);
         for (file, edits) in edits {
+            // 보류 토큰을 적용하거나 파싱할 수 없으면 해당 파일은 원본으로 계속 탐색한다.
             if let Ok(text) = apply_edits(&self.workspace.docs[file].src, &edits)
                 && let Ok(doc) = parse(&text)
             {
                 workspace.to_mut().docs.insert(file.to_owned(), doc);
             }
         }
-        workspace
+        match workspace {
+            Cow::Borrowed(_) => None,
+            Cow::Owned(workspace) => {
+                let semantic = workspace.analyze();
+                Some((workspace, semantic))
+            }
+        }
     }
 
     /// 매크로가 가리키는 최종 스칼라의 현재 원문을 이 위치의 편집으로 기록한다.
@@ -358,6 +387,7 @@ impl Session {
 
     /// pending 맵의 한 항목을 `text`로 맞춘다(`None`이면 지운다).
     fn apply(&mut self, file: &str, span: Span, path: &NodePath, text: Option<String>) {
+        self.preview_cache.take();
         let key = (file.to_string(), span);
         match text {
             Some(text) => {

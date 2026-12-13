@@ -3,7 +3,6 @@
 //! 트리 뷰는 `rows()`가 돌려준 행을 그대로 그리기만 한다. 어떤 행이 보이는지, 깊이와
 //! 이름, 매크로 미리보기, `$ref` 상속 행, 검색 필터는 모두 여기서 정한다.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -166,18 +165,14 @@ pub(crate) fn rows_with_help(
         .map(|file| (file.name.as_str(), file))
         .collect();
     let workspace = session.preview_workspace();
-    let semantic = match &workspace {
-        Cow::Borrowed(_) => Cow::Borrowed(session.semantic()),
-        Cow::Owned(workspace) => Cow::Owned(workspace.analyze()),
-    };
     let filter = filter
         .filter(|q| !q.is_empty())
-        .map(|q| Filter::new(session, &files, loaded, &workspace, help, cat, q));
+        .map(|q| Filter::new(session, &files, loaded, workspace, help, cat, q));
     let b = Builder {
         cat,
         session,
-        workspace: &workspace,
-        semantic: &semantic,
+        workspace,
+        semantic: session.preview_semantic(),
         file,
         files,
         doc,

@@ -255,11 +255,16 @@ impl Session {
         // 미리보기 이후에도 전환 대상 프로필을 열 수 있는지 쓰기 전에 확인한다.
         if self.is_boot_file(rel, &path) {
             let profile = backup_profile(&bytes).map_err(store_failure)?;
-            self.check_backup_profile(&profile).map_err(|error| FileSaveResult::Failed {
-                message: format!("프로필을 열 수 없습니다({profile}): {error}. 원본 파일은 변경되지 않았습니다"),
-                reason: SaveFailReason::ProfileUnavailable { profile },
-                original_untouched: true,
-            })?;
+            self.check_backup_profile(&profile)
+                .map_err(|error| match error {
+                    SessionError::Store(StoreError::UnknownProfile(profile)) => FileSaveResult::Failed {
+                        message: format!("프로필을 열 수 없습니다({profile}). 원본 파일은 변경되지 않았습니다"),
+                        reason: SaveFailReason::ProfileUnavailable { profile },
+                        original_untouched: true,
+                    },
+                    SessionError::Store(source) => store_failure(source),
+                    _ => invalid(),
+                })?;
         }
         Ok((expected, bytes))
     }
