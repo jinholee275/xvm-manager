@@ -17,7 +17,7 @@ use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
 use xc_core::{NewValue, NodePath, ValueType};
 use xvm_app::app_state::{CommitOutcome, EditorSnapshot};
 use xvm_app::input_rules::{EditorEvent, commit_decision};
-use xvm_app::row_text::{color_rgb, display_value, is_single_line, rgb_hex};
+use xvm_app::row_text::{color_rgb, display_value, is_single_line, multiline_first_line, rgb_hex};
 use xvm_app::tree_model::Row;
 
 use super::MainView;
@@ -112,7 +112,7 @@ impl MainView {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .child(token.lines().next().unwrap_or_default().to_owned()),
+                                .child(multiline_first_line(token)),
                         )
                         .child(
                             div()
@@ -345,6 +345,56 @@ impl MainView {
             }),
         );
         state
+    }
+
+    /// GPUI가 일반 팝업 닫기 동작을 처리하기 전에 색상 선택기의 Esc를 받는다.
+    pub(super) fn intercept_color_escape(window: &Window, cx: &mut Context<Self>) -> Subscription {
+        let view = cx.entity().downgrade();
+        let window_id = window.window_handle().window_id();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            if event.keystroke.key != "escape"
+                || event.keystroke.modifiers.modified()
+                || window.window_handle().window_id() != window_id
+            {
+                return;
+            }
+            let _ = view.update(cx, |this, cx| {
+                if this.cancel_open_color(window, cx) {
+                    cx.stop_propagation();
+                }
+            });
+        })
+    }
+
+    fn cancel_open_color(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.state.dialog.is_some() {
+            return false;
+        }
+        let Some(editor) = self
+            .editors
+            .map
+            .values_mut()
+            .find_map(|editor| match editor {
+                Editor::Color(color) if color.state.read(cx).is_open() => Some(color),
+                _ => None,
+            })
+        else {
+            return false;
+        };
+        editor.pending = None;
+        editor.deferred = false;
+        let model_color = color_rgb(&editor.model).map(|rgb_value| Hsla::from(rgb(rgb_value)));
+        editor.state.update(cx, |state, cx| {
+            if let Some(color) = model_color {
+                state.set_value(color, window, cx);
+            } else {
+                state.clear_value(window, cx);
+            }
+            state.set_open(false, cx);
+        });
+        editor.state.focus_handle(cx).focus(window, cx);
+        cx.notify();
+        true
     }
 
     /// 고른 색을 `RRGGBB`로 바꿔 확정한다. 접두사(`0x`/`#`)는 코어가 원래 표기대로 붙인다.

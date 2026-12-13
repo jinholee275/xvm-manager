@@ -1,5 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use xc_core::{NodePath, ValueType};
+use xvm_app::app_state::{AppState, CommitOutcome};
+use xvm_app::env::AppPaths;
 use xvm_app::input_rules::{CommitDecision, EditorEvent, commit_decision};
 
 /// 입력창 하나를 흉내 낸다. 확정하면 버퍼가 입력값과 같아진다.
@@ -104,5 +107,34 @@ fn focus_clears_pending() {
             commit: false,
             pending: false
         }
+    );
+}
+
+#[test]
+fn color_same_value_case_change_records_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("xvm");
+    let profile = root.join("default");
+    std::fs::create_dir_all(&profile).unwrap();
+    std::fs::write(root.join("xvm.xc"), r#"${"default/@xvm.xc":"."}"#).unwrap();
+    std::fs::write(profile.join("@xvm.xc"), r##"{"color": "#ff00aa"}"##).unwrap();
+    let paths = AppPaths::new(tmp.path().join("home"));
+    std::fs::create_dir_all(&paths.base).unwrap();
+    std::fs::write(&paths.config_file, format!("root = '{}'\n", root.display())).unwrap();
+    let mut app = AppState::open(paths, &[], true);
+    let path = NodePath::from_dotted("color");
+    assert_eq!(
+        app.current_display("@xvm.xc", &path).as_deref(),
+        Some("#ff00aa")
+    );
+
+    assert_eq!(
+        app.commit_input_at("@xvm.xc", &path, ValueType::Color, "FF00AA"),
+        CommitOutcome::Unchanged
+    );
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.current_display("@xvm.xc", &path).as_deref(),
+        Some("#ff00aa")
     );
 }

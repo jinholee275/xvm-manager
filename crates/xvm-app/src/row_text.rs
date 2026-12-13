@@ -59,6 +59,11 @@ pub fn color_rgb(display: &str) -> Option<u32> {
     u32::from_str_radix(&hex, 16).ok()
 }
 
+/// 두 표시값이 같은 RGB를 가리키는지 확인한다.
+pub fn same_color(a: &str, b: &str) -> bool {
+    color_rgb(a).is_some_and(|rgb| color_rgb(b) == Some(rgb))
+}
+
 /// 0.0~1.0 RGB를 접두사 없는 대문자 6자리 hex로 바꾼다. 범위 밖 값은 잘라 낸다.
 pub fn rgb_hex(r: f32, g: f32, b: f32) -> String {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -68,4 +73,18 @@ pub fn rgb_hex(r: f32, g: f32, b: f32) -> String {
 /// 한 줄 입력창으로 손실 없이 편집할 수 있는지. 한 줄 입력창은 줄바꿈과 탭을 지운다.
 pub fn is_single_line(s: &str) -> bool {
     !s.contains(['\n', '\r', '\t'])
+}
+
+/// 따옴표를 벗긴 값에서 첫 번째 비지 않은 줄을 보여 준다.
+pub fn multiline_first_line(token: &str) -> String {
+    let display = display_value(token);
+    let mut lines = display.split(['\r', '\n']);
+    let Some(first) = lines.by_ref().map(str::trim).find(|line| !line.is_empty()) else {
+        return String::new();
+    };
+    if lines.next().is_some() {
+        format!("{first}…")
+    } else {
+        first.to_owned()
+    }
 }

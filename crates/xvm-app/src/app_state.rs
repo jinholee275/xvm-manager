@@ -17,7 +17,7 @@ use crate::i18n::{Catalog, Lang, detect_system_lang};
 use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
-use crate::row_text::display_value;
+use crate::row_text::{display_value, same_color};
 use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help};
 
 /// 창 제목의 앱 이름.
@@ -539,7 +539,9 @@ impl AppState {
         input: &str,
     ) -> CommitOutcome {
         let key = (file.to_string(), path.clone());
-        if self.current_display(file, path).as_deref() == Some(input) {
+        if self.current_display(file, path).is_some_and(|display| {
+            display == input || (ty == ValueType::Color && same_color(&display, input))
+        }) {
             self.input_errors.remove(&key);
             return CommitOutcome::Unchanged;
         }

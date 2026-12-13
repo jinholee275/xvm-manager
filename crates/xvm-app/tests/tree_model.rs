@@ -284,6 +284,53 @@ fn xvm_root_macro_row_previews_target() {
     }
 }
 
+#[test]
+fn inherited_preview_uses_pending_source_value() {
+    let (_tmp, mut s) = open();
+    let file = "battleLabelsTemplates.xc";
+    let path = p("def.hitLogBackground.width");
+    let mut st = TreeState::default();
+    st.reveal(&path);
+    s.set_value(
+        file,
+        &p("def.hitLogBody.width"),
+        NewValue::Number("480".into()),
+    )
+    .unwrap();
+
+    let visible = rows_of(&s, file, &st, None);
+    let filtered = rows_of(&s, file, &TreeState::default(), Some("480"));
+    for rows in [visible, filtered] {
+        assert!(matches!(
+            &find(&rows, &path).kind,
+            RowKind::Inherited { preview, .. } if preview == "480"
+        ));
+    }
+}
+
+#[test]
+fn macro_preview_uses_pending_value() {
+    let (_tmp, mut s) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default/link.xc"),
+            r#"{"alias": ${"hangar.xc":"hangar.showBuyPremiumButton"}}"#,
+        )
+        .unwrap();
+    });
+    s.set_value(
+        "hangar.xc",
+        &p("hangar.showBuyPremiumButton"),
+        NewValue::Bool(false),
+    )
+    .unwrap();
+
+    let rows = rows_of(&s, "link.xc", &TreeState::default(), None);
+    assert!(matches!(
+        &find(&rows, &p("alias")).kind,
+        RowKind::Macro { preview, .. } if preview == "false"
+    ));
+}
+
 /// `def.hitLogBackground`는 `enabled`, `$ref`, `format`만 로컬에 두고
 /// `$ref: def.hitLogBody`에서 나머지 키를 상속한다.
 #[test]

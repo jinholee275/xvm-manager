@@ -278,20 +278,20 @@
 - 다듬기 6: 오류 화면(`open_error`)에 [설정] 버튼을 둔다. 같은 `Dialog::Settings`를 연다.
 - 다듬기 11: 상속 행 description 조회는 `session.files()`에서 이름→`LoadedFile` 맵을 `Builder` 생성 때 한 번 만들어 쓴다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
   - `multiline_first_line_skips_quote_only_line`: `"\"\r\n  first\r\n  second\""` → `"first…"`
   - `multiline_first_line_single`: `"\"a\nb\""` → `"a…"`, `"\"only\""` → `"only"`
   - `same_color_ignores_prefix_and_case`: `("#ff00AA", "0xFF00aa")`면 true이고, `("#ff00aa", "#ff00ab")`면 false다.
   - `color_same_value_case_change_records_nothing`: commit_rules 수준에서 `pending_count`가 0으로 남는다.
   - `inherited_preview_uses_pending_source_value`: 원본 위치를 편집하면 상속 행 preview가 새 값이다.
   - `macro_preview_uses_pending_value`
-- [ ] **Step 2:** 실패를 확인한다.
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** 확인 명령을 돌린다. 샌드박스(`XVM_MANAGER_HOME=target/xvm-home-t4`)로 띄워 다음 스크린샷을 남기고 앱을 종료한다.
+- [x] **Step 2:** 실패를 확인한다.
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** 확인 명령을 돌린다. 샌드박스(`XVM_MANAGER_HOME=target/xvm-home-t4`)로 띄워 다음 스크린샷을 남기고 앱을 종료한다.
   - 색상 Esc 전후
   - 오류 화면의 [설정]: `XVM_MANAGER_HOME`을 일부러 깨진 config로 만든 scratch 폴더에서 띄운다.
   - 파일 이름: `target/task-4-*.png`
-- [ ] **Step 5:** 커밋한다. `fix(xvm-app): 색상 선택기·미리보기·여러 줄 표시 다듬기`
+- [x] **Step 5:** 커밋한다. `fix(xvm-app): 색상 선택기·미리보기·여러 줄 표시 다듬기`
 
 ### Task 5: 고를 값 드롭다운
 

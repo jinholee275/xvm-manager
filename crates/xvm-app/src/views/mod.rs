@@ -124,6 +124,7 @@ impl MainView {
             cx.subscribe_in(&search, window, Self::on_search_event),
             cx.subscribe_in(&profile_select, window, Self::on_profile_event),
             cx.subscribe_in(&language_select, window, Self::on_language_event),
+            Self::intercept_color_escape(window, cx),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.state.theme == ThemePref::System {
                     apply_theme(this.state.theme, window, cx);
@@ -401,6 +402,9 @@ impl MainView {
         let theme = cx.theme();
         let message = self.state.open_error.clone().unwrap_or_default();
         v_flex()
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::on_cancel_dialog))
+            .relative()
             .size_full()
             .gap_3()
             .p_6()
@@ -424,7 +428,15 @@ impl MainView {
                     .text_color(theme.muted_foreground)
                     .child(self.state.cat().ui("nothing_written")),
             )
+            .child(h_flex().child(self.settings_button(cx)))
+            .children(self.render_dialog(cx))
             .into_any_element()
+    }
+
+    fn settings_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("open-settings")
+            .label(self.state.cat().ui("button_settings"))
+            .on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx)))
     }
 
     fn render_top(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -449,11 +461,7 @@ impl MainView {
                     .child(banner),
             );
         }
-        top.child(div().flex_1()).child(
-            Button::new("open-settings")
-                .label(self.state.cat().ui("button_settings"))
-                .on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))),
-        )
+        top.child(div().flex_1()).child(self.settings_button(cx))
     }
 }
 
