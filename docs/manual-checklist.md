@@ -158,3 +158,29 @@ Task 1의 IME 항목 1~6을 실제 앱의 문자열 편집기에서 다시 확�
 - [x] 영어, 일본어, 러시아어, 중국어 화면에서 [고정값으로], [편집] 버튼과 여러 줄 창의 문구가 잘리지 않는다.
 - [x] 여러 줄 창에서 한글 조합 중 Esc를 누르면 무슨 일이 생기는지 적는다. 조합만 취소되면 통과다. 창이 닫혀도 값이 바뀌지 않으면 통과로 보고 메모를 남긴다.
 - [x] 여러 줄 창이 열린 채 앱 창 X를 누르면 닫히지 않고 “여러 줄 편집 창을 먼저 확인하거나 취소하세요” 안내가 뜬다.
+
+## v1.4
+
+**모두 샌드박스 모드로 한다.** 실제 XVM 폴더(`C:\Games\World_of_Tanks_ASIA\res_mods\configs\xvm`)와 `%APPDATA%\XvmManager`는 열지도 고치지도 않는다.
+
+1. `tests\fixtures\xvm`을 저장소의 `target\xvm-fixture-v14`에 복사한다. 앱 데이터 폴더 `H`(예: 저장소의 `target\xvm-home-v14`)를 만들고 `H\config.toml`에 복사본의 절대 경로를 쓴다(`root = 'D:\...\target\xvm-fixture-v14'`).
+2. `Get-Content`로 `H\config.toml`을 열어 `root`가 복사본 경로인지 확인한다.
+3. `XVM_MANAGER_HOME`을 `H`로 지정하고 디버그 빌드(`cargo run -p xvm-app`)로 실행한다. 창에 “샌드박스”가 표시되는지 확인한다. 편집하거나 저장한 파일은 `H\sandbox\xvm`에서 확인한다. 아래 경로는 기본 프로필 `default` 안의 파일과 키를 가리킨다.
+
+- [ ] `battleLabelsTemplates.xc`에서 `def.hitLogBackground`를 펼친다. 물려받은 숫자 `width`에는 [덮어쓰기]와 [원본으로 이동]이 보이고, 물려받은 객체 `textFormat`에는 [원본으로 이동]만 보인다. 이 객체가 직접 선언한 `enabled`에는 [덮어쓰기]가 없다.
+- [ ] 변경 0건에서 `def.hitLogBackground.width`의 [덮어쓰기]를 누른다. 같은 자리에 지금 미리보기와 같은 값(`400`)을 바로 편집할 수 있는 행이 생긴다. “덮어씀(저장 전)”이 보이고 변경 1건이 되며 [변경 내역 보기]를 열 수 있다.
+- [ ] 덮어쓴 `width`를 `410`으로 고치고 입력을 확정한 뒤 Ctrl+Z를 두 번 누른다. 첫 번째에는 덮어쓴 행이 `400`으로 돌아가고 변경 1건이 유지된다. 두 번째에는 [덮어쓰기]가 있는 상속 행으로 돌아가고 변경 0건이 된다.
+- [ ] 같은 객체의 `width`, `height`를 이 순서로 덮어쓴다. 두 행에 “덮어씀(저장 전)”이 보이고 변경 2건이 된다. [변경 내역 보기]에는 `battleLabelsTemplates.xc` 아래 `def.hitLogBackground.width`와 `def.hitLogBackground.height`가 순서대로 표시된다. 두 키 모두 추가이므로 화살표 왼쪽은 비어 있고 오른쪽에는 현재 덮어쓴 값이 표시된다.
+- [ ] 위 두 키를 저장하고 `battleLabelsTemplates.xc`의 `def.hitLogBackground`를 저장 전 파일과 비교한다. 두 키가 `$ref` 바로 아래에 누른 순서대로 들어가고 각 줄의 들여쓰기와 CRLF가 기존 줄과 같다. 마지막으로 추가한 키 뒤에 쉼표가 있고 그 아래의 `format` 줄은 그대로다.
+- [ ] `markersAliveExtended.xc`의 `ally.damageText.x`를 덮어쓰고 저장한다. `$ref`가 유일한 멤버였던 `ally.damageText`에서 `$ref` 뒤에 쉼표가 생기고 다음 줄에 `"x": 0`이 기존 들여쓰기로 들어간다. `x` 뒤에는 쉼표가 없고 객체를 닫는 `}`는 다음 줄에 남는다.
+- [ ] `minimapLines.xc`에서 `lines.vehicle`의 첫 객체(`lines.vehicle[0]`, `from`이 `50`)에 있는 `inmeters`를 덮어쓰고 저장한다. 같은 줄에서 `$ref` 값 바로 뒤에 `, "inmeters": true`가 들어가고 기존 `, "from": 50`이 이어진다.
+- [ ] 세 저장 사례 모두에서 추가한 텍스트를 빼면 저장 전 파일의 바이트와 같다. 앱에서 파일을 다시 열면 저장된 키가 일반 편집 행으로 표시되고 저장한 값이 유지된다.
+- [ ] `battleLabelsTemplates.xc`의 `def.hitLogBackground.layer`와 `markersAliveExtended.xc`의 `ally.damageText.blowupMessage`를 펼쳐 상속 미리보기를 본다. `layer`는 따옴표 없이 `normal`로, `blowupMessage`는 `\n` 대신 첫 줄 `{{l10n:blownUp}}`과 줄임표로 보인다.
+- [ ] 복원 오류를 확인할 때는 새 샌드박스를 만들기 전에 `root`가 가리키는 복사본의 `default`를 `alt`로 한 벌 더 복사한다. 앱에서 `alt`로 전환한 뒤 [백업 복원]을 열고 `default`로 돌아가는 `xvm.xc`를 선택한다. 대화상자를 열어 둔 채 `H\sandbox\xvm\default`의 이름을 잠시 바꾼 다음 [선택한 1개 복원]을 누른다. “프로필 'default'을(를) 열 수 없습니다.”와 “원본 파일은 변경되지 않았습니다.”가 표시되고 샌드박스의 `xvm.xc`는 여전히 `alt`를 가리켜야 한다. 확인이 끝나면 폴더 이름을 되돌린다. 선택 전에 대상 프로필이 사라져 복원 버튼을 누를 수 없으면 “해당 없음”으로 기록한다.
+
+### 알려진 한계
+
+- `$ref` 줄 끝의 주석은 키를 끼워 넣은 뒤 새 키 줄 끝에 놓인다. 주석 바이트는 그대로 보존된다.
+- 덮어쓴 행에는 저장 전까지 “상속 원본”과 [원본으로 이동]이 보이지 않는다.
+- 다른 객체가 덮어쓴 키를 다시 물려받는 경우와 그 키를 참조하는 매크로의 미리보기에는 저장 뒤에 새 값이 반영된다.
+- 드롭다운 선택지는 저장 전에는 원본 위치에서, 저장 뒤에는 덮어쓴 위치에서 찾는다. 두 위치의 선택지가 다른 경우 목록이 바뀔 수 있다.
