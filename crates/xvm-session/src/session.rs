@@ -6,8 +6,9 @@ use std::fs;
 use std::sync::OnceLock;
 
 use xc_core::{
-    Descriptions, Document, Edit, Location, NewValue, NodePath, ParseError, Scalar, Semantic, Span,
-    Value, ValueType, Workspace, apply_edits, classify, encode_value, extract, parse,
+    Descriptions, Document, Edit, Location, NewValue, NodePath, ParseError, Scalar, Seg, Semantic,
+    Span, Value, ValueType, Workspace, apply_edits, classify, encode_value, extract, parse,
+    ref_insert_point,
 };
 use xvm_store::{
     BackupStore, BootFileProblem, Fingerprint, StoreError, XvmRoot, active_profile,
@@ -39,7 +40,7 @@ pub struct FileDiff {
     pub changes: Vec<ValueChange>,
 }
 
-/// 값 토큰 하나의 변경. 두 텍스트 모두 토큰 원문이다(문자열이면 따옴표 포함).
+/// 값 토큰 하나의 변경. 삽입이면 원본 텍스트는 비어 있다.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueChange {
     pub path: NodePath,
@@ -54,11 +55,30 @@ pub(crate) struct PendingEdit {
     pub(crate) text: String,
 }
 
-/// undo/redo 단위. `None`은 pending 편집이 없음(원본 그대로)을 뜻한다.
+/// 상속받은 키를 직접 키로 저장할 때 필요한 원문과 생성 순번.
 #[derive(Debug, Clone)]
+pub(crate) struct PendingInsert {
+    pub(crate) object: NodePath,
+    pub(crate) key: String,
+    pub(crate) text: String,
+    pub(crate) seq: u64,
+}
+
+#[derive(Debug)]
+enum ChangeTarget {
+    Replace(Span),
+    Insert {
+        object: NodePath,
+        key: String,
+        seq: u64,
+    },
+}
+
+/// undo/redo 단위. `None`은 pending 편집이 없음(원본 그대로)을 뜻한다.
+#[derive(Debug)]
 pub(crate) struct Change {
     pub(crate) file: String,
-    span: Span,
+    target: ChangeTarget,
     path: NodePath,
     before: Option<String>,
     after: Option<String>,
@@ -75,6 +95,8 @@ pub struct Session {
     semantic: Semantic,
     preview_cache: OnceLock<Option<(Workspace, Semantic)>>,
     pub(crate) pending: BTreeMap<(String, Span), PendingEdit>,
+    pub(crate) inserts: BTreeMap<(String, NodePath), PendingInsert>,
+    next_insert_seq: u64,
     pub(crate) undo: Vec<Change>,
     pub(crate) redo: Vec<Change>,
 }
@@ -169,6 +191,8 @@ impl Session {
             semantic: Semantic::default(),
             preview_cache: OnceLock::new(),
             pending: BTreeMap::new(),
+            inserts: BTreeMap::new(),
+            next_insert_seq: 0,
             undo: Vec::new(),
             redo: Vec::new(),
         };
@@ -181,6 +205,8 @@ impl Session {
         self.profile = loaded.profile;
         self.files = loaded.files;
         self.pending.clear();
+        self.inserts.clear();
+        self.next_insert_seq = 0;
         self.undo.clear();
         self.redo.clear();
         self.rebuild_semantics();
@@ -306,7 +332,7 @@ impl Session {
             .to_string();
         self.record_change(Change {
             file: loc.file,
-            span,
+            target: ChangeTarget::Replace(span),
             path: loc.path,
             before: None,
             after: Some(text),
@@ -326,14 +352,95 @@ impl Session {
             })
     }
 
-    /// `file`의 `path` 값을 바꾼다. 원문과 디스크는 건드리지 않고 pending 맵만 바꾼다.
-    /// 매크로나 `$ref`를 따라가지 않으므로 상속 키는 `NoSuchPath`다.
+    /// 상속된 스칼라 원문을 복사해 `object`에 직접 쓸 키로 보류한다.
+    pub fn override_inherited(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+    ) -> Result<(), SessionError> {
+        let segment = Seg::Key(key.to_owned());
+        let path = object.child(segment.clone());
+        let not_editable = || {
+            SessionError::NotEditable(Location {
+                file: file.to_owned(),
+                path: path.clone(),
+            })
+        };
+        let workspace = self.workspace();
+        let doc = workspace.docs.get(file).ok_or_else(not_editable)?;
+        if ref_insert_point(doc, object).is_none()
+            || doc.get(&path).is_some()
+            || self.is_overridden(file, &path)
+        {
+            return Err(not_editable());
+        }
+
+        let at = Location {
+            file: file.to_owned(),
+            path: object.clone(),
+        };
+        let inherited = workspace
+            .inherited(&at)
+            .into_iter()
+            .find(|entry| entry.key == key)
+            .ok_or_else(not_editable)?;
+        let source = inherited.source;
+        let source_path = source.path.child(segment);
+        let source_doc = workspace.docs.get(&source.file).ok_or_else(not_editable)?;
+        let node = source_doc.get(&source_path).ok_or_else(not_editable)?;
+        if !matches!(node.value, Value::Scalar(_)) {
+            return Err(not_editable());
+        }
+        let text = self
+            .pending_text(&source.file, &source_path)
+            .unwrap_or_else(|| source_doc.text(node.span))
+            .to_owned();
+        let seq = self.next_insert_seq;
+        self.next_insert_seq = seq.checked_add(1).ok_or_else(not_editable)?;
+        self.record_change(Change {
+            file: at.file,
+            target: ChangeTarget::Insert {
+                object: at.path,
+                key: inherited.key,
+                seq,
+            },
+            path,
+            before: None,
+            after: Some(text),
+        });
+        Ok(())
+    }
+
+    /// 이 경로에 직접 쓸 키가 보류 중인지 확인한다.
+    pub fn is_overridden(&self, file: &str, path: &NodePath) -> bool {
+        self.inserts.contains_key(&(file.to_owned(), path.clone()))
+    }
+
+    /// `file`의 `path` 값을 보류한다. 덮어쓴 키도 저장 전까지 여기서 편집한다.
     pub fn set_value(
         &mut self,
         file: &str,
         path: &NodePath,
         new: NewValue,
     ) -> Result<(), SessionError> {
+        if let Some(insert) = self.inserts.get(&(file.to_owned(), path.clone())) {
+            let text = encode_value(&insert.text, &new)?;
+            if text != insert.text {
+                self.record_change(Change {
+                    file: file.to_owned(),
+                    target: ChangeTarget::Insert {
+                        object: insert.object.clone(),
+                        key: insert.key.clone(),
+                        seq: insert.seq,
+                    },
+                    path: path.clone(),
+                    before: Some(insert.text.clone()),
+                    after: Some(text),
+                });
+            }
+            return Ok(());
+        }
         let loc = || Location {
             file: file.to_string(),
             path: path.clone(),
@@ -366,7 +473,7 @@ impl Session {
         let after = (new_text != original).then_some(new_text);
         self.record_change(Change {
             file: key.0,
-            span: node.span,
+            target: ChangeTarget::Replace(node.span),
             path: path.clone(),
             before: before.map(str::to_owned),
             after,
@@ -375,32 +482,44 @@ impl Session {
     }
 
     fn record_change(&mut self, change: Change) {
-        self.apply(
-            &change.file,
-            change.span,
-            &change.path,
-            change.after.clone(),
-        );
+        self.apply(&change, &change.after);
         self.undo.push(change);
         self.redo.clear();
     }
 
     /// pending 맵의 한 항목을 `text`로 맞춘다(`None`이면 지운다).
-    fn apply(&mut self, file: &str, span: Span, path: &NodePath, text: Option<String>) {
+    fn apply(&mut self, change: &Change, text: &Option<String>) {
         self.preview_cache.take();
-        let key = (file.to_string(), span);
-        match text {
-            Some(text) => {
-                self.pending.insert(
-                    key,
-                    PendingEdit {
-                        path: path.clone(),
-                        text,
-                    },
-                );
+        match &change.target {
+            ChangeTarget::Replace(span) => {
+                let address = (change.file.clone(), *span);
+                if let Some(text) = text {
+                    self.pending.insert(
+                        address,
+                        PendingEdit {
+                            path: change.path.clone(),
+                            text: text.clone(),
+                        },
+                    );
+                } else {
+                    self.pending.remove(&address);
+                }
             }
-            None => {
-                self.pending.remove(&key);
+            ChangeTarget::Insert { object, key, seq } => {
+                let address = (change.file.clone(), change.path.clone());
+                if let Some(text) = text {
+                    self.inserts.insert(
+                        address,
+                        PendingInsert {
+                            object: object.clone(),
+                            key: key.clone(),
+                            text: text.clone(),
+                            seq: *seq,
+                        },
+                    );
+                } else {
+                    self.inserts.remove(&address);
+                }
             }
         }
     }
@@ -420,7 +539,7 @@ impl Session {
         let Some(c) = self.undo.pop() else {
             return false;
         };
-        self.apply(&c.file, c.span, &c.path, c.before.clone());
+        self.apply(&c, &c.before);
         self.redo.push(c);
         true
     }
@@ -430,13 +549,16 @@ impl Session {
         let Some(c) = self.redo.pop() else {
             return false;
         };
-        self.apply(&c.file, c.span, &c.path, c.after.clone());
+        self.apply(&c, &c.after);
         self.undo.push(c);
         true
     }
 
     /// `file`의 `path`에 걸린 pending 토큰 원문. 편집이 없으면 None.
     pub fn pending_text(&self, file: &str, path: &NodePath) -> Option<&str> {
+        if let Some(insert) = self.inserts.get(&(file.to_owned(), path.clone())) {
+            return Some(&insert.text);
+        }
         let doc = self.files.get(file)?.doc.as_ref().ok()?;
         let node = doc.get(path)?;
         self.pending
@@ -445,12 +567,17 @@ impl Session {
     }
 
     pub fn pending_count(&self) -> usize {
-        self.pending.len()
+        self.pending.len() + self.inserts.len()
     }
 
     /// pending 편집이 하나라도 있는 파일 이름.
     pub fn dirty_files(&self) -> BTreeSet<String> {
-        self.pending.keys().map(|(file, _)| file.clone()).collect()
+        self.pending
+            .keys()
+            .map(|(file, _)| file)
+            .chain(self.inserts.keys().map(|(file, _)| file))
+            .cloned()
+            .collect()
     }
 
     /// 경로 문자열이나 설명에 `query`가 든(대소문자 무시) 노드를 파일 이름순, 경로 순서로 돌려준다.
@@ -484,7 +611,7 @@ impl Session {
 
     /// dirty 파일마다(이름순) 원래 토큰과 새 토큰을 원문 위치 순서로 돌려준다.
     pub fn diff_preview(&self) -> Vec<FileDiff> {
-        let mut out: Vec<FileDiff> = Vec::new();
+        let mut changes = Vec::with_capacity(self.pending_count());
         for ((file, span), edit) in &self.pending {
             let Some(Ok(doc)) = self.files.get(file).map(|f| &f.doc) else {
                 continue;
@@ -494,6 +621,28 @@ impl Session {
                 old_text: doc.text(*span).to_string(),
                 new_text: edit.text.clone(),
             };
+            changes.push((file, span.start, 0, change));
+        }
+        for ((file, path), insert) in &self.inserts {
+            let Some(point) = self
+                .workspace
+                .docs
+                .get(file)
+                .and_then(|doc| ref_insert_point(doc, &insert.object))
+            else {
+                continue;
+            };
+            let change = ValueChange {
+                path: path.clone(),
+                old_text: String::new(),
+                new_text: insert.text.clone(),
+            };
+            changes.push((file, point.offset, insert.seq, change));
+        }
+        changes.sort_unstable_by_key(|&(file, offset, seq, _)| (file, offset, seq));
+
+        let mut out: Vec<FileDiff> = Vec::new();
+        for (file, _, _, change) in changes {
             match out.last_mut() {
                 Some(d) if &d.file == file => d.changes.push(change),
                 _ => out.push(FileDiff {

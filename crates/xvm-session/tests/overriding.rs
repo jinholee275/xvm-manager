@@ -1,0 +1,314 @@
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+use xc_core::{Location, NewValue, NodePath};
+use xvm_session::{FileSaveResult, Session, SessionError};
+use xvm_store::{BackupKind, BackupStore, XvmRoot};
+
+const FILE: &str = "battleLabelsTemplates.xc";
+const REL: &str = "default/battleLabelsTemplates.xc";
+const OBJECT: &str = "def.hitLogBackground";
+const REF_MEMBER: &str = r#""$ref": { "path":"def.hitLogBody" }"#;
+
+fn open_at(xvm: &Path, tmp: &TempDir) -> Session {
+    Session::open(
+        XvmRoot::open(xvm).unwrap(),
+        BackupStore::new(tmp.path().join("backups")),
+    )
+    .unwrap()
+}
+
+fn open() -> (TempDir, PathBuf, Session) {
+    let (tmp, xvm) = common::temp_xvm();
+    let session = open_at(&xvm, &tmp);
+    (tmp, xvm, session)
+}
+
+fn override_key(session: &mut Session, key: &str) {
+    session
+        .override_inherited(FILE, &NodePath::from_dotted(OBJECT), key)
+        .unwrap();
+}
+
+#[test]
+fn override_creates_editable_pending_with_source_text() {
+    let (_tmp, xvm, mut session) = open();
+    let path = NodePath::from_dotted("def.hitLogBackground.width");
+    let original = fs::read(xvm.join(REL)).unwrap();
+
+    override_key(&mut session, "width");
+
+    assert_eq!(session.pending_text(FILE, &path), Some("400"));
+    assert_eq!(session.pending_count(), 1);
+    assert!(session.is_overridden(FILE, &path));
+    assert_eq!(session.dirty_files(), [FILE.to_owned()].into());
+    assert_eq!(fs::read(xvm.join(REL)).unwrap(), original);
+    assert!(matches!(
+        session.switch_profile("default"),
+        Err(SessionError::Dirty)
+    ));
+    session.reload_discarding().unwrap();
+    assert!(!session.is_overridden(FILE, &path));
+    assert!(!session.can_undo());
+}
+
+#[test]
+fn override_copies_pending_source_text() {
+    let (_tmp, _xvm, mut session) = open();
+    let source = NodePath::from_dotted("def.hitLogBody.width");
+    let path = NodePath::from_dotted("def.hitLogBackground.width");
+    session
+        .set_value(FILE, &source, NewValue::Number("512".into()))
+        .unwrap();
+
+    override_key(&mut session, "width");
+    session
+        .set_value(FILE, &source, NewValue::Number("256".into()))
+        .unwrap();
+
+    assert_eq!(session.pending_text(FILE, &path), Some("512"));
+}
+
+#[test]
+fn override_rejects_object_source_and_existing_key() {
+    let (_tmp, _xvm, mut session) = open();
+    let object = NodePath::from_dotted(OBJECT);
+
+    for key in ["textFormat", "enabled", "missing"] {
+        assert!(matches!(
+            session.override_inherited(FILE, &object, key),
+            Err(SessionError::NotEditable(loc))
+                if loc.file == FILE && loc.path == NodePath::from_dotted(&format!("{OBJECT}.{key}"))
+        ));
+    }
+    assert_eq!(session.pending_count(), 0);
+    assert!(!session.can_undo());
+
+    override_key(&mut session, "width");
+    assert!(session.undo());
+    assert!(matches!(
+        session.override_inherited(FILE, &object, "enabled"),
+        Err(SessionError::NotEditable(_))
+    ));
+    assert!(session.redo());
+    assert!(matches!(
+        session.override_inherited(FILE, &object, "width"),
+        Err(SessionError::NotEditable(_))
+    ));
+    assert_eq!(session.pending_count(), 1);
+    assert!(session.undo());
+    assert!(!session.can_undo());
+}
+
+#[test]
+fn override_then_edit_then_undo_twice() {
+    let (_tmp, _xvm, mut session) = open();
+    let path = NodePath::from_dotted("def.hitLogBackground.width");
+    override_key(&mut session, "width");
+    session
+        .set_value(FILE, &path, NewValue::Number("512".into()))
+        .unwrap();
+    session
+        .set_value(FILE, &path, NewValue::Number("400".into()))
+        .unwrap();
+    assert_eq!(session.pending_count(), 1);
+    assert!(session.is_overridden(FILE, &path));
+    assert!(session.undo());
+    assert_eq!(session.pending_text(FILE, &path), Some("512"));
+
+    assert!(session.undo());
+    assert_eq!(session.pending_text(FILE, &path), Some("400"));
+    assert!(session.is_overridden(FILE, &path));
+    assert!(session.undo());
+    assert!(!session.is_overridden(FILE, &path));
+    assert_eq!(session.pending_text(FILE, &path), None);
+    assert_eq!(session.pending_count(), 0);
+    assert!(session.redo());
+    assert_eq!(session.pending_text(FILE, &path), Some("400"));
+    assert!(session.redo());
+    assert_eq!(session.pending_text(FILE, &path), Some("512"));
+}
+
+#[test]
+fn two_overrides_undo_first_saves_second_only() {
+    let (_tmp, xvm, mut session) = open();
+    let disk = xvm.join(REL);
+    let original = fs::read_to_string(&disk).unwrap();
+    override_key(&mut session, "width");
+    override_key(&mut session, "height");
+    assert_eq!(session.pending_count(), 2);
+
+    // 최근 변경부터 둘 다 되돌린 뒤 두 번째 키만 다시 덮어쓴다.
+    assert!(session.undo());
+    assert!(session.undo());
+    override_key(&mut session, "height");
+
+    let report = session.save();
+    assert!(
+        matches!(&report.results[..], [(file, FileSaveResult::Saved)] if file == FILE),
+        "{report:?}"
+    );
+    let expected = original.replacen(
+        REF_MEMBER,
+        &format!("{REF_MEMBER},\r\n      \"height\": 400"),
+        1,
+    );
+    assert_eq!(fs::read(disk).unwrap(), expected.as_bytes());
+}
+
+#[test]
+fn override_save_on_crlf_fixture_preserves_bytes() {
+    let (tmp, xvm, mut session) = open();
+    let disk = xvm.join(REL);
+    let original = fs::read_to_string(&disk).unwrap();
+    let path = NodePath::from_dotted("def.hitLogBackground.width");
+    override_key(&mut session, "width");
+
+    let report = session.save();
+
+    assert!(
+        matches!(&report.results[..], [(file, FileSaveResult::Saved)] if file == FILE),
+        "{report:?}"
+    );
+    let expected = original.replacen(
+        REF_MEMBER,
+        &format!("{REF_MEMBER},\r\n      \"width\": 400"),
+        1,
+    );
+    assert_eq!(fs::read(disk).unwrap(), expected.as_bytes());
+    assert_eq!(session.pending_count(), 0);
+    assert!(!session.is_overridden(FILE, &path));
+    assert!(!session.can_undo());
+    let reopened = open_at(&xvm, &tmp);
+    assert!(reopened.workspace().docs[FILE].get(&path).is_some());
+    let object = Location {
+        file: FILE.into(),
+        path: NodePath::from_dotted(OBJECT),
+    };
+    assert!(
+        !reopened
+            .workspace()
+            .inherited(&object)
+            .iter()
+            .any(|item| item.key == "width")
+    );
+}
+
+#[test]
+fn override_save_on_lf_and_bom_file() {
+    let (tmp, xvm) = common::temp_xvm();
+    let file = "overrideBom.xc";
+    let disk = xvm.join("default").join(file);
+    let original = "\u{feff}{\n  \"base\": { \"a\": 1 },\n  \"child\": {\n    \"$ref\": { \"path\": \"base\" }\n  }\n}\n";
+    fs::write(&disk, original).unwrap();
+    let mut session = open_at(&xvm, &tmp);
+    session
+        .override_inherited(file, &NodePath::from_dotted("child"), "a")
+        .unwrap();
+
+    let report = session.save();
+
+    assert!(
+        matches!(&report.results[..], [(saved, FileSaveResult::Saved)] if saved == file),
+        "{report:?}"
+    );
+    assert_eq!(fs::read(disk).unwrap(), b"\xef\xbb\xbf{\n  \"base\": { \"a\": 1 },\n  \"child\": {\n    \"$ref\": { \"path\": \"base\" },\n    \"a\": 1\n  }\n}\n");
+}
+
+#[test]
+fn override_and_detach_and_edit_same_file_save_once() {
+    let (tmp, xvm) = common::temp_xvm();
+    let file = "mixed.xc";
+    let rel = "default/mixed.xc";
+    let disk = xvm.join(rel);
+    let original = r#"{"base":{"a":1,"z":2},"child":{"$ref":{"path":"base"}},"other":{"$ref":{"path":"child"}},"alias":${"child.z"},"local":3}"#;
+    fs::write(&disk, original).unwrap();
+    let mut session = open_at(&xvm, &tmp);
+    let object = NodePath::from_dotted("child");
+    let path = NodePath::from_dotted("child.z");
+    let other = NodePath::from_dotted("other");
+    let alias = NodePath::from_dotted("alias");
+    let alias_location = Location {
+        file: file.into(),
+        path: alias.clone(),
+    };
+    assert_eq!(
+        session
+            .preview_workspace()
+            .resolve(&alias_location)
+            .unwrap()
+            .0
+            .path,
+        NodePath::from_dotted("base.z")
+    );
+
+    session.override_inherited(file, &object, "z").unwrap();
+    session.override_inherited(file, &object, "a").unwrap();
+    session
+        .set_value(file, &path, NewValue::Number("20".into()))
+        .unwrap();
+    session.override_inherited(file, &other, "a").unwrap();
+    assert_eq!(
+        session
+            .preview_workspace()
+            .resolve(&alias_location)
+            .unwrap()
+            .0
+            .path,
+        NodePath::from_dotted("base.z")
+    );
+    session.detach_macro(file, &alias).unwrap();
+    session
+        .set_value(
+            file,
+            &NodePath::from_dotted("local"),
+            NewValue::Number("30".into()),
+        )
+        .unwrap();
+    let report = session.save();
+
+    assert!(
+        matches!(&report.results[..], [(saved, FileSaveResult::Saved)] if saved == file),
+        "{report:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(disk).unwrap(),
+        r#"{"base":{"a":1,"z":2},"child":{"$ref":{"path":"base"}, "z": 20, "a": 1},"other":{"$ref":{"path":"child"}, "a": 1},"alias":2,"local":30}"#
+    );
+    let backups = BackupStore::new(tmp.path().join("backups"));
+    let saved: Vec<_> = backups
+        .list()
+        .unwrap()
+        .into_iter()
+        .filter(|info| info.kind == BackupKind::Save)
+        .collect();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].entries.len(), 1);
+    assert_eq!(
+        backups.read_entry(&saved[0], rel).unwrap(),
+        original.as_bytes()
+    );
+}
+
+#[test]
+fn diff_preview_lists_override_with_empty_old_text() {
+    let (_tmp, _xvm, mut session) = open();
+    override_key(&mut session, "width");
+
+    let diff = session.diff_preview();
+
+    assert_eq!(diff.len(), 1);
+    assert_eq!(diff[0].file, FILE);
+    assert_eq!(diff[0].changes.len(), 1);
+    assert_eq!(
+        diff[0].changes[0].path,
+        NodePath::from_dotted("def.hitLogBackground.width")
+    );
+    assert_eq!(diff[0].changes[0].old_text, "");
+    assert_eq!(diff[0].changes[0].new_text, "400");
+}

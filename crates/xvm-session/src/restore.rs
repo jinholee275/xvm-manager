@@ -172,7 +172,7 @@ impl Session {
         info: &BackupInfo,
         picks: &[RestoreCandidate],
     ) -> Result<RestoreReport, SessionError> {
-        if !self.pending.is_empty() {
+        if self.pending_count() != 0 {
             return Err(SessionError::Dirty);
         }
         let mut results = Vec::with_capacity(picks.len());

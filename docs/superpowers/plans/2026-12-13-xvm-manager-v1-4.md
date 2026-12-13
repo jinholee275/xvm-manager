@@ -118,7 +118,7 @@
 - 내부 표현(설계자 결정): `pending`과 별도로 `pub(crate) inserts: BTreeMap<(String, NodePath), PendingInsert>`; `PendingInsert { object: NodePath, key: String, text: String, seq: u64 }`. `Change`는 치환과 삽입을 구분하는 enum으로 바꾸거나 삽입용 필드를 더한다(구현자 선택). 덮어쓰기 생성 = 한 단계, 이후 값 편집 = 별도 단계.
 - 저장(`save_one`): 객체별로 남은 삽입을 `seq` 순으로 모아 `insertion_text`로 빈 span `Edit` 하나를 만든다. 일반·풀기 편집과 함께 `verify_with`에 넘긴다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** — fixture는 `tests/fixtures/xvm/default`의 임시 사본(기존 세션 테스트 방식)을 쓴다. 대상 예: `battleLabelsTemplates.xc`의 `def.hitLogBackground`가 물려받는 스칼라 키 하나(구현자가 실제 키를 고른다).
+- [x] **Step 1: 실패하는 테스트 작성** — fixture는 `tests/fixtures/xvm/default`의 임시 사본(기존 세션 테스트 방식)을 쓴다. 대상 예: `battleLabelsTemplates.xc`의 `def.hitLogBackground`가 물려받는 스칼라 키 하나(구현자가 실제 키를 고른다).
   - `override_creates_editable_pending_with_source_text`: 덮어쓴 뒤 `pending_text`가 원본 토큰 원문, `pending_count() == 1`, `is_overridden == true`
   - `override_copies_pending_source_text`: 원본을 먼저 `set_value`로 고친 뒤 덮어쓰면 보류 원문이 복사된다
   - `override_rejects_object_source_and_existing_key`: 원본이 객체인 키, 이미 직접 있는 키(예: `enabled`) → `Err(NotEditable)`
@@ -128,10 +128,10 @@
   - `override_save_on_lf_and_bom_file`: 임시 파일을 LF·BOM으로 만들어 같은 검사
   - `override_and_detach_and_edit_same_file_save_once`
   - `diff_preview_lists_override_with_empty_old_text`
-- [ ] **Step 2: 실패 확인** — `cargo test -p xvm-session override` FAIL
-- [ ] **Step 3: 구현**
-- [ ] **Step 4: 통과 확인** — `cargo test --workspace` PASS, clippy·fmt 통과
-- [ ] **Step 5: 커밋** — `feat(xvm-session): 상속 키 덮어쓰기 보류와 저장`
+- [x] **Step 2: 실패 확인** — `cargo test -p xvm-session override` FAIL
+- [x] **Step 3: 구현**
+- [x] **Step 4: 통과 확인** — `cargo test --workspace` PASS, clippy·fmt 통과
+- [x] **Step 5: 커밋** — `feat(xvm-session): 상속 키 덮어쓰기 보류와 저장`
 
 ### Task 3: 앱 — [덮어쓰기] 버튼과 덮어쓴 행
 
