@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Local, NaiveDateTime};
 use similar::{ChangeTag, TextDiff};
 use xc_core::{Location, NewValue, NodePath, ValueType, classify};
-use xvm_session::{RestoreCandidate, Session, SessionError};
+use xvm_session::{LoadedFile, RestoreCandidate, Session, SessionError};
 use xvm_store::{BackupInfo, BackupKind, BackupStore, XvmRoot, list_profiles};
 
 use crate::describe::Descriptions;
@@ -568,21 +568,28 @@ impl AppState {
         let cat = Catalog::get(self.lang);
         let descriptions = Descriptions::get(self.lang);
         let file_help = &mut self.file_help;
+        let files: HashMap<&str, &LoadedFile> = session
+            .files()
+            .map(|file| (file.name.as_str(), file))
+            .collect();
         entries.retain(|entry| {
-            selected == Some(entry.name.as_str())
+            if selected == Some(entry.name.as_str())
                 || entry.title.to_lowercase().contains(&query)
                 || entry.name.to_lowercase().contains(&query)
-                || *cache.by_file.entry(entry.name.clone()).or_insert_with(|| {
-                    session
-                        .files()
-                        .find(|file| file.name == entry.name)
-                        .is_some_and(|loaded| {
-                            let help = file_help
-                                .entry(entry.name.clone())
-                                .or_insert_with(|| FileHelp::new(session, loaded, descriptions));
-                            file_matches(session, loaded, cat, help, &self.filter)
-                        })
-                })
+            {
+                return true;
+            }
+            if let Some(&matched) = cache.by_file.get(&entry.name) {
+                return matched;
+            }
+            let matched = files.get(entry.name.as_str()).is_some_and(|loaded| {
+                let help = file_help
+                    .entry(entry.name.clone())
+                    .or_insert_with(|| FileHelp::new(session, loaded, descriptions));
+                file_matches(session, loaded, cat, help, &files, &self.filter)
+            });
+            cache.by_file.insert(entry.name.clone(), matched);
+            matched
         });
         entries
     }

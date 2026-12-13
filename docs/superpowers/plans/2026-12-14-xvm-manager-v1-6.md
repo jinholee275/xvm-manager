@@ -65,13 +65,21 @@
 
 ### Task 2: 문서와 수동 확인
 
-- [ ] **Step 1:** `docs/manual-checklist.md`에 `## v1.6` 절을 쓴다. 샌드박스는 `target\xvm-fixture-v16`, `target\xvm-home-v16`이다. 아래 세 항목을 넣는다.
+- [x] **Step 1:** `docs/manual-checklist.md`에 `## v1.6` 절을 쓴다. 샌드박스는 `target\xvm-fixture-v16`, `target\xvm-home-v16`이다. 아래 세 항목을 넣는다.
   - `showselfdamage` 검색 → `hitLog.xc`가 목록에 남는다.
   - 값 편집 뒤 그 값으로 검색 → 파일이 목록에 남는다.
   - 덮어쓴 행 문구 확인
   - v1.5 알려진 한계 "검색 칸은 왼쪽 파일 목록을…"은 "(v1.6에서 고침)"으로 바꾼다.
-- [ ] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
+- [x] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
 
 ## 진행 결과
 
-(실행 후 채운다)
+- Task 1: Codex 워커가 구현했다(`8ffe401`). 테스트 499개, clippy, fmt 통과.
+- Task 2: 샌드박스(`target\xvm-fixture-v16`, `target\xvm-home-v16`)에서 세 항목을 모두 확인했다.
+  - `showselfdamage` 검색 → 목록에 `hitLog.xc`(준 피해 기록)만 남고, 고르면 `showSelfDamage` 행이 보였다.
+  - `hangar.xc`의 `lowAmmoPercentage`를 `98765`로 고치고 `hitLog.xc`를 고른 채 `98765`를 검색 → `hangar.xc`가 남았다. 되돌리기 뒤 같은 검색 → `hangar.xc`가 빠졌다.
+  - `def.hitLogBackground.width` 덮어쓰기 → 둘째 줄과 도움말 첫 줄이 “덮어씀(저장 전) · battleLabelsTemplates.xc의 def.hitLogBody.width에서 물려받던 값입니다.”로 보였다.
+- 최종 리뷰(ecc:rust-reviewer): Critical·Important 없음, 병합 가능. Minor 4건 중 2건을 고쳤다.
+  - 고침: `file_matches`가 파일마다 파일 맵을 다시 만들던 것(한 번 만들어 넘김), 캐시 적중 때 String을 할당하던 것.
+  - 남김: 검색어 한 글자나 편집 한 번마다 제목·이름으로 맞지 않는 파일 전체를 다시 검사한다. default 프로필에서는 지연이 느껴지지 않았다. 큰 프로필에서 느리면 v1.7 후보로 본다.
+  - 남김: `sidebar_filter_by_title`은 `준 피해 기록`이 다른 파일 설명에도 있어 정확한 목록을 단정할 수 없다. 포함 여부만 확인한다.

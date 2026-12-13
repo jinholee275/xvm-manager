@@ -206,6 +206,6 @@ v1.4와 같은 방법으로 샌드박스를 준비한다(복사본 `target\xvm-f
 
 v1.5와 같은 방법으로 샌드박스를 준비한다(복사본 `target\xvm-fixture-v16`, 앱 데이터 폴더 `target\xvm-home-v16`). `config.toml`을 먼저 쓰고 `Get-Content`로 `root`를 확인한 뒤 실행한다.
 
-- [ ] 검색 칸에 `showselfdamage`를 넣는다. 파일 이름과 제목에 그 글자가 없는 `hitLog.xc`(준 피해 기록)가 목록에 남고, 그 파일을 고르면 맞는 항목이 보인다.
-- [ ] `hangar.xc`의 `lowAmmoPercentage`를 `98765`로 고친 뒤 검색 칸에 `98765`를 넣는다. `hangar.xc`가 목록에 남는다. 검색어를 지우고 되돌리기를 한 뒤 다시 `98765`를 넣으면 `hangar.xc`는 (고른 파일이 아니면) 목록에서 빠진다.
-- [ ] `battleLabelsTemplates.xc`의 `def.hitLogBackground.width`를 덮어쓴다. 둘째 줄이 “덮어씀(저장 전) · battleLabelsTemplates.xc의 def.hitLogBody.width에서 물려받던 값입니다.”로 보인다.
+- [x] 검색 칸에 `showselfdamage`를 넣는다. 파일 이름과 제목에 그 글자가 없는 `hitLog.xc`(준 피해 기록)가 목록에 남고, 그 파일을 고르면 맞는 항목이 보인다.
+- [x] `hangar.xc`의 `lowAmmoPercentage`를 `98765`로 고친 뒤 검색 칸에 `98765`를 넣는다. `hangar.xc`가 목록에 남는다. 검색어를 지우고 되돌리기를 한 뒤 다시 `98765`를 넣으면 `hangar.xc`는 (고른 파일이 아니면) 목록에서 빠진다.
+- [x] `battleLabelsTemplates.xc`의 `def.hitLogBackground.width`를 덮어쓴다. 둘째 줄이 “덮어씀(저장 전) · battleLabelsTemplates.xc의 def.hitLogBody.width에서 물려받던 값입니다.”로 보인다.

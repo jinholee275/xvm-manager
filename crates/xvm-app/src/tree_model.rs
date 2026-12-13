@@ -200,17 +200,14 @@ pub(crate) fn file_matches(
     loaded: &LoadedFile,
     cat: &Catalog,
     help: &FileHelp,
+    files: &HashMap<&str, &LoadedFile>,
     query: &str,
 ) -> bool {
     if loaded.doc.is_err() {
         return false;
     }
-    let files = session
-        .files()
-        .map(|file| (file.name.as_str(), file))
-        .collect();
     let workspace = session.preview_workspace();
-    !Filter::new(session, &files, loaded, workspace, help, cat, query)
+    !Filter::new(session, files, loaded, workspace, help, cat, query)
         .matched
         .is_empty()
 }
