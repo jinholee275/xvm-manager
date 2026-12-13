@@ -52,11 +52,29 @@ pub fn element_duplicate(doc: &Document, array: &NodePath, index: usize) -> Opti
     let limit = items
         .get(index + 1)
         .map_or(node.span.end - 1, |item| item.span.start);
+    Some(following_entry(
+        doc,
+        array.child(Seg::Index(index)),
+        item,
+        limit,
+        true,
+        |_| doc.text(item).to_owned(),
+    ))
+}
+
+/// 마지막 값 뒤의 줄과 쉼표를 보존하면서 다음 항목을 넣는다.
+pub(crate) fn following_entry(
+    doc: &Document,
+    path: NodePath,
+    entry: Span,
+    limit: usize,
+    keep_trailing_comma: bool,
+    render: impl FnOnce(&str) -> String,
+) -> Edit {
     let src = &doc.src;
-    let (line_start, mut line_end) = line_bounds(src, item);
-    let indent = &src[line_start..item.start];
-    let original = doc.text(item);
-    let tail = between(doc, item.end, limit);
+    let (line_start, mut line_end) = line_bounds(src, entry);
+    let indent = &src[line_start..entry.start];
+    let tail = between(doc, entry.end, limit);
     for token in tail {
         // 여러 줄 블록 주석 중간에는 새 요소를 삽입할 수 없다.
         if token.kind == TokenKind::BlockComment
@@ -66,34 +84,48 @@ pub fn element_duplicate(doc: &Document, array: &NodePath, index: usize) -> Opti
             line_end = line_bounds(src, token.span).1;
         }
     }
-    let own_line = line_end < limit && indent.trim_matches([' ', '\t']).is_empty();
-    let (end, new_text) = if own_line {
-        let ending = if src[line_end..].starts_with("\r\n") {
-            "\r\n"
-        } else if src[line_end..].starts_with('\r') {
-            "\r"
+    let own_line = indent.trim_matches([' ', '\t']).is_empty();
+    let (end, new_text) = if own_line && (line_end < limit || !keep_trailing_comma) {
+        let ending = if line_end < limit {
+            line_ending(&src[line_end..])
         } else {
-            "\n"
+            // 마지막 값의 줄에서 객체가 닫히면 키 앞 줄바꿈을 따른다.
+            let before_key = &src[..line_start];
+            if before_key.ends_with("\r\n") {
+                "\r\n"
+            } else if before_key.ends_with('\r') {
+                "\r"
+            } else {
+                "\n"
+            }
         };
-        let tail = &src[item.end..line_end];
-        let comma_on_line = comma_between(doc, item.end, line_end).is_some();
-        let (before, after) = if comma_on_line { ("", ",") } else { (",", "") };
+        let line_end = line_end.min(limit);
+        let tail = &src[entry.end..line_end];
+        let comma_on_line = comma_between(doc, entry.end, line_end).is_some();
+        let before = if comma_on_line { "" } else { "," };
+        let after = if comma_on_line && keep_trailing_comma {
+            ","
+        } else {
+            ""
+        };
+        let separator = format!("{ending}{indent}");
+        let text = render(&separator);
         (
             line_end,
-            format!("{before}{tail}{ending}{indent}{original}{after}"),
+            format!("{before}{tail}{ending}{indent}{text}{after}"),
         )
     } else {
-        (item.end, format!(", {original}"))
+        (entry.end, format!(", {}", render(" ")))
     };
-    Some(Edit {
-        path: array.child(Seg::Index(index)),
+    Edit {
+        path,
         span: Span {
-            start: item.end,
+            start: entry.end,
             end,
         },
         new_text,
         extra_removals: Vec::new(),
-    })
+    }
 }
 
 fn between(doc: &Document, start: usize, end: usize) -> impl Iterator<Item = &crate::Token> {
@@ -107,6 +139,16 @@ fn comma_between(doc: &Document, start: usize, end: usize) -> Option<Span> {
     between(doc, start, end)
         .find(|token| token.kind == TokenKind::Comma)
         .map(|token| token.span)
+}
+
+fn line_ending(tail: &str) -> &str {
+    if tail.starts_with("\r\n") {
+        "\r\n"
+    } else if tail.starts_with('\r') {
+        "\r"
+    } else {
+        "\n"
+    }
 }
 
 fn line_bounds(src: &str, span: Span) -> (usize, usize) {

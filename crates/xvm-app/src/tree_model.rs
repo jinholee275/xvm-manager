@@ -84,6 +84,24 @@ pub struct Row {
     pub element_editable: bool,
     /// 보류 중인 배열 머리 행에 안내를 표시한다.
     pub array_pending: bool,
+    pub key_addable: bool,
+    pub key_removable: bool,
+    key_pending: Option<KeyPending>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyPending {
+    Added,
+    Removed,
+}
+
+impl Row {
+    pub fn key_pending_text<'a>(&self, cat: &'a Catalog) -> Option<&'a str> {
+        Some(cat.ui(match self.key_pending? {
+            KeyPending::Added => "added_pending",
+            KeyPending::Removed => "removed_pending",
+        }))
+    }
 }
 
 /// 파일 하나의 펼침 상태. 컨테이너는 기본으로 접혀 있다.
@@ -143,14 +161,7 @@ pub fn rows(
         return FileView::Rows(Vec::new());
     };
     let help = FileHelp::new(session, loaded, desc);
-    rows_with_help(
-        session,
-        loaded,
-        state,
-        filter,
-        Catalog::get(desc.lang()),
-        &help,
-    )
+    rows_with_help(session, loaded, state, filter, desc, &help)
 }
 
 pub(crate) fn rows_with_help(
@@ -158,9 +169,10 @@ pub(crate) fn rows_with_help(
     loaded: &LoadedFile,
     state: &TreeState,
     filter: Option<&str>,
-    cat: &Catalog,
+    catalog: &HelpCatalog,
     help: &FileHelp,
 ) -> FileView {
+    let cat = Catalog::get(catalog.lang());
     let file = &loaded.name;
     let doc = match &loaded.doc {
         Ok(doc) => doc,
@@ -184,6 +196,7 @@ pub(crate) fn rows_with_help(
         .map(|q| Filter::new(session, &files, loaded, workspace, help, cat, q));
     let b = Builder {
         cat,
+        catalog,
         session,
         workspace,
         semantic: session.preview_semantic(),
@@ -198,7 +211,7 @@ pub(crate) fn rows_with_help(
     };
     let mut out = Vec::new();
     let root = NodePath::default();
-    if session.array_pending(file, &root) {
+    if session.array_pending(file, &root) || b.key_addable(&root) {
         b.node(
             root,
             ".".to_owned(),
@@ -333,7 +346,9 @@ impl Filter {
             }
         };
         for (path, node) in doc.walk() {
-            if session.is_within_reverted(&file.name, &path) {
+            if session.is_within_reverted(&file.name, &path)
+                && !session.is_removed(&file.name, &path)
+            {
                 continue;
             }
             if has_ref(node) {
@@ -380,6 +395,15 @@ impl Filter {
                 filter.add(path);
             }
         }
+        if let Some(preview) = workspace.docs.get(&file.name) {
+            for (path, node) in preview.walk() {
+                if session.is_added(&file.name, &path)
+                    && (matches(&path.to_string()) || value_matches(preview.text(node.span)))
+                {
+                    filter.add(path);
+                }
+            }
+        }
         filter
     }
 
@@ -397,6 +421,7 @@ impl Filter {
 
 struct Builder<'a> {
     cat: &'a Catalog,
+    catalog: &'a HelpCatalog,
     session: &'a Session,
     workspace: &'a Workspace,
     semantic: &'a Semantic,
@@ -416,6 +441,14 @@ impl Builder<'_> {
             file: self.file.to_string(),
             path: path.clone(),
         }
+    }
+
+    fn key_addable(&self, path: &NodePath) -> bool {
+        let candidates = self.catalog.child_keys(self.file, path);
+        !self
+            .session
+            .addable_keys(self.file, path, &candidates)
+            .is_empty()
     }
 
     fn row_usages(&self, path: &NodePath, kind: &RowKind) -> usize {
@@ -450,6 +483,22 @@ impl Builder<'_> {
                         self.node(path, m.key.clone(), &m.value, depth, filtered, out);
                     }
                 }
+                if let Some(doc) = self.workspace.docs.get(self.file)
+                    && let Some(Value::Object(members)) = doc.get(parent).map(|node| &node.value)
+                {
+                    for member in members {
+                        let path = parent.child(Seg::Key(member.key.clone()));
+                        if shown(&path) && self.session.is_added(self.file, &path) {
+                            out.push(self.pending_key_row(
+                                path,
+                                member.key.clone(),
+                                depth,
+                                doc.text(member.value.span),
+                                KeyPending::Added,
+                            ));
+                        }
+                    }
+                }
                 if ms.iter().any(|m| m.key == REF_KEY) {
                     self.inherited_rows(parent, depth, filter, out);
                 }
@@ -476,6 +525,16 @@ impl Builder<'_> {
         filtered: bool,
         out: &mut Vec<Row>,
     ) {
+        if self.session.is_removed(self.file, &path) {
+            out.push(self.pending_key_row(
+                path,
+                label,
+                depth,
+                self.doc.text(node.span),
+                KeyPending::Removed,
+            ));
+            return;
+        }
         // 필터 중 조상은 항상 펼치고 자식도 걸러 낸다. 일치한 컨테이너 자신은
         // 상태대로 펼치며, 펼치면 자식을 거르지 않고 모두 보인다.
         let ancestor = || {
@@ -500,7 +559,7 @@ impl Builder<'_> {
         let kind = match &node.value {
             Value::Object(ms) => {
                 let anc = ancestor();
-                let expanded = anc || self.state.is_expanded(&path);
+                let expanded = path.0.is_empty() || anc || self.state.is_expanded(&path);
                 expand = expanded.then_some(anc);
                 RowKind::Object {
                     expanded,
@@ -548,6 +607,11 @@ impl Builder<'_> {
             help: (!read_only).then(|| self.help.text(&path)).flatten(),
             revertible: !read_only && self.session.can_revert_override(self.file, &path),
             reverted: false,
+            key_addable: !read_only
+                && matches!(kind, RowKind::Object { .. })
+                && self.key_addable(&path),
+            key_removable: !read_only && self.session.is_plain_local_key(self.file, &path),
+            key_pending: None,
             element_editable: !read_only && matches!(path.0.last(), Some(Seg::Index(_))),
             array_pending,
             path: path.clone(),
@@ -560,7 +624,45 @@ impl Builder<'_> {
         });
         // `Some(걸러 낼지)`: 펼친 컨테이너면 자식 행을 붙인다.
         if let Some(filter_children) = expand {
-            self.children(&path, node, depth + 1, filter_children, out);
+            self.children(
+                &path,
+                node,
+                depth + usize::from(!path.0.is_empty() || matches!(node.value, Value::Array(_))),
+                filter_children || (path.0.is_empty() && filtered),
+                out,
+            );
+        }
+    }
+
+    fn pending_key_row(
+        &self,
+        path: NodePath,
+        label: String,
+        depth: usize,
+        text: &str,
+        pending: KeyPending,
+    ) -> Row {
+        Row {
+            description: self.descriptions.by_path.get(&path).cloned(),
+            help: self
+                .catalog
+                .describe(self.file, &path)
+                .map(|(text, _)| Arc::from(text)),
+            path,
+            depth,
+            label,
+            kind: RowKind::ReadOnly {
+                text: text.to_owned(),
+            },
+            usages: 0,
+            choices: None,
+            revertible: false,
+            reverted: false,
+            element_editable: false,
+            array_pending: false,
+            key_addable: false,
+            key_removable: false,
+            key_pending: Some(pending),
         }
     }
 
@@ -646,6 +748,9 @@ impl Builder<'_> {
             reverted: false,
             element_editable: false,
             array_pending: false,
+            key_addable: false,
+            key_removable: false,
+            key_pending: None,
         }
     }
 
@@ -713,6 +818,9 @@ impl Builder<'_> {
                 reverted,
                 element_editable: false,
                 array_pending: false,
+                key_addable: false,
+                key_removable: false,
+                key_pending: None,
             });
         }
     }

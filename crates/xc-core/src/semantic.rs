@@ -66,10 +66,36 @@ pub struct Inherited {
 pub struct Semantic {
     pub edges: Vec<RefEdge>,
     pub diagnostics: Vec<(Location, ResolveError)>,
+    macro_steps: Vec<RefEdge>,
     indexed_targets: BTreeSet<Location>,
 }
 
 impl Semantic {
+    /// 키나 그 하위 값에 대한 참조를 확인한다. 함께 지우는 하위의 참조는 제외한다.
+    /// 루트 파일은 섹션 전체를 가리키므로, 루트에서 온 참조는 대상 자신이나 하위를
+    /// 가리킬 때만 센다(조상을 가리키는 참조는 키 하나를 지워도 끊기지 않는다).
+    pub fn subtree_referenced(&self, target: &Location, removed_sources: &[NodePath]) -> bool {
+        let use_survives = |edge: &RefEdge| {
+            edge.to.file == target.file
+                && (edge.from.file != target.file
+                    || !removed_sources
+                        .iter()
+                        .any(|path| path.is_prefix_of(&edge.from.path)))
+        };
+        self.edges
+            .iter()
+            .filter(|edge| use_survives(edge))
+            .any(|edge| {
+                target.path.is_prefix_of(&edge.to.path)
+                    || (edge.from.file != ROOT_FILE && edge.to.path.is_prefix_of(&target.path))
+            })
+            || self
+                .macro_steps
+                .iter()
+                .filter(|edge| use_survives(edge))
+                .any(|edge| target.path.is_prefix_of(&edge.to.path))
+    }
+
     /// 해당 배열의 인덱스 변경으로 대상이 달라질 수 있는 참조가 있는지 확인한다.
     pub fn array_elements_referenced(&self, array: &Location, from_index: usize) -> bool {
         self.indexed_targets.iter().any(|target| {
@@ -103,6 +129,7 @@ const MAX_HOPS: usize = 64;
 #[derive(Default)]
 struct Ctx {
     stack: Vec<Location>,
+    macro_steps: Vec<Location>,
     hops: usize,
     indexed_targets: BTreeSet<Location>,
 }
@@ -111,6 +138,7 @@ impl Ctx {
     fn starting_at(loc: &Location) -> Ctx {
         Ctx {
             stack: vec![loc.clone()],
+            macro_steps: Vec::new(),
             hops: 0,
             indexed_targets: BTreeSet::new(),
         }
@@ -176,6 +204,13 @@ impl Workspace {
                         let r =
                             macro_target(&from.file, m).and_then(|t| self.resolve_in(&t, &mut ctx));
                         sem.indexed_targets.extend(ctx.indexed_targets);
+                        if r.is_ok() {
+                            sem.macro_steps
+                                .extend(ctx.macro_steps.into_iter().map(|to| RefEdge {
+                                    from: from.clone(),
+                                    to,
+                                }));
+                        }
                         record(&mut sem, from, r.map(|(l, _)| l));
                     }
                     // `$ref`는 키 단위 간선이다: 로컬에서 덮어쓰지 않은 상속 키마다
@@ -358,7 +393,11 @@ impl Workspace {
         ctx: &mut Ctx,
     ) -> Result<(Location, &'a Node), ResolveError> {
         match &node.value {
-            Value::Macro(m) => self.resolve_in(&macro_target(&loc.file, m)?, ctx),
+            Value::Macro(m) => {
+                let target = macro_target(&loc.file, m)?;
+                ctx.macro_steps.push(loc);
+                self.resolve_in(&target, ctx)
+            }
             _ => Ok((loc, node)),
         }
     }

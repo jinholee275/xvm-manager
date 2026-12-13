@@ -261,3 +261,31 @@ fn default_fixture_coverage() {
     assert!(counts.total > 0);
     assert!(counts.described <= counts.total);
 }
+
+#[test]
+fn child_keys_from_catalog() {
+    let d = catalog(
+        r#"
+        [glossary]
+        g = "용어"
+        [[file]]
+        name = "example.xc"
+        [[file.entry]]
+        path = ["o", "a"]
+        text = "직접 자식"
+        [[file.entry]]
+        path = ["o", "a", "b"]
+        text = "손자"
+        [[file.entry]]
+        path = ["o", "*"]
+        text = "패턴"
+        [[file.entry]]
+        path = ["*", "other"]
+        text = "패턴"
+        "#,
+    );
+    assert_eq!(
+        d.child_keys("EXAMPLE.xc", &NodePath::from_dotted("o")),
+        ["a"]
+    );
+}

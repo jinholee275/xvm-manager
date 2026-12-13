@@ -264,7 +264,9 @@ impl MainView {
         let array_pending = row
             .array_pending
             .then(|| self.state.cat().ui("array_pending"));
-        let second_line = array_pending
+        let key_pending = row.key_pending_text(self.state.cat());
+        let second_line = key_pending
+            .or(array_pending)
             .or(detached_from.as_deref())
             .or(overridden.as_deref())
             .or(reverted.as_deref())
@@ -285,6 +287,7 @@ impl MainView {
             .hover(move |s| s.bg(hover_bg));
         if second_line.is_some() {
             let tooltip = [
+                key_pending,
                 array_pending,
                 detached_from.as_deref(),
                 overridden.as_deref(),
@@ -516,23 +519,34 @@ impl MainView {
                         .child(ref_source_text(self.state.cat(), file.as_deref(), path)),
                 ),
         };
-        let revert = if row.revertible
-            && let Some((_, parent)) = row.path.0.split_last()
+        let remove = if (row.revertible || row.key_removable)
+            && let Some((Seg::Key(key), parent)) = row.path.0.split_last()
         {
             let object = NodePath(parent.to_vec());
-            let key = row.label.clone();
+            let key = key.clone();
             let file = file.to_owned();
+            let revert = row.revertible;
+            let button = if revert {
+                "button_revert_override"
+            } else {
+                "button_remove_key"
+            };
             Some(
-                Button::new(ElementId::NamedInteger("revert-override".into(), ix as u64))
+                Button::new(ElementId::NamedInteger(button.into(), ix as u64))
                     .xsmall()
-                    .label(self.state.cat().ui("button_revert_override"))
+                    .label(self.state.cat().ui(button))
                     .disabled(self.state.dialog.is_some())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         if this.state.dialog.is_none() {
                             let snapshot = this.commit_before_dialog(window, cx);
-                            this.state
-                                .request_revert_override(&file, &object, &key, snapshot);
+                            if revert {
+                                this.state
+                                    .request_revert_override(&file, &object, &key, snapshot);
+                            } else {
+                                this.state
+                                    .request_remove_key(&file, &object, &key, snapshot);
+                            }
                             this.after_change(window, cx);
                         }
                     })),
@@ -540,7 +554,25 @@ impl MainView {
         } else {
             None
         };
-        let mut line = line.children(revert);
+        let mut line = line.children(remove);
+        if row.key_addable {
+            let file = file.to_owned();
+            let object = row.path.clone();
+            line = line.child(
+                Button::new(ElementId::NamedInteger("add-key".into(), ix as u64))
+                    .xsmall()
+                    .label(self.state.cat().ui("button_add_key"))
+                    .disabled(self.state.dialog.is_some())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        if this.state.dialog.is_none() {
+                            let snapshot = this.commit_before_dialog(window, cx);
+                            this.state.request_add_key(&file, &object, snapshot);
+                            this.after_change(window, cx);
+                        }
+                    })),
+            );
+        }
         if row.element_editable
             && let Some((Seg::Index(index), parent)) = row.path.0.split_last()
         {

@@ -112,6 +112,28 @@ impl Descriptions {
             .map(|text| (text.as_str(), DescSource::Glossary))
     }
 
+    /// 와일드카드 없이 객체 바로 아래를 설명하는 키를 카탈로그 순서대로 모은다.
+    pub fn child_keys(&self, file: &str, object: &NodePath) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        self.matching_files(file)
+            .flat_map(|file| &file.entry)
+            .filter_map(|entry| {
+                let (key, parent) = entry.path.split_last()?;
+                (key != "*"
+                    && parent.len() == object.0.len()
+                    && parent.iter().zip(&object.0).all(|(part, seg)| {
+                        part != "*"
+                            && match seg {
+                                Seg::Key(key) => key == part,
+                                Seg::Index(index) => *part == index.to_string(),
+                            }
+                    })
+                    && seen.insert(key))
+                .then(|| key.clone())
+            })
+            .collect()
+    }
+
     pub fn file_title(&self, file: &str) -> Option<&str> {
         self.matching_files(file)
             .find_map(|file| file.title.as_deref())

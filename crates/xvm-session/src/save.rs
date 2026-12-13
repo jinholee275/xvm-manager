@@ -7,8 +7,8 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use xc_core::{
-    Document, Edit, NodePath, Span, Value, VerifyAllow, VerifyError, Workspace, apply_edits,
-    extract, insertion_text, parse, ref_insert_point, verify_with,
+    Document, Edit, Location, NodePath, Semantic, Span, Value, VerifyAllow, VerifyError, Workspace,
+    append_members, apply_edits, extract, insertion_text, parse, ref_insert_point, verify_with,
 };
 use xvm_store::{BackupSession, SaveError, StoreError, save_file};
 
@@ -125,7 +125,13 @@ impl Session {
         let mut saved_any = false;
         let mut dirty: Vec<_> = dirty.into_iter().collect();
         // 다른 파일의 매크로 풀기 등 참조 변경을 배열보다 먼저 저장한다.
-        dirty.sort_by_key(|name| self.elements.keys().any(|(file, _)| file == name));
+        dirty.sort_by_key(|name| {
+            self.elements.keys().any(|(file, _)| file == name)
+                || self
+                    .removals
+                    .iter()
+                    .any(|((file, _), removal)| file == name && removal.plain)
+        });
         for name in dirty {
             let r = self.save_one(&name, &mut backup);
             saved_any |= matches!(r, FileSaveResult::Saved);
@@ -183,16 +189,42 @@ impl Session {
             .map(|edit| edit.path.clone())
             .collect();
 
-        let inserted = match self.append_insert_edits(name, doc, &mut edits) {
+        let inserted = match self.append_insert_edits(name, doc, &mut edits, false) {
             Ok(paths) => paths,
             Err(error) => return FileSaveResult::VerifyFailed(error),
         };
         let mut removed = Vec::new();
-        for ((file, path), edit) in &self.removals {
+        let mut plain = Vec::new();
+        for ((file, path), removal) in &self.removals {
             if file == name {
-                edits.push(edit.clone());
-                removed.push(path.clone());
+                if removal.plain {
+                    plain.push(&removal.edit);
+                } else {
+                    edits.push(removal.edit.clone());
+                    removed.push(path.clone());
+                }
             }
+        }
+        if !plain.is_empty() {
+            // 다른 파일의 매크로 풀기 저장이 실패했으면 참조 대상을 지우지 않는다.
+            let semantic = match self.save_semantic(name, doc, &edits) {
+                Ok(semantic) => semantic,
+                Err(error) => return FileSaveResult::VerifyFailed(error),
+            };
+            let paths: Vec<_> = plain.iter().map(|edit| edit.path.clone()).collect();
+            for path in &paths {
+                let at = Location {
+                    file: name.to_owned(),
+                    path: path.clone(),
+                };
+                if semantic.subtree_referenced(&at, &paths) {
+                    return FileSaveResult::VerifyFailed(VerifyError::UnexpectedChange(
+                        path.clone(),
+                    ));
+                }
+            }
+            edits.extend(plain.into_iter().cloned());
+            removed.extend(paths);
         }
         let elements: Vec<_> = self
             .elements
@@ -202,25 +234,10 @@ impl Session {
         let mut duplicated = Vec::new();
         if !elements.is_empty() {
             // 다른 파일의 저장 실패가 참조를 남겼다면 배열 인덱스를 밀 수 없다.
-            let before = match apply_edits(&f.text, &edits).and_then(|src| Ok(parse(&src)?)) {
-                Ok(doc) => doc,
+            let semantic = match self.save_semantic(name, doc, &edits) {
+                Ok(semantic) => semantic,
                 Err(error) => return FileSaveResult::VerifyFailed(error),
             };
-            let mut workspace = Workspace {
-                docs: self
-                    .files
-                    .iter()
-                    .filter_map(|(file, loaded)| {
-                        loaded
-                            .doc
-                            .as_ref()
-                            .ok()
-                            .map(|doc| (file.clone(), doc.clone()))
-                    })
-                    .collect(),
-            };
-            workspace.docs.insert(name.to_owned(), before);
-            let semantic = workspace.analyze();
             for ((_, array), (op, edit)) in elements {
                 let index = match *op {
                     ElementOp::Remove(index) => {
@@ -243,16 +260,18 @@ impl Session {
         let allow = VerifyAllow {
             detached: &detached,
             inserted: &inserted,
+            appended: &[],
             removed: &removed,
             duplicated: &duplicated,
         };
         let new_doc = match apply_edits(&f.text, &edits)
-            .and_then(|src| verify_with(doc, &edits, &allow, &src).map(|d| (src, d)))
+            .and_then(|src| verify_with(doc, &edits, &allow, &src))
+            .and_then(|doc| self.apply_appends(name, doc))
         {
             Ok(v) => v,
             Err(e) => return FileSaveResult::VerifyFailed(e),
         };
-        let (new_src, new_doc) = new_doc;
+        let new_src = new_doc.src.clone();
 
         let rel = format!("{}/{}", self.profile, name);
         let fingerprint =
@@ -303,16 +322,52 @@ impl Session {
         FileSaveResult::Saved
     }
 
+    fn save_semantic(
+        &self,
+        file: &str,
+        doc: &Document,
+        edits: &[Edit],
+    ) -> Result<Semantic, VerifyError> {
+        let before = parse(&apply_edits(&doc.src, edits)?)?;
+        let mut workspace = Workspace {
+            docs: self
+                .files
+                .iter()
+                .filter_map(|(name, loaded)| {
+                    Some((name.clone(), loaded.doc.as_ref().ok()?.clone()))
+                })
+                .collect(),
+        };
+        workspace.docs.insert(file.to_owned(), before);
+        Ok(workspace.analyze())
+    }
+
+    /// 기존 편집을 적용한 문서의 객체 끝에 새 키를 넣고 검증한다.
+    pub(crate) fn apply_appends(&self, file: &str, doc: Document) -> Result<Document, VerifyError> {
+        let mut edits = Vec::new();
+        let appended = self.append_insert_edits(file, &doc, &mut edits, true)?;
+        if edits.is_empty() {
+            return Ok(doc);
+        }
+        let src = apply_edits(&doc.src, &edits)?;
+        let allow = VerifyAllow {
+            appended: &appended,
+            ..VerifyAllow::default()
+        };
+        verify_with(&doc, &edits, &allow, &src)
+    }
+
     /// 객체별로 생성 순서대로 모은 키를 한 삽입으로 묶는다.
     pub(crate) fn append_insert_edits(
         &self,
         name: &str,
         doc: &Document,
         edits: &mut Vec<Edit>,
+        append: bool,
     ) -> Result<Vec<NodePath>, VerifyError> {
         let mut groups = BTreeMap::<_, Vec<_>>::new();
         for ((file, path), insert) in &self.inserts {
-            if file == name {
+            if file == name && insert.append == append {
                 groups
                     .entry(&insert.object)
                     .or_default()
@@ -324,21 +379,26 @@ impl Session {
         for (object, mut group) in groups {
             group.sort_unstable_by_key(|(_, insert)| insert.seq);
             let first = group[0].0;
-            let point = ref_insert_point(doc, object)
-                .ok_or_else(|| VerifyError::EditTargetMismatch(first.clone()))?;
+            let mismatch = || VerifyError::EditTargetMismatch(first.clone());
             let entries: Vec<_> = group
                 .iter()
                 .map(|(_, insert)| (insert.key.as_str(), insert.text.as_str()))
                 .collect();
-            edits.push(Edit {
-                path: first.clone(),
-                span: Span {
-                    start: point.offset,
-                    end: point.offset,
-                },
-                new_text: insertion_text(&point, &entries),
-                extra_removals: Vec::new(),
-            });
+            let edit = if append {
+                append_members(doc, object, &entries).ok_or_else(mismatch)?
+            } else {
+                let point = ref_insert_point(doc, object).ok_or_else(mismatch)?;
+                Edit {
+                    path: first.clone(),
+                    span: Span {
+                        start: point.offset,
+                        end: point.offset,
+                    },
+                    new_text: insertion_text(&point, &entries),
+                    extra_removals: Vec::new(),
+                }
+            };
+            edits.push(edit);
             inserted.extend(group.into_iter().map(|(path, _)| path.clone()));
         }
         Ok(inserted)

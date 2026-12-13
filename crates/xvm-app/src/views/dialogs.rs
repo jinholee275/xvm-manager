@@ -5,8 +5,8 @@
 //! 그 메서드에 연결만 한다. 이 모듈은 파일을 쓰지 않는다.
 
 use gpui::{
-    AnyElement, AppContext, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, AppContext, Context, ElementId, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::checkbox::Checkbox;
@@ -18,6 +18,7 @@ use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme, Disableable, FocusTrapElement, h_flex, v_flex};
 use xc_core::{NodePath, Seg};
 use xvm_app::app_state::{Dialog, EditorSnapshot, GateDecision, GateRequest};
+use xvm_app::describe::Descriptions;
 use xvm_app::i18n::Catalog;
 use xvm_app::messages;
 use xvm_app::prefs::ThemePref;
@@ -128,6 +129,11 @@ impl MainView {
                         .into_any_element(),
                 )
             }
+            Dialog::AddKey { file, object, keys } => (
+                cat.ui("add_key_title").into(),
+                self.add_key_body(file, object, keys, cx),
+                cancel_button(cat, cx).into_any_element(),
+            ),
             Dialog::DiffPreview => (
                 cat.ui("dialog_diff_title").into(),
                 self.diff_body(cx),
@@ -285,13 +291,50 @@ impl MainView {
             .justify_center()
             .px_3()
             .child(card);
-        Some(if matches!(dialog, Dialog::MultiLine { .. }) {
-            overlay
+        Some(match dialog {
+            Dialog::MultiLine { .. } => overlay
                 .focus_trap("multiline-dialog", &self.dialog_focus)
-                .into_any_element()
-        } else {
-            overlay.into_any_element()
+                .into_any_element(),
+            Dialog::AddKey { .. } => overlay
+                .focus_trap("add-key-dialog", &self.dialog_focus)
+                .into_any_element(),
+            _ => overlay.into_any_element(),
         })
+    }
+
+    fn add_key_body(
+        &self,
+        file: &str,
+        object: &NodePath,
+        keys: &[String],
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let catalog = Descriptions::get(self.state.lang);
+        let muted = cx.theme().muted_foreground;
+        v_flex()
+            .gap_2()
+            .children(keys.iter().enumerate().map(|(index, key)| {
+                let path = object.child(Seg::Key(key.clone()));
+                let description = catalog
+                    .describe(file, &path)
+                    .map(|(text, _)| text.to_owned());
+                let key = key.clone();
+                h_flex()
+                    .gap_3()
+                    .child(
+                        Button::new(ElementId::NamedInteger("pick-key".into(), index as u64))
+                            .label(key.clone())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.state.confirm_add_key(&key);
+                                this.after_change(window, cx);
+                            })),
+                    )
+                    .children(
+                        description
+                            .map(|text| div().flex_1().text_sm().text_color(muted).child(text)),
+                    )
+            }))
+            .into_any_element()
     }
 
     fn restore_body(&self, cx: &mut Context<Self>) -> AnyElement {

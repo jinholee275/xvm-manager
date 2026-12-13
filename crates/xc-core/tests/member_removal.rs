@@ -88,6 +88,7 @@ fn verify_allows_member_removal() {
     let allow = VerifyAllow {
         detached: &[],
         inserted: &[],
+        appended: &[],
         removed: &[NodePath::from_dotted("k")],
         duplicated: &[],
     };

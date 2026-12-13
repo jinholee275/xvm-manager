@@ -2399,3 +2399,52 @@ fn element_edit_failure_shows_message() {
     assert!(toast.contains("배열 항목을 바꿀 수 없습니다."));
     assert!(toast.contains("원본 파일은 변경되지 않았습니다"));
 }
+
+#[test]
+fn key_edit_failure_shows_message() {
+    let (_tmp, _src, mut app) = open_app();
+    app.request_remove_key(
+        "hitLog.xc",
+        &p("hitLog"),
+        "missing",
+        snap(false, true, false),
+    );
+    let toast = app.take_toast().unwrap();
+    assert!(toast.contains("키를 바꿀 수 없습니다."));
+    assert!(toast.contains("원본 파일은 변경되지 않았습니다"));
+}
+
+#[test]
+fn add_key_dialog_selects_default_value_and_can_cancel() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::create_dir(src.join("mine")).unwrap();
+        fs::write(src.join("xvm.xc"), r#"${"mine/@xvm.xc":"."}"#).unwrap();
+        fs::write(
+            src.join("default/hitLog.xc"),
+            r#"{"hitLog":{"showSelfDamage":true}}"#,
+        )
+        .unwrap();
+        fs::write(src.join("mine/hitLog.xc"), r#"{"hitLog":{}}"#).unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    app.select_file("hitLog.xc");
+    let object = p("hitLog");
+    app.request_add_key("hitLog.xc", &object, snap(false, true, false));
+    assert!(
+        matches!(&app.dialog, Some(Dialog::AddKey { keys, .. }) if keys == &["showSelfDamage"])
+    );
+    app.cancel_dialog();
+    assert_eq!(app.pending_count(), 0);
+
+    app.request_add_key("hitLog.xc", &object, snap(false, true, false));
+    app.confirm_add_key("showSelfDamage");
+    assert!(app.dialog.is_none());
+    let FileView::Rows(rows) = app.file_view().unwrap() else {
+        panic!("추가한 키를 미리 볼 수 없습니다");
+    };
+    let row = rows
+        .iter()
+        .find(|row| row.path == p("hitLog.showSelfDamage"))
+        .unwrap();
+    assert!(matches!(&row.kind, RowKind::ReadOnly { text } if text == "true"));
+}

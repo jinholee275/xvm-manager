@@ -6,8 +6,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    Document, NodePath, ParseError, Seg, Span, Value, element_duplicate, element_removal,
-    member_removal, parse, ref_insert_point,
+    Document, NodePath, ParseError, Seg, Span, Value, append_members, can_copy_value,
+    element_duplicate, element_removal, member_removal, parse, ref_insert_point,
 };
 
 /// 원문에 적용할 토큰 교체, 삽입 또는 멤버 삭제.
@@ -124,15 +124,16 @@ pub fn verify_with_detached(
 pub struct VerifyAllow<'a> {
     pub detached: &'a [NodePath],
     pub inserted: &'a [NodePath],
+    pub appended: &'a [NodePath],
     pub removed: &'a [NodePath],
     /// 복제할 원본 요소의 경로.
     pub duplicated: &'a [NodePath],
 }
 
-/// 표시한 매크로 풀기, $ref 뒤 직접 키 삽입, 멤버 삭제를 포함해 편집 결과를 검증한다.
+/// 허용 목록에 표시한 구조 편집과 스칼라 편집의 결과를 검증한다.
 ///
-/// 같은 객체의 모든 삽입 키는 $ref 삽입 지점의 빈 span을 쓰는 편집 하나로 묶는다.
-/// 그 편집의 경로는 처음 삽입하는 키의 경로이며, 모든 키 경로를 inserted에 표시한다.
+/// 같은 객체의 삽입 키는 편집 하나로 묶고 첫 키를 편집 경로로 쓴다.
+/// 모든 키 경로를 $ref 뒤 삽입은 inserted에, 객체 끝 추가는 appended에 표시한다.
 pub fn verify_with(
     original: &Document,
     edits: &[Edit],
@@ -193,6 +194,7 @@ pub fn verify_with(
         }
     }
 
+    let appended = check_appends(original, &new_doc, edits, allow.appended, &mut structural)?;
     let mut old_walk = original.walk();
     old_walk.retain(|(_, node)| {
         !removed_spans
@@ -226,11 +228,10 @@ pub fn verify_with(
     }
 
     // 2. 편집 밖 바이트
-    check_outside_bytes(&original.src, &sorted, allow.duplicated, new_src)?;
+    check_outside_bytes(&original.src, &sorted, allow, new_src)?;
 
     // 3. 구조와 값
-    let mut inserted =
-        check_insertions(original, &sorted, allow.inserted, allow.duplicated, new_src)?;
+    let mut inserted = check_insertions(original, &sorted, allow, new_src)?;
     if !inserted.is_empty()
         && let Some((path, _)) = old_walk
             .iter()
@@ -241,7 +242,13 @@ pub fn verify_with(
     let copies = check_array_elements(original, &new_doc, &arrays)?;
     let mut new_walk = new_doc.walk();
     new_walk.retain(|(path, node)| {
-        if copies.iter().any(|copy| copy.is_prefix_of(path)) {
+        if copies.iter().any(|copy| copy.is_prefix_of(path))
+            || appended.iter().any(|(added, span)| {
+                added.is_prefix_of(path)
+                    && span.start <= node.span.start
+                    && node.span.end <= span.end
+            })
+        {
             return false;
         }
         if matches!(node.value, Value::Scalar(_)) && inserted.get(path) == Some(&node.span) {
@@ -291,6 +298,57 @@ pub fn verify_with(
         }
     }
     Ok(new_doc)
+}
+
+/// 추가 대상이 객체 마지막에 정확히 한 번씩 들어갔는지 비교한다.
+fn check_appends<'a>(
+    old: &Document,
+    new: &Document,
+    edits: &'a [Edit],
+    paths: &[NodePath],
+    structural: &mut BTreeSet<&'a NodePath>,
+) -> Result<BTreeMap<NodePath, Span>, VerifyError> {
+    let mut groups = BTreeMap::<_, BTreeSet<_>>::new();
+    for path in paths {
+        let Some((Seg::Key(key), parent)) = path.0.split_last() else {
+            return Err(VerifyError::EditTargetMismatch(path.clone()));
+        };
+        if !groups
+            .entry(NodePath(parent.to_vec()))
+            .or_default()
+            .insert(key.as_str())
+        {
+            return Err(VerifyError::EditTargetMismatch(path.clone()));
+        }
+    }
+    let mut appended = BTreeMap::new();
+    for (object, mut keys) in groups {
+        let Some(Value::Object(members)) = new.get(&object).map(|node| &node.value) else {
+            return Err(VerifyError::StructureChanged);
+        };
+        let Some(last) = members.len().checked_sub(keys.len()) else {
+            return Err(VerifyError::StructureChanged);
+        };
+        let mut entries = Vec::new();
+        for member in &members[last..] {
+            let path = object.child(Seg::Key(member.key.clone()));
+            if !keys.remove(member.key.as_str()) || !can_copy_value(&member.value) {
+                return Err(VerifyError::EditTargetMismatch(path));
+            }
+            appended.insert(path, member.value.span);
+            entries.push((member.key.as_str(), new.text(member.value.span)));
+        }
+        let expected =
+            append_members(old, &object, &entries).ok_or(VerifyError::StructureChanged)?;
+        let mut matching = edits.iter().filter(|edit| edit.path == expected.path);
+        let Some(edit) = matching.next() else {
+            return Err(VerifyError::EditTargetMismatch(expected.path));
+        };
+        if *edit != expected || matching.next().is_some() || !structural.insert(&edit.path) {
+            return Err(VerifyError::EditTargetMismatch(expected.path));
+        }
+    }
+    Ok(appended)
 }
 
 /// 바뀐 배열 안에서 기존 요소들과 복제 요소의 원문을 차례로 비교한다.
@@ -348,10 +406,10 @@ fn shifted_path<'a>(
 fn check_insertions(
     original: &Document,
     sorted: &[Fragment<'_>],
-    allowed: &[NodePath],
-    duplicated: &[NodePath],
+    allow: &VerifyAllow<'_>,
     new_src: &str,
 ) -> Result<BTreeMap<NodePath, Span>, VerifyError> {
+    let allowed = allow.inserted;
     let mut inserted = BTreeMap::new();
     if allowed.is_empty() {
         return Ok(inserted);
@@ -366,7 +424,10 @@ fn check_insertions(
         let start = new_end + (edit.span.start - old_end);
         old_end = edit.span.end;
         new_end = start + edit.new_text.len();
-        if edit.span.start != edit.span.end || duplicated.contains(edit.path) {
+        if edit.span.start != edit.span.end
+            || allow.duplicated.contains(edit.path)
+            || allow.appended.contains(edit.path)
+        {
             continue;
         }
 
@@ -440,7 +501,7 @@ fn kind(v: &Value) -> u8 {
 fn check_outside_bytes(
     old: &str,
     sorted: &[Fragment<'_>],
-    duplicated: &[NodePath],
+    allow: &VerifyAllow<'_>,
     new: &str,
 ) -> Result<(), VerifyError> {
     let (old, new) = (old.as_bytes(), new.as_bytes());
@@ -461,7 +522,7 @@ fn check_outside_bytes(
         let seg = old.get(o..e.span.start).unwrap_or(&[]);
         segment(seg, n)?;
         n += seg.len();
-        if duplicated.contains(e.path) {
+        if allow.duplicated.contains(e.path) || allow.appended.contains(e.path) {
             segment(e.new_text.as_bytes(), n)?;
         }
         n += e.new_text.len();
@@ -524,6 +585,7 @@ mod tests {
             &VerifyAllow {
                 detached: &[],
                 inserted,
+                appended: &[],
                 removed: &[],
                 duplicated: &[],
             },
@@ -556,6 +618,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edits[0].path),
+            appended: &[],
             removed: &[],
             duplicated: &[],
         };
@@ -572,6 +635,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edits[0].path),
+            appended: &[],
             removed: &[],
             duplicated: &[],
         };
@@ -656,6 +720,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edit.path),
+            appended: &[],
             removed: &[],
             duplicated: &[],
         };
@@ -746,6 +811,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edit.path),
+            appended: &[],
             removed: &[],
             duplicated: &[],
         };
@@ -773,6 +839,7 @@ mod tests {
         let allow = VerifyAllow {
             detached,
             inserted: &[],
+            appended: &[],
             removed: &[],
             duplicated: &[],
         };

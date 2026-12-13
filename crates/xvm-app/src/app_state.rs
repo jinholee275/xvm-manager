@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{Local, NaiveDateTime};
 use similar::{ChangeTag, TextDiff};
-use xc_core::{Location, NewValue, NodePath, ValueType, classify};
+use xc_core::{Location, NewValue, NodePath, Seg, ValueType, classify};
 use xvm_session::{LoadedFile, RestoreCandidate, Session, SessionError};
 use xvm_store::{BackupInfo, BackupKind, BackupStore, XvmRoot, list_profiles};
 
@@ -39,7 +39,15 @@ pub enum Dialog {
     SwitchProfile(String),
     CloseConfirm,
     Settings,
-    MultiLine { file: String, path: NodePath },
+    MultiLine {
+        file: String,
+        path: NodePath,
+    },
+    AddKey {
+        file: String,
+        object: NodePath,
+        keys: Vec<String>,
+    },
 }
 
 #[derive(Default)]
@@ -532,6 +540,68 @@ impl AppState {
         }
     }
 
+    pub fn request_add_key(&mut self, file: &str, object: &NodePath, snapshot: EditorSnapshot) {
+        if self.dialog.is_some()
+            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
+        {
+            return;
+        }
+        let Some(session) = &self.session else {
+            return;
+        };
+        let candidates = Descriptions::get(self.lang).child_keys(file, object);
+        let keys = session.addable_keys(file, object, &candidates);
+        if keys.is_empty() {
+            let error = SessionError::NotEditable(Location {
+                file: file.to_owned(),
+                path: object.clone(),
+            });
+            self.toast = Some(messages::key_edit_error(self.cat(), &error));
+        } else {
+            self.dialog = Some(Dialog::AddKey {
+                file: file.to_owned(),
+                object: object.clone(),
+                keys,
+            });
+        }
+    }
+
+    pub fn confirm_add_key(&mut self, key: &str) {
+        let Some(Dialog::AddKey { file, object, keys }) = self.dialog.as_ref() else {
+            return;
+        };
+        if !keys.iter().any(|candidate| candidate == key) {
+            return;
+        }
+        let (file, object) = (file.clone(), object.clone());
+        self.dialog = None;
+        if let Some(session) = &mut self.session {
+            match session.add_key(&file, &object, key) {
+                Ok(()) => {
+                    let path = object.child(Seg::Key(key.to_owned()));
+                    self.trees.entry(file).or_default().reveal(&path);
+                }
+                Err(error) => self.toast = Some(messages::key_edit_error(self.cat(), &error)),
+            }
+        }
+    }
+
+    pub fn request_remove_key(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+        snapshot: EditorSnapshot,
+    ) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+            && let Some(session) = &mut self.session
+            && let Err(error) = session.remove_key(file, object, key)
+        {
+            self.toast = Some(messages::key_edit_error(self.cat(), &error));
+        }
+    }
+
     pub fn request_remove_element(
         &mut self,
         file: &str,
@@ -716,7 +786,7 @@ impl AppState {
             loaded,
             state,
             Some(&self.filter),
-            Catalog::get(self.lang),
+            Descriptions::get(self.lang),
             help,
         ))
     }
