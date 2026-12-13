@@ -2366,3 +2366,23 @@ fn row_help_is_rebuilt_after_save() {
     assert_eq!(after, before);
     assert!(!Arc::ptr_eq(&after, &before));
 }
+
+#[test]
+fn diff_dialog_shows_removed() {
+    let file = "revert.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(
+            src.join("default").join(file),
+            r#"{"base":{"k":1},"child":{"$ref":{"path":"base"},"k":5}}"#,
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    app.request_revert_override(file, &p("child"), "k", snap(false, true, false));
+    app.open_diff_preview();
+    assert!(app.dialog.is_some());
+    assert_eq!(
+        app.diff_sections(),
+        [(file.into(), vec!["child.k: 5 → (삭제)".to_string()])]
+    );
+}

@@ -232,6 +232,12 @@ impl MainView {
         let danger = theme.danger;
         let hover_bg = theme.list_hover;
 
+        let reverted = match &row.kind {
+            RowKind::Inherited { source, .. } if row.reverted => {
+                Some(messages::reverted_pending(self.state.cat(), source))
+            }
+            _ => None,
+        };
         let inherited_from = match &row.kind {
             RowKind::Inherited { source, .. } => Some(inherited_text(self.state.cat(), source)),
             _ => None,
@@ -258,6 +264,7 @@ impl MainView {
         let second_line = detached_from
             .as_deref()
             .or(overridden.as_deref())
+            .or(reverted.as_deref())
             .or(help)
             .or(inherited_from.as_deref())
             .or(original);
@@ -277,6 +284,7 @@ impl MainView {
             let tooltip = [
                 detached_from.as_deref(),
                 overridden.as_deref(),
+                reverted.as_deref(),
                 help,
                 inherited_from.as_deref(),
                 original,
@@ -436,7 +444,7 @@ impl MainView {
             } => {
                 let mut line = line
                     .text_color(muted)
-                    .child(label(row.label.clone()))
+                    .child(label(row_label(&row.label, row.reverted)))
                     .child(
                         div()
                             .max_w(px(EDITOR_WIDTH))
@@ -495,7 +503,33 @@ impl MainView {
                         .child(ref_source_text(self.state.cat(), file.as_deref(), path)),
                 ),
         };
-        base.child(line).children(description).into_any_element()
+        let revert = if row.revertible
+            && let Some((_, parent)) = row.path.0.split_last()
+        {
+            let object = NodePath(parent.to_vec());
+            let key = row.label.clone();
+            let file = file.to_owned();
+            Some(
+                Button::new(ElementId::NamedInteger("revert-override".into(), ix as u64))
+                    .xsmall()
+                    .label(self.state.cat().ui("button_revert_override"))
+                    .disabled(self.state.dialog.is_some())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        if this.state.dialog.is_none() {
+                            let snapshot = this.commit_before_dialog(window, cx);
+                            this.state
+                                .request_revert_override(&file, &object, &key, snapshot);
+                            this.after_change(window, cx);
+                        }
+                    })),
+            )
+        } else {
+            None
+        };
+        base.child(line.children(revert))
+            .children(description)
+            .into_any_element()
     }
 }
 

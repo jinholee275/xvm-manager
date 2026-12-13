@@ -3,7 +3,9 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError, ValueType};
+use xc_core::{
+    EncodeError, Location, NodePath, ParseError, ParseErrorKind, ResolveError, ValueType,
+};
 use xvm_session::{
     FileSaveResult, RestoreReport, RestoreState, SaveFailReason, SaveReport, SessionError,
 };
@@ -304,6 +306,18 @@ pub fn override_error(cat: &Catalog, error: &SessionError) -> String {
     with_untouched(cat, &message)
 }
 
+pub fn revert_error(cat: &Catalog, error: &SessionError) -> String {
+    let message = cat.fmt("revert_failed", &[("msg", &session_error(cat, error))]);
+    with_untouched(cat, &message)
+}
+
+pub fn reverted_pending(cat: &Catalog, source: &Location) -> String {
+    cat.fmt(
+        "reverted_pending",
+        &[("file", &source.file), ("path", &source.path.to_string())],
+    )
+}
+
 fn value_type_label(cat: &Catalog, value_type: ValueType) -> &str {
     cat.ui(match value_type {
         ValueType::Bool => "value_type_bool",
@@ -352,6 +366,11 @@ pub fn pending_status(cat: &Catalog, n: usize) -> String {
 
 /// 변경 내역 한 줄.
 pub fn diff_line(cat: &Catalog, path: &NodePath, old: &str, new: &str) -> String {
+    let new = if new.is_empty() {
+        cat.ui("diff_removed")
+    } else {
+        new
+    };
     cat.fmt(
         "diff_line",
         &[("path", &path.to_string()), ("old", old), ("new", new)],

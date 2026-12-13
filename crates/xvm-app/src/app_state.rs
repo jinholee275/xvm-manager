@@ -516,6 +516,22 @@ impl AppState {
         }
     }
 
+    pub fn request_revert_override(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+        snapshot: EditorSnapshot,
+    ) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+            && let Some(session) = &mut self.session
+            && let Err(error) = session.revert_override(file, object, key)
+        {
+            self.toast = Some(messages::revert_error(self.cat(), &error));
+        }
+    }
+
     pub fn open_multiline(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
         if self.dialog.is_some()
             || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog

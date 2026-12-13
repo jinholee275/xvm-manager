@@ -167,6 +167,7 @@ impl Session {
                 path: p.path.clone(),
                 span: *span,
                 new_text: p.text.clone(),
+                extra_removals: Vec::new(),
             })
             .collect();
         let detached: Vec<_> = edits
@@ -182,9 +183,17 @@ impl Session {
             Ok(paths) => paths,
             Err(error) => return FileSaveResult::VerifyFailed(error),
         };
+        let mut removed = Vec::new();
+        for ((file, path), edit) in &self.removals {
+            if file == name {
+                edits.push(edit.clone());
+                removed.push(path.clone());
+            }
+        }
         let allow = VerifyAllow {
             detached: &detached,
             inserted: &inserted,
+            removed: &removed,
         };
         let new_doc = match apply_edits(&f.text, &edits)
             .and_then(|src| verify_with(doc, &edits, &allow, &src).map(|d| (src, d)))
@@ -236,6 +245,7 @@ impl Session {
         );
         self.pending.retain(|(file, _), _| file != name);
         self.inserts.retain(|(file, _), _| file != name);
+        self.removals.retain(|(file, _), _| file != name);
         self.undo.retain(|c| c.file != name);
         self.redo.retain(|c| c.file != name);
         FileSaveResult::Saved
@@ -275,6 +285,7 @@ impl Session {
                     end: point.offset,
                 },
                 new_text: insertion_text(&point, &entries),
+                extra_removals: Vec::new(),
             });
             inserted.extend(group.into_iter().map(|(path, _)| path.clone()));
         }

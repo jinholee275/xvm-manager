@@ -5,6 +5,7 @@ pub mod cst;
 pub mod encode;
 pub mod insert;
 pub mod lexer;
+mod remove;
 pub mod semantic;
 pub mod verify;
 
@@ -14,6 +15,7 @@ pub use cst::{
 };
 pub use encode::{EncodeError, NewValue, ValueType, classify, encode_value};
 pub use insert::{InsertPoint, insertion_text, ref_insert_point};
+pub use remove::member_removal;
 pub use semantic::{Inherited, Location, RefEdge, ResolveError, Semantic, Workspace};
 pub use verify::{
     Edit, VerifyAllow, VerifyError, apply_edits, verify, verify_with, verify_with_detached,

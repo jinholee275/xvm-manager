@@ -4,14 +4,24 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Document, NodePath, ParseError, Seg, Span, Value, parse, ref_insert_point};
+use crate::{
+    Document, NodePath, ParseError, Seg, Span, Value, member_removal, parse, ref_insert_point,
+};
 
-/// 값 토큰 하나를 새 원문으로 바꾸는 편집.
+/// 원문에 적용할 토큰 교체, 삽입 또는 멤버 삭제.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edit {
     pub path: NodePath,
     pub span: Span,
     pub new_text: String,
+    /// 멤버 범위와 떨어져 있어 별도로 지울 쉼표 구간.
+    pub extra_removals: Vec<Span>,
+}
+
+impl Edit {
+    pub fn spans(&self) -> impl Iterator<Item = Span> {
+        std::iter::once(self.span).chain(self.extra_removals.iter().copied())
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -30,9 +40,29 @@ pub enum VerifyError {
     EditTargetMismatch(NodePath),
 }
 
-/// span 순으로 정렬한 편집 목록. 겹치면 `Overlap`.
-fn sorted(edits: &[Edit]) -> Result<Vec<&Edit>, VerifyError> {
-    let mut v: Vec<&Edit> = edits.iter().collect();
+struct Fragment<'a> {
+    path: &'a NodePath,
+    span: Span,
+    new_text: &'a str,
+}
+
+/// span 순으로 정렬한 편집 조각. 겹치면 `Overlap`.
+fn sorted(edits: &[Edit]) -> Result<Vec<Fragment<'_>>, VerifyError> {
+    let mut v: Vec<_> = edits
+        .iter()
+        .flat_map(|edit| {
+            let main = Fragment {
+                path: &edit.path,
+                span: edit.span,
+                new_text: &edit.new_text,
+            };
+            std::iter::once(main).chain(edit.extra_removals.iter().map(|&span| Fragment {
+                path: &edit.path,
+                span,
+                new_text: "",
+            }))
+        })
+        .collect();
     v.sort_by_key(|e| (e.span.start, e.span.end));
     for w in v.windows(2) {
         if w[1].span.start < w[0].span.end {
@@ -57,7 +87,7 @@ pub fn apply_edits(src: &str, edits: &[Edit]) -> Result<String, VerifyError> {
             return Err(VerifyError::EditTargetMismatch(e.path.clone()));
         }
         out.push_str(&src[cur..start]);
-        out.push_str(&e.new_text);
+        out.push_str(e.new_text);
         cur = end;
     }
     out.push_str(&src[cur..]);
@@ -82,18 +112,20 @@ pub fn verify_with_detached(
         &VerifyAllow {
             detached,
             inserted: &[],
+            removed: &[],
         },
         new_src,
     )
 }
 
-/// 매크로 풀기와 키 삽입을 허용할 경로.
+/// 매크로 풀기, 키 삽입, 멤버 삭제를 허용할 경로.
 pub struct VerifyAllow<'a> {
     pub detached: &'a [NodePath],
     pub inserted: &'a [NodePath],
+    pub removed: &'a [NodePath],
 }
 
-/// 표시한 매크로 풀기와 $ref 뒤 직접 키 삽입을 포함해 편집 결과를 검증한다.
+/// 표시한 매크로 풀기, $ref 뒤 직접 키 삽입, 멤버 삭제를 포함해 편집 결과를 검증한다.
 ///
 /// 같은 객체의 모든 삽입 키는 $ref 삽입 지점의 빈 span을 쓰는 편집 하나로 묶는다.
 /// 그 편집의 경로는 처음 삽입하는 키의 경로이며, 모든 키 경로를 inserted에 표시한다.
@@ -113,9 +145,37 @@ pub fn verify_with(
             return Err(VerifyError::EditTargetMismatch(path.clone()));
         }
     }
-    let old_walk = original.walk();
-    let mut replacements = Vec::with_capacity(sorted.len());
-    for e in &sorted {
+    let mut removed = BTreeSet::new();
+    let mut removed_spans = Vec::new();
+    for path in allow.removed {
+        let mismatch = || VerifyError::EditTargetMismatch(path.clone());
+        let Some((Seg::Key(key), parent)) = path.0.split_last() else {
+            return Err(mismatch());
+        };
+        let expected =
+            member_removal(original, &NodePath(parent.to_vec()), key).ok_or_else(mismatch)?;
+        let mut matching = edits.iter().filter(|edit| &edit.path == path);
+        if matching.next() != Some(&expected) || matching.next().is_some() || !removed.insert(path)
+        {
+            return Err(mismatch());
+        }
+        removed_spans.push(expected.span);
+    }
+
+    let mut old_walk = original.walk();
+    old_walk.retain(|(_, node)| {
+        !removed_spans
+            .iter()
+            .any(|span| span.start <= node.span.start && node.span.end <= span.end)
+    });
+    let mut replacements = Vec::with_capacity(edits.len());
+    for e in edits {
+        if removed.contains(&e.path) {
+            continue;
+        }
+        if !e.extra_removals.is_empty() {
+            return Err(VerifyError::EditTargetMismatch(e.path.clone()));
+        }
         let is_detached = allow.detached.contains(&e.path);
         if e.span.start == e.span.end && !is_detached && allow.inserted.contains(&e.path) {
             continue;
@@ -131,7 +191,7 @@ pub fn verify_with(
                     )
             })
             .ok_or_else(|| VerifyError::EditTargetMismatch(e.path.clone()))?;
-        replacements.push((idx, *e));
+        replacements.push((idx, e));
     }
 
     // 2. 편집 밖 바이트
@@ -198,7 +258,7 @@ pub fn verify_with(
 /// 삽입 텍스트에서 새 문서에 나타나야 할 스칼라의 경로와 span을 구한다.
 fn check_insertions(
     original: &Document,
-    sorted: &[&Edit],
+    sorted: &[Fragment<'_>],
     allowed: &[NodePath],
     new_src: &str,
 ) -> Result<BTreeMap<NodePath, Span>, VerifyError> {
@@ -229,7 +289,7 @@ fn check_insertions(
         if edit.span.start != point.offset || !offsets.insert(point.offset) {
             return Err(mismatch());
         }
-        if new_src.get(start..new_end) != Some(edit.new_text.as_str()) {
+        if new_src.get(start..new_end) != Some(edit.new_text) {
             return Err(VerifyError::UnexpectedChange(edit.path.clone()));
         }
 
@@ -287,7 +347,7 @@ fn kind(v: &Value) -> u8 {
 }
 
 /// 편집 구간 사이의 원본 조각이 새 텍스트에 그대로 이어지는지 비교한다.
-fn check_outside_bytes(old: &str, sorted: &[&Edit], new: &str) -> Result<(), VerifyError> {
+fn check_outside_bytes(old: &str, sorted: &[Fragment<'_>], new: &str) -> Result<(), VerifyError> {
     let (old, new) = (old.as_bytes(), new.as_bytes());
     let mut o = 0;
     let mut n = 0;
@@ -335,6 +395,7 @@ mod tests {
             path,
             span,
             new_text: new_text.to_string(),
+            extra_removals: Vec::new(),
         }
     }
 
@@ -348,6 +409,7 @@ mod tests {
                 end: offset,
             },
             new_text: new_text.into(),
+            extra_removals: Vec::new(),
         }
     }
 
@@ -363,6 +425,7 @@ mod tests {
             &VerifyAllow {
                 detached: &[],
                 inserted,
+                removed: &[],
             },
             &new_src,
         )
@@ -393,6 +456,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edits[0].path),
+            removed: &[],
         };
         let new_src = apply_edits(src, &edits).unwrap();
         assert!(verify_with(&doc, &edits, &allow, &new_src).is_err());
@@ -407,6 +471,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edits[0].path),
+            removed: &[],
         };
         let new_src = apply_edits(src, &edits).unwrap();
         verify_with(&doc, &edits, &allow, &new_src).unwrap();
@@ -489,6 +554,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edit.path),
+            removed: &[],
         };
         assert!(matches!(
             verify_with(&doc, edits, &allow, &new_src),
@@ -577,6 +643,7 @@ mod tests {
         let allow = VerifyAllow {
             detached: &[],
             inserted: std::slice::from_ref(&edit.path),
+            removed: &[],
         };
         assert!(verify_with(&doc, edits, &allow, &new_src).is_err());
     }
@@ -602,6 +669,7 @@ mod tests {
         let allow = VerifyAllow {
             detached,
             inserted: &[],
+            removed: &[],
         };
         assert_eq!(
             verify_with(&doc, &edits, &allow, &new_src).unwrap(),

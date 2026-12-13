@@ -72,6 +72,10 @@ pub struct Row {
     /// `Editable` 행에서만 다른 곳이 이 값을 참조하는 수다. 나머지 행은 0이다.
     pub usages: usize,
     pub choices: Option<&'static [String]>,
+    /// 로컬 멤버를 지우고 상속 값을 다시 표시할 수 있다.
+    pub revertible: bool,
+    /// 저장 전 삭제로 상속 값이 다시 표시되고 있다.
+    pub reverted: bool,
 }
 
 /// 파일 하나의 펼침 상태. 컨테이너는 기본으로 접혀 있다.
@@ -306,6 +310,9 @@ impl Filter {
             }
         };
         for (path, node) in doc.walk() {
+            if session.is_within_reverted(&file.name, &path) {
+                continue;
+            }
             if has_ref(node) {
                 for (key, source) in inherited_sources(session, workspace, &file.name, &path) {
                     let inherited_path = path.child(Seg::Key(key));
@@ -411,7 +418,7 @@ impl Builder<'_> {
             Value::Object(ms) => {
                 for m in ms {
                     let path = parent.child(Seg::Key(m.key.clone()));
-                    if !shown(&path) {
+                    if !shown(&path) || self.session.is_reverted(self.file, &path) {
                         continue;
                     }
                     if m.key == REF_KEY {
@@ -462,7 +469,14 @@ impl Builder<'_> {
                 expand = expanded.then_some(anc);
                 RowKind::Object {
                     expanded,
-                    len: ms.len(),
+                    len: ms
+                        .iter()
+                        .filter(|member| {
+                            !self
+                                .session
+                                .is_reverted(self.file, &path.child(Seg::Key(member.key.clone())))
+                        })
+                        .count(),
                 }
             }
             Value::Array(items) => {
@@ -494,6 +508,8 @@ impl Builder<'_> {
         let choices = row_choices(self.file, &path, &kind);
         out.push(Row {
             help: self.help.text(&path),
+            revertible: self.session.can_revert_override(self.file, &path),
+            reverted: false,
             path: path.clone(),
             depth,
             label,
@@ -572,6 +588,8 @@ impl Builder<'_> {
             kind,
             usages: 0,
             choices: None,
+            revertible: false,
+            reverted: false,
         }
     }
 
@@ -583,9 +601,11 @@ impl Builder<'_> {
         filter: Option<&Filter>,
         out: &mut Vec<Row>,
     ) {
-        let can_insert = ref_insert_point(self.doc, obj).is_some();
+        let can_insert = ref_insert_point(self.doc, obj).is_some()
+            && !self.session.blocks_override_at(self.file, obj);
         for (key, source) in inherited_sources(self.session, self.workspace, self.file, obj) {
             let path = obj.child(Seg::Key(key.clone()));
+            let reverted = self.session.is_reverted(self.file, &path);
             if filter.is_some_and(|filter| !filter.visible(&path)) {
                 continue;
             }
@@ -619,7 +639,7 @@ impl Builder<'_> {
                 RowKind::Inherited {
                     source: source.clone(),
                     preview,
-                    overridable: can_insert && ty.is_some(),
+                    overridable: !reverted && can_insert && ty.is_some(),
                 }
             };
             let usages = self.row_usages(&path, &kind);
@@ -633,6 +653,8 @@ impl Builder<'_> {
                 kind,
                 usages,
                 choices,
+                revertible: false,
+                reverted,
             });
         }
     }
@@ -702,21 +724,15 @@ fn inherited_sources(
         file: file.to_owned(),
         path: object.clone(),
     };
-    let mut inherited = workspace.inherited(&at);
-    let original = session.workspace();
-    if !std::ptr::eq(workspace, original) {
-        let overridden = |entry: &xc_core::Inherited| {
-            session.is_overridden(file, &object.child(Seg::Key(entry.key.clone())))
-        };
-        // 덮어쓴 키는 미리보기에서 로컬 키다. 원본 목록에서 출처와 표시 순서를 복원한다.
-        inherited.retain(|entry| !overridden(entry));
-        for (index, entry) in original.inherited(&at).into_iter().enumerate() {
-            if overridden(&entry) {
-                inherited.insert(index.min(inherited.len()), entry);
-            }
-        }
-    }
-    inherited.into_iter().map(inherited_source)
+    let original = session.workspace().docs.get(file);
+    workspace
+        .ref_provided(&at)
+        .into_iter()
+        .filter(move |entry| {
+            let path = object.child(Seg::Key(entry.key.clone()));
+            original.and_then(|doc| doc.get(&path)).is_none() || session.is_reverted(file, &path)
+        })
+        .map(inherited_source)
 }
 
 fn inherited_source(inherited: xc_core::Inherited) -> (String, Location) {

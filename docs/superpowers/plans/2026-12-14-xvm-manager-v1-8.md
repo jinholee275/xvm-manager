@@ -43,7 +43,7 @@
 - Produces: `Session::revert_override(&mut self, file: &str, object: &NodePath, key: &str) -> Result<(), SessionError>`, `Session::is_reverted(&self, file: &str, path: &NodePath) -> bool`, `Session::can_revert_override(&self, file: &str, path: &NodePath) -> bool`.
 - Produces: `AppState::request_revert_override(...)`(기존 `request_override_inherited`와 같은 모양).
 
-- [ ] **Step 1: xc-core 실패 테스트**
+- [x] **Step 1: xc-core 실패 테스트**
   - `removal_middle_member_own_line`: `"{\n  \"$ref\": {\"path\":\"a\"},\n  \"k\": 1, // c\n  \"b\": 2\n}"`에서 `k`를 지우면 `"{\n  \"$ref\": {\"path\":\"a\"},\n  \"b\": 2\n}"`.
   - `removal_last_member_drops_previous_comma`: `"{\n  \"$ref\": {\"path\":\"a\"},\n  \"k\": 1\n}"` → `"{\n  \"$ref\": {\"path\":\"a\"}\n}"`.
   - `removal_last_member_keeps_comment_after_comma`: `"{\n  \"$ref\": {\"path\":\"a\"}, // r\n  \"k\": 1\n}"` → `"{\n  \"$ref\": {\"path\":\"a\"} // r\n}"`.
@@ -52,27 +52,27 @@
   - `removal_keeps_other_bytes_crlf_bom`: BOM+CRLF 원문에서 지운 범위 밖 바이트가 같고 결과가 파싱된다.
   - `removal_rejects_ref_member`: `$ref` 키는 `None`.
   - `verify_allows_member_removal`: 삭제 편집을 허용한 검증이 통과하고, 다른 노드를 바꾸는 편집은 거절한다.
-- [ ] **Step 2: 세션 실패 테스트**(`overriding.rs`, 임시 프로필, 예: `{"base":{"k":1,"j":2},"child":{"$ref":{"path":"base"},"k":5}}`)
+- [x] **Step 2: 세션 실패 테스트**(`overriding.rs`, 임시 프로필, 예: `{"base":{"k":1,"j":2},"child":{"$ref":{"path":"base"},"k":5}}`)
   - `revert_override_previews_inherited`: `revert_override(child, k)` 뒤 미리보기에서 `child.k`가 `base.k`로 해석되고 값 `1`, 원본에는 그대로 `5`. `is_reverted`가 참.
   - `revert_override_undo_redo`.
   - `revert_then_override_rejected`: 되돌림이 보류된 키에 `override_inherited`는 `NotEditable`(취소는 undo로만 한다).
   - `revert_rejects_pending_edit_inside`, `revert_rejects_non_overridden_key`(`$ref`가 제공하지 않는 로컬 키).
   - `revert_override_saves_removal`: 저장한 파일 바이트가 기대 원문과 같고 백업이 생긴다. `diff_preview`에 `old_text == "5"`, `new_text == ""` 항목.
-- [ ] **Step 3: 앱 실패 테스트**
+- [x] **Step 3: 앱 실패 테스트**
   - `revert_button_only_on_overridden_local_key`(tree_model): 덮어쓴 로컬 키 행에만 되돌리기 가능 표시(행 필드 이름은 구현자가 정한다).
   - `reverted_row_shows_inherited_once`: 되돌린 뒤 그 경로 행이 하나, 상속 행, 값 `1`, 둘째 줄 문구가 `reverted_pending`.
   - `overridden_row_source_uses_preview_chain`: y → x → w, x에 저장 전 덮어쓰기와 값 변경을 둔 뒤 y를 덮어쓰면 y 행의 출처가 `x.value`.
   - `inherited_order_matches_after_save`: 같은 상태에서 y의 상속 행 순서가 저장 뒤 순서와 같다.
   - `diff_dialog_shows_removed`(app_state): 변경 내역 문자열에 `(삭제)`.
-- [ ] **Step 4: 실패 확인** `cargo test --workspace` → 위 테스트들이 실패한다.
-- [ ] **Step 5: 구현**(설계 3절)
-- [ ] **Step 6: 확인 명령 3개 통과**
-- [ ] **Step 7: 커밋** `feat: 덮어쓴 키를 상속으로 되돌리기`(Task 1 체크박스 포함)
+- [x] **Step 4: 실패 확인** `cargo test --workspace` → 위 테스트들이 실패한다.
+- [x] **Step 5: 구현**(설계 3절)
+- [x] **Step 6: 확인 명령 3개 통과**
+- [x] **Step 7: 커밋** `feat: 덮어쓴 키를 상속으로 되돌리기`(Task 1 체크박스 포함)
 
 ### Task 2: 수동 확인과 기록
 
-- [ ] **Step 1:** `docs/manual-checklist.md`에 `## v1.8` 절을 쓴다(샌드박스 `target\xvm-fixture-v18`, `target\xvm-home-v18`). v1.7 알려진 한계 2건에 "(v1.8에서 고침)"을 붙인다.
-- [ ] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
+- [x] **Step 1:** `docs/manual-checklist.md`에 `## v1.8` 절을 쓴다(샌드박스 `target\xvm-fixture-v18`, `target\xvm-home-v18`). v1.7 알려진 한계 2건에 "(v1.8에서 고침)"을 붙인다.
+- [x] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
 
 ## 진행 결과
 

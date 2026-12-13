@@ -1153,3 +1153,113 @@ fn fully_expanded_files_show_every_node() {
     }
     eprintln!("fully expanded all files in {:?}", start.elapsed());
 }
+
+const REVERT_FILE: &str = "revert.xc";
+
+fn open_revert() -> (TempDir, Session) {
+    open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(REVERT_FILE),
+            r#"{"base":{"k":1,"j":2},"child":{"$ref":{"path":"base"},"k":5,"local":7}}"#,
+        )
+        .unwrap();
+    })
+}
+
+#[test]
+fn revert_button_only_on_overridden_local_key() {
+    let (_tmp, session) = open_revert();
+    let mut state = TreeState::default();
+    state.toggle(&p("child"));
+    let rows = rows_of(&session, REVERT_FILE, &state, None);
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.revertible)
+            .map(|row| &row.path)
+            .collect::<Vec<_>>(),
+        [&p("child.k")]
+    );
+}
+
+#[test]
+fn reverted_row_shows_inherited_once() {
+    let (_tmp, mut session) = open_revert();
+    let mut state = TreeState::default();
+    state.toggle(&p("child"));
+    session
+        .revert_override(REVERT_FILE, &p("child"), "k")
+        .unwrap();
+
+    let path = p("child.k");
+    let rows = rows_of(&session, REVERT_FILE, &state, None);
+    let mut matching = rows.iter().enumerate().filter(|(_, row)| row.path == path);
+    let (position, row) = matching.next().unwrap();
+    assert!(matching.next().is_none());
+    let RowKind::Inherited {
+        preview,
+        source,
+        overridable: false,
+    } = &row.kind
+    else {
+        panic!("상속 행이 아닙니다");
+    };
+    assert!(row.reverted);
+    assert_eq!(preview, "1");
+    assert_eq!(
+        xvm_app::messages::reverted_pending(Catalog::get(Lang::Ko), source),
+        "상속으로 되돌림(저장 전) · revert.xc의 base.k에서 물려받습니다."
+    );
+    assert!(session.save().all_saved());
+    let saved = rows_of(&session, REVERT_FILE, &state, None);
+    assert_eq!(saved[position].path, path);
+    assert!(!saved[position].reverted);
+}
+
+fn open_preview_chain() -> (TempDir, Session, TreeState) {
+    let (tmp, mut session) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(REVERT_FILE),
+            r#"{"w":{"first":0,"value":1},"x":{"$ref":{"path":"w"}},"y":{"$ref":{"path":"x"}}}"#,
+        )
+        .unwrap();
+    });
+    session
+        .override_inherited(REVERT_FILE, &p("x"), "value")
+        .unwrap();
+    session
+        .set_value(REVERT_FILE, &p("x.value"), NewValue::Number("2".into()))
+        .unwrap();
+    let mut state = TreeState::default();
+    state.toggle(&p("y"));
+    (tmp, session, state)
+}
+
+#[test]
+fn overridden_row_source_uses_preview_chain() {
+    let (_tmp, mut session, state) = open_preview_chain();
+    session
+        .override_inherited(REVERT_FILE, &p("y"), "value")
+        .unwrap();
+    let rows = rows_of(&session, REVERT_FILE, &state, None);
+    assert!(matches!(
+        &find(&rows, &p("y.value")).kind,
+        RowKind::Editable { overridden: Some(source), text, .. }
+            if source.path == p("x.value") && text == "2"
+    ));
+}
+
+#[test]
+fn inherited_order_matches_after_save() {
+    let (_tmp, mut session, state) = open_preview_chain();
+    let paths = |session: &Session| {
+        rows_of(session, REVERT_FILE, &state, None)
+            .into_iter()
+            .filter(|row| matches!(row.kind, RowKind::Inherited { .. }))
+            .map(|row| row.path)
+            .collect::<Vec<_>>()
+    };
+    let before = paths(&session);
+    assert!(session.save().all_saved());
+    assert_eq!(paths(&session), before);
+    assert_eq!(before, [p("y.first"), p("y.value")]);
+}
