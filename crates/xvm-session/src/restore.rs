@@ -1,15 +1,17 @@
 //! 백업 복원 후보를 조사하고, 미리보기 때 읽은 지문을 기준으로 복원한다.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 
 use xvm_store::{
-    BackupInfo, BackupKind, BackupSession, Fingerprint, SaveError, StoreError, active_profile,
-    list_profiles, read_with_fingerprint, save_file,
+    BackupInfo, BackupKind, Fingerprint, SaveError, StoreError, active_profile, list_profiles,
+    read_with_fingerprint, save_file,
 };
 
+use crate::session::Loaded;
 use crate::{FileSaveResult, SaveFailReason, Session, SessionError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +23,7 @@ pub enum RestoreState {
     Unsupported,
     OtherRoot,
     ProfileBlocked(String),
+    Unreadable,
 }
 
 #[derive(Debug, Clone)]
@@ -103,7 +106,7 @@ impl Session {
         candidate: &mut RestoreCandidate,
     ) -> RestoreState {
         let Ok(path) = self.root.resolve(rel) else {
-            return RestoreState::Corrupt;
+            return RestoreState::Unreadable;
         };
         if !is_xc(&path) {
             return RestoreState::Unsupported;
@@ -113,7 +116,7 @@ impl Session {
             Err(StoreError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
                 return RestoreState::Missing;
             }
-            Err(_) => return RestoreState::Corrupt,
+            Err(_) => return RestoreState::Unreadable,
         };
         let same = current == backup;
         candidate.current_bytes = Some(current);
@@ -122,7 +125,7 @@ impl Session {
             match self.backup_profile(backup) {
                 Ok(target) if target != self.profile => candidate.profile_change = Some(target),
                 Ok(_) => {}
-                Err(StoreError::UnknownProfile(name)) => {
+                Err(SessionError::Store(StoreError::UnknownProfile(name))) => {
                     return RestoreState::ProfileBlocked(format!("Profile is unavailable: {name}"));
                 }
                 Err(_) => {
@@ -147,15 +150,17 @@ impl Session {
                     .is_some_and(|name| name.eq_ignore_ascii_case("xvm.xc")))
     }
 
-    fn backup_profile(&self, bytes: &[u8]) -> Result<String, StoreError> {
+    fn backup_profile(&self, bytes: &[u8]) -> Result<String, SessionError> {
         let text =
             std::str::from_utf8(bytes).map_err(|_| StoreError::BackupCorrupt("xvm.xc".into()))?;
         let target = active_profile(text)?;
-        if list_profiles(&self.root)?.iter().any(|p| p.name == target) {
-            Ok(target)
-        } else {
-            Err(StoreError::UnknownProfile(target))
+        if !list_profiles(&self.root)?.iter().any(|p| p.name == target) {
+            return Err(StoreError::UnknownProfile(target).into());
         }
+        if target != self.profile {
+            Loaded::read_profile(&self.root, target.clone())?;
+        }
+        Ok(target)
     }
 
     /// 선택한 파일마다 미리보기의 지문으로 저장하고, 공유 백업 세션을 닫은 뒤 다시 불러온다.
@@ -167,49 +172,44 @@ impl Session {
         if !self.pending.is_empty() {
             return Err(SessionError::Dirty);
         }
-        let picks: Vec<_> = picks.iter().filter(|pick| pick.selectable()).collect();
         let mut results = Vec::with_capacity(picks.len());
-        let mut backup_error_source = None;
-        if !picks.is_empty() {
-            let kind = BackupKind::Restore {
-                source: info.name.clone(),
-            };
-            let backup = if self.backup_root_matches(info) {
-                self.backups.begin_with_kind(&self.root, kind)
-            } else {
-                Err(StoreError::BackupCorrupt(info.name.clone()))
-            };
-            match backup {
-                Ok(mut backup) => {
-                    for pick in picks {
-                        let result = match self.restore_one(info, pick, &mut backup) {
-                            Ok(()) => FileSaveResult::Saved,
-                            Err(error) => save_failure(error),
+        let mut seen = BTreeSet::new();
+        let mut backup = None;
+        let same_root = self.backup_root_matches(info);
+        for pick in picks.iter().filter(|pick| seen.insert(pick.rel.as_str())) {
+            let result = match self.prepare_restore(info, pick, same_root) {
+                Err(failure) => failure,
+                Ok((expected, bytes)) => {
+                    let backup = backup.get_or_insert_with(|| {
+                        let kind = BackupKind::Restore {
+                            source: info.name.clone(),
                         };
-                        results.push((pick.rel.clone(), result));
-                    }
-                    backup_error_source = backup.close().err();
-                }
-                Err(error) => {
-                    let message = format!(
-                        "백업을 시작하지 못해 저장하지 않았습니다: {error}. 원본 파일은 변경되지 않았습니다"
-                    );
-                    let source = Arc::new(error);
-                    results.extend(picks.into_iter().map(|pick| {
-                        (
-                            pick.rel.clone(),
-                            FileSaveResult::Failed {
-                                reason: SaveFailReason::Store {
-                                    source: Arc::clone(&source),
-                                },
-                                message: message.clone(),
-                                original_untouched: true,
+                        self.backups
+                            .begin_with_kind(&self.root, kind)
+                            .map_err(Arc::new)
+                    });
+                    match backup {
+                        Ok(backup) => {
+                            match save_file(&self.root, &pick.rel, expected, &bytes, backup) {
+                                Ok(_) => FileSaveResult::Saved,
+                                Err(error) => save_failure(error),
+                            }
+                        }
+                        Err(source) => FileSaveResult::Failed {
+                            reason: SaveFailReason::Store {
+                                source: Arc::clone(source),
                             },
-                        )
-                    }));
+                            message: format!(
+                                "백업을 시작하지 못해 저장하지 않았습니다: {source}. 원본 파일은 변경되지 않았습니다"
+                            ),
+                            original_untouched: true,
+                        },
+                    }
                 }
-            }
+            };
+            results.push((pick.rel.clone(), result));
         }
+        let backup_error_source = backup.and_then(Result::ok).and_then(|b| b.close().err());
         Ok(RestoreReport {
             results,
             backup_error_source,
@@ -217,37 +217,58 @@ impl Session {
         })
     }
 
-    fn restore_one(
+    fn prepare_restore<'a>(
         &self,
         info: &BackupInfo,
-        pick: &RestoreCandidate,
-        backup: &mut BackupSession,
-    ) -> Result<(), SaveError> {
+        pick: &'a RestoreCandidate,
+        same_root: bool,
+    ) -> Result<(&'a Fingerprint, Vec<u8>), FileSaveResult> {
         let rel = &pick.rel;
-        let invalid = || SaveError::Store(StoreError::BackupCorrupt(rel.clone()));
+        if !same_root {
+            let root = info.root.as_ref().unwrap_or(&info.name);
+            return Err(store_failure(StoreError::OutsideRoot(root.clone())));
+        }
+        let invalid = || FileSaveResult::Failed {
+            reason: SaveFailReason::NotLoaded,
+            message: format!(
+                "해석하지 못한 파일이라 저장할 수 없습니다({rel}). 원본 파일은 변경되지 않았습니다"
+            ),
+            original_untouched: true,
+        };
+        if !pick.selectable() {
+            return Err(invalid());
+        }
         let expected = pick.current_fp.as_ref().ok_or_else(invalid)?;
-        let path = self.root.resolve(rel).map_err(SaveError::Store)?;
+        let current = pick.current_bytes.as_deref().ok_or_else(invalid)?;
+        let path = self.root.resolve(rel).map_err(store_failure)?;
         if !is_xc(Path::new(rel)) || !is_xc(&path) {
             return Err(invalid());
         }
-        let bytes = self
-            .backups
-            .read_entry(info, rel)
-            .map_err(SaveError::Store)?;
+        let bytes = self.backups.read_entry(info, rel).map_err(store_failure)?;
         if pick.backup_bytes.as_deref() != Some(bytes.as_slice()) {
+            return Err(store_failure(StoreError::BackupCorrupt(rel.clone())));
+        }
+        if current == bytes {
             return Err(invalid());
         }
-        // 미리보기 뒤에 프로필 폴더가 사라졌으면 부트 파일은 쓰지 않는다.
+        // 미리보기 이후에도 전환 대상 프로필을 열 수 있는지 쓰기 전에 확인한다.
         if self.is_boot_file(rel, &path) {
-            self.backup_profile(&bytes).map_err(SaveError::Store)?;
+            self.backup_profile(&bytes).map_err(|error| match error {
+                SessionError::Store(source) => store_failure(source),
+                _ => invalid(),
+            })?;
         }
-        save_file(&self.root, rel, expected, &bytes, backup).map(|_| ())
+        Ok((expected, bytes))
     }
 }
 
 fn is_xc(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("xc"))
+}
+
+fn store_failure(error: StoreError) -> FileSaveResult {
+    save_failure(SaveError::Store(error))
 }
 
 fn save_failure(error: SaveError) -> FileSaveResult {
