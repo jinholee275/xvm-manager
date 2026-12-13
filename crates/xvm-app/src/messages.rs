@@ -94,6 +94,9 @@ pub fn save_result(cat: &Catalog, file: &str, r: &FileSaveResult) -> String {
                 SaveFailReason::NotRestorable { rel } => {
                     cat.fmt("save_fail_not_restorable", &[("rel", rel)])
                 }
+                SaveFailReason::ProfileUnavailable { profile } => {
+                    cat.fmt("save_fail_profile_unavailable", &[("profile", profile)])
+                }
             };
             let msg = cat.fmt("save_failed", &[("file", file), ("message", &detail)]);
             if *original_untouched {
@@ -294,6 +297,11 @@ pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
 /// 매크로 풀기에 실패하면 디스크의 원본이 그대로임을 알린다.
 pub fn detach_error(cat: &Catalog, error: &SessionError) -> String {
     with_untouched(cat, &session_error(cat, error))
+}
+
+pub fn override_error(cat: &Catalog, error: &SessionError) -> String {
+    let message = cat.fmt("override_failed", &[("msg", &session_error(cat, error))]);
+    with_untouched(cat, &message)
 }
 
 fn value_type_label(cat: &Catalog, value_type: ValueType) -> &str {

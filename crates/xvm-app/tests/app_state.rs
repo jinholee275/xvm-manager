@@ -1047,6 +1047,139 @@ const MULTILINE_KEY: &str = "def.damageText.blowupMessage";
 const DETACH_FILE: &str = "colors.xc";
 const DETACH_KEY: &str = "colors.system.enemy_alive";
 
+#[test]
+fn request_override_blocked_while_composing() {
+    let (_tmp, _src, mut app) = open_app();
+    app.request_override_inherited(
+        "battleLabelsTemplates.xc",
+        &p("def.hitLogBackground"),
+        "width",
+        snap(true, true, false),
+    );
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.take_toast().as_deref(),
+        Some(app.cat().ui("finish_input_first"))
+    );
+}
+
+#[test]
+fn override_with_dialog_open_is_ignored() {
+    let (_tmp, _src, mut app) = open_app();
+    app.dialog = Some(Dialog::Settings);
+    app.request_override_inherited(
+        "battleLabelsTemplates.xc",
+        &p("def.hitLogBackground"),
+        "width",
+        snap(false, true, false),
+    );
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(app.take_toast(), None);
+}
+
+#[test]
+fn override_multiline_value_opens_editor() {
+    let file = "override.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(
+            src.join("default").join(file),
+            r#"{"base":{"text":"a\nb"},"direct":{"$ref":{"path":"base"}}}"#,
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let snapshot = snap(false, true, false);
+    let path = p("direct.text");
+    app.request_override_inherited(file, &p("direct"), "text", snapshot);
+    app.open_multiline(file, &path, snapshot);
+    assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
+    app.confirm_multiline("edited\ntext");
+    assert_eq!(
+        app.current_display(file, &path).as_deref(),
+        Some("edited\ntext")
+    );
+}
+
+#[test]
+fn override_keeps_source_choices_and_commits_selection() {
+    let file = "carousel.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(
+            src.join("default").join(file),
+            r#"{"carousel":{"cellType":"normal"},"copy":{"$ref":{"path":"carousel"}}}"#,
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let path = p("copy.cellType");
+    app.go_to(&Location {
+        file: file.into(),
+        path: path.clone(),
+    });
+
+    let Some(FileView::Rows(before)) = app.file_view() else {
+        panic!("덮어쓰기 전 트리를 읽지 못했습니다");
+    };
+    let inherited = before.iter().find(|row| row.path == path).unwrap();
+    assert!(matches!(inherited.kind, RowKind::Inherited { .. }));
+    assert!(inherited.choices.is_none());
+
+    app.request_override_inherited(file, &p("copy"), "cellType", snap(false, true, false));
+
+    let Some(FileView::Rows(after)) = app.file_view() else {
+        panic!("덮어쓴 트리를 읽지 못했습니다");
+    };
+    let overridden = after.iter().find(|row| row.path == path).unwrap();
+    assert!(matches!(
+        overridden.kind,
+        RowKind::Editable {
+            ty: ValueType::Text,
+            overridden: true,
+            ..
+        }
+    ));
+    assert_eq!(overridden.choices.unwrap(), ["default", "normal", "small"]);
+    assert_eq!(app.choice_display(file, &path).as_deref(), Some("normal"));
+
+    assert_eq!(
+        app.commit_choice_at(file, &path, "small"),
+        CommitOutcome::Applied
+    );
+    assert_eq!(app.choice_display(file, &path).as_deref(), Some("small"));
+    let Some(FileView::Rows(edited)) = app.file_view() else {
+        panic!("선택을 적용한 트리를 읽지 못했습니다");
+    };
+    let edited = edited.iter().find(|row| row.path == path).unwrap();
+    assert!(matches!(
+        &edited.kind,
+        RowKind::Editable { text, overridden: true, .. } if text == r#""small""#
+    ));
+    assert_eq!(
+        app.current_display(file, &p("carousel.cellType"))
+            .as_deref(),
+        Some("normal")
+    );
+    assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn override_failure_reports_untouched_file() {
+    let (_tmp, _src, mut app) = open_app();
+    app.request_override_inherited(
+        "battleLabelsTemplates.xc",
+        &p("def.hitLogBackground"),
+        "enabled",
+        snap(false, true, false),
+    );
+    assert_eq!(app.pending_count(), 0);
+    assert!(
+        app.take_toast()
+            .unwrap()
+            .contains(app.cat().ui("untouched"))
+    );
+}
+
 fn detach_row(app: &mut AppState) -> RowKind {
     let Some(FileView::Rows(rows)) = app.file_view() else {
         panic!("색상 행을 읽지 못했습니다");
@@ -1069,7 +1202,7 @@ fn detach_turns_row_into_editable_with_origin() {
     let RowKind::Macro { preview, .. } = detach_row(&mut app) else {
         panic!("매크로 행이 아닙니다");
     };
-    app.detach_macro_at(DETACH_FILE, &path);
+    app.request_detach_macro(DETACH_FILE, &path, snap(false, true, false));
     assert_eq!(
         detach_row(&mut app),
         RowKind::Editable {
@@ -1077,6 +1210,7 @@ fn detach_turns_row_into_editable_with_origin() {
             text: "\"0x123456\"".into(),
             dirty: true,
             detached_from: Some("${\"def.en\"}".into()),
+            overridden: false,
         },
     );
     assert_eq!(preview, "\"0x123456\"");
@@ -1084,19 +1218,56 @@ fn detach_turns_row_into_editable_with_origin() {
 }
 
 #[test]
-fn detach_refused_while_dialog_open_or_composing() {
+fn detach_refused_while_composing() {
     let (_tmp, _src, mut app) = open_app();
     let path = p(DETACH_KEY);
-    app.dialog = Some(Dialog::Settings);
-    app.detach_macro_at(DETACH_FILE, &path);
-    assert_eq!(app.dialog, Some(Dialog::Settings));
-    assert_eq!(app.pending_count(), 0);
-    app.cancel_dialog();
     app.request_detach_macro(DETACH_FILE, &path, snap(true, true, false));
     assert_eq!(app.pending_count(), 0);
     assert_eq!(
         app.take_toast().as_deref(),
         Some(app.cat().ui("finish_input_first"))
+    );
+}
+
+#[test]
+fn request_detach_with_dialog_open_is_ignored() {
+    let (_tmp, _src, mut app) = open_app();
+    app.dialog = Some(Dialog::Settings);
+
+    app.request_detach_macro(DETACH_FILE, &p(DETACH_KEY), snap(true, true, false));
+
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(app.take_toast(), None);
+}
+
+#[test]
+fn detached_row_usage_count() {
+    let file = "chain.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(
+            src.join("default").join(file),
+            r#"{"a": ${"b"}, "b": ${"c"}, "c": 1, "d": ${"c"}}"#,
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let b = p("b");
+    app.go_to(&Location {
+        file: file.into(),
+        path: b.clone(),
+    });
+    app.request_detach_macro(file, &b, snap(false, true, false));
+
+    let Some(FileView::Rows(rows)) = app.file_view() else {
+        panic!("매크로 체인 행을 읽지 못했습니다");
+    };
+    let detached = rows.iter().find(|row| row.path == b).unwrap();
+    assert!(matches!(detached.kind, RowKind::Editable { .. }));
+    assert_eq!(detached.usages, 1);
+    assert_eq!(
+        rows.iter().find(|row| row.path == p("c")).unwrap().usages,
+        1
     );
 }
 
@@ -1109,7 +1280,7 @@ fn undo_after_detach_returns_macro_row() {
         path: path.clone(),
     });
     let original = detach_row(&mut app);
-    app.detach_macro_at(DETACH_FILE, &path);
+    app.request_detach_macro(DETACH_FILE, &path, snap(false, true, false));
     assert_eq!(app.pending_count(), 1);
     app.undo();
     assert_eq!(detach_row(&mut app), original);
@@ -1124,7 +1295,7 @@ fn detached_multiline_value_opens_editor() {
     });
     let mut app = AppState::open(paths, &[], true);
     let path = p("copy");
-    app.detach_macro_at("extra.xc", &path);
+    app.request_detach_macro("extra.xc", &path, snap(false, true, false));
     app.open_multiline("extra.xc", &path, snap(false, true, false));
     assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
     app.confirm_multiline("c\nd");
@@ -2082,4 +2253,31 @@ fn close_request_while_multiline_open_keeps_dialog() {
         Catalog::get(Lang::Ko).ui("close_finish_multiline_first"),
         "여러 줄 편집 창을 먼저 확인하거나 취소하세요"
     );
+}
+
+#[test]
+fn row_help_is_rebuilt_after_save() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hitLog.xc");
+    let path = p("hitLog.showSelfDamage");
+    let help = |app: &mut AppState| -> Arc<str> {
+        let Some(FileView::Rows(rows)) = app.file_view() else {
+            panic!("expected rows");
+        };
+        rows.into_iter()
+            .find(|row| row.path == path)
+            .unwrap()
+            .help
+            .unwrap()
+    };
+    app.filter = "showselfdamage".into();
+    let before = help(&mut app);
+    app.set_value(&path, NewValue::Bool(false));
+    app.open_diff_preview();
+    app.confirm_save();
+    assert_eq!(app.pending_count(), 0);
+    let after = help(&mut app);
+    // 저장으로 직접 키가 바뀔 수 있으므로(덮어쓰기) 도움말을 다시 만든다.
+    assert_eq!(after, before);
+    assert!(!Arc::ptr_eq(&after, &before));
 }

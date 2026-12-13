@@ -7,6 +7,7 @@ use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, Seg, Value, ValueType};
 use xvm_app::describe::Descriptions;
 use xvm_app::i18n::{Catalog, Lang};
+use xvm_app::row_text::display_value;
 
 use xvm_app::tree_model::{FileView, Row, RowKind, TreeState, rows};
 use xvm_session::Session;
@@ -60,6 +61,232 @@ fn find<'a>(rows: &'a [Row], path: &NodePath) -> &'a Row {
     rows.iter()
         .find(|r| &r.path == path)
         .unwrap_or_else(|| panic!("row {path} not found"))
+}
+
+const OVERRIDE_FILE: &str = "override.xc";
+
+fn open_override() -> (TempDir, Session) {
+    open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(OVERRIDE_FILE),
+            r#"{
+                "base": {"width":400,"text":"abc","section":{},"list":[],"nil":null,"alias":${"base.width"}},
+                "direct": {"$ref":{"path":"base"}},
+                "duplicate": {"$ref":{"path":"base"},"$ref":{"path":"base"}},
+                "macroObject": ${"direct"},
+                "overlay": {"$ref":{"path":"direct"}}
+            }"#,
+        )
+        .unwrap();
+    })
+}
+
+#[test]
+fn inherited_scalar_row_is_overridable() {
+    let (_tmp, session) = open_override();
+    let rows = rows_of(
+        &session,
+        OVERRIDE_FILE,
+        &TreeState::default(),
+        Some("width"),
+    );
+    assert!(matches!(
+        find(&rows, &p("direct.width")).kind,
+        RowKind::Inherited {
+            overridable: true,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn inherited_object_row_not_overridable() {
+    let (_tmp, session) = open_override();
+    let mut state = TreeState::default();
+    state.toggle(&p("direct"));
+    let rows = rows_of(&session, OVERRIDE_FILE, &state, None);
+    for key in ["section", "list", "nil", "alias"] {
+        assert!(matches!(
+            find(&rows, &p(&format!("direct.{key}"))).kind,
+            RowKind::Inherited {
+                overridable: false,
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn inherited_row_in_macro_expanded_object_not_overridable() {
+    let (_tmp, session) = open_override();
+    let mut state = TreeState::default();
+    state.toggle(&p("macroObject"));
+    let rows = rows_of(&session, OVERRIDE_FILE, &state, None);
+    assert!(matches!(
+        find(&rows, &p("macroObject")).kind,
+        RowKind::Macro {
+            detachable: false,
+            ..
+        }
+    ));
+    assert!(!rows.iter().any(|row| row.path == p("macroObject.width")));
+}
+
+#[test]
+fn inherited_row_without_insert_point_is_not_overridable() {
+    let (_tmp, session) = open_override();
+    let rows = rows_of(
+        &session,
+        OVERRIDE_FILE,
+        &TreeState::default(),
+        Some("width"),
+    );
+    assert!(matches!(
+        find(&rows, &p("duplicate.width")).kind,
+        RowKind::Inherited {
+            overridable: false,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn overridden_row_becomes_editable_in_place() {
+    let (_tmp, mut session) = open_override();
+    session
+        .set_value(
+            OVERRIDE_FILE,
+            &p("base.width"),
+            NewValue::Number("480".into()),
+        )
+        .unwrap();
+    let mut state = TreeState::default();
+    state.toggle(&p("direct"));
+    let before = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let index = before
+        .iter()
+        .position(|row| row.path == p("direct.width"))
+        .unwrap();
+    let RowKind::Inherited { preview, .. } = &before[index].kind else {
+        panic!("상속 행이 아닙니다");
+    };
+    session
+        .override_inherited(OVERRIDE_FILE, &p("direct"), "width")
+        .unwrap();
+    let after = rows_of(&session, OVERRIDE_FILE, &state, None);
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[index].path, before[index].path);
+    assert_eq!(
+        after[index].kind,
+        RowKind::Editable {
+            ty: ValueType::Number { quoted: false },
+            text: preview.clone(),
+            dirty: true,
+            detached_from: None,
+            overridden: true,
+        }
+    );
+    assert_eq!(preview, "480");
+}
+
+#[test]
+fn override_string_retains_token_and_matches_inherited_display() {
+    let (_tmp, mut session) = open_override();
+    let object = p("direct");
+    let path = p("direct.text");
+    let mut state = TreeState::default();
+    state.toggle(&object);
+
+    let before = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let RowKind::Inherited { preview, .. } = &find(&before, &path).kind else {
+        panic!("상속 문자열 행이 아닙니다");
+    };
+    assert_eq!(preview, "abc");
+
+    session
+        .override_inherited(OVERRIDE_FILE, &object, "text")
+        .unwrap();
+    let after = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let RowKind::Editable {
+        ty: ValueType::Text,
+        text,
+        overridden: true,
+        ..
+    } = &find(&after, &path).kind
+    else {
+        panic!("덮어쓴 문자열 편집 행이 아닙니다");
+    };
+    assert_eq!(text, r#""abc""#);
+    assert_eq!(display_value(text), *preview);
+
+    session
+        .set_value(OVERRIDE_FILE, &path, NewValue::Text("a\"b".into()))
+        .unwrap();
+    assert_eq!(
+        session.pending_text(OVERRIDE_FILE, &path),
+        Some(r#""a\"b""#)
+    );
+    let edited = rows_of(&session, OVERRIDE_FILE, &state, None);
+    assert!(matches!(
+        &find(&edited, &path).kind,
+        RowKind::Editable { text, overridden: true, .. } if display_value(text) == "a\"b"
+    ));
+}
+
+#[test]
+fn undo_override_restores_inherited_row() {
+    let (_tmp, mut session) = open_override();
+    let mut state = TreeState::default();
+    state.toggle(&p("direct"));
+    let before = rows_of(&session, OVERRIDE_FILE, &state, None);
+    session
+        .override_inherited(OVERRIDE_FILE, &p("direct"), "width")
+        .unwrap();
+    session.undo();
+    assert_eq!(rows_of(&session, OVERRIDE_FILE, &state, None), before);
+}
+
+#[test]
+fn override_filter_matches_current_path_and_value() {
+    let (_tmp, mut session) = open_override();
+    let path = p("direct.width");
+    session
+        .override_inherited(OVERRIDE_FILE, &p("direct"), "width")
+        .unwrap();
+    session
+        .set_value(OVERRIDE_FILE, &path, NewValue::Number("98765".into()))
+        .unwrap();
+    for query in ["direct.width", "width", "98765"] {
+        let rows = rows_of(&session, OVERRIDE_FILE, &TreeState::default(), Some(query));
+        assert!(matches!(
+            find(&rows, &path).kind,
+            RowKind::Editable {
+                overridden: true,
+                ..
+            }
+        ));
+    }
+    let rows = rows_of(&session, OVERRIDE_FILE, &TreeState::default(), Some("400"));
+    assert!(!rows.iter().any(|row| row.path == path));
+    assert!(matches!(
+        &find(&rows, &p("overlay.width")).kind,
+        RowKind::Inherited { preview, .. } if preview == "400"
+    ));
+}
+
+#[test]
+fn override_ui_keys_exist_in_all_languages() {
+    for lang in Lang::ALL {
+        let catalog = Catalog::get(lang);
+        for key in [
+            "button_override_inherited",
+            "overridden_pending",
+            "override_failed",
+        ] {
+            assert!(catalog.ui_keys().contains(&key), "{lang:?}");
+            assert!(!catalog.ui(key).is_empty(), "{lang:?}");
+        }
+    }
 }
 
 #[test]
@@ -216,6 +443,7 @@ fn hangar_bool_row_is_editable_with_description() {
             text: "true".to_string(),
             dirty: false,
             detached_from: None,
+            overridden: false,
         }
     );
     assert!(row.description.is_some());
@@ -254,6 +482,7 @@ fn pending_edit_marks_row_dirty() {
             text: "false".to_string(),
             dirty: true,
             detached_from: None,
+            overridden: false,
         }
     );
 }
@@ -385,6 +614,61 @@ fn macro_preview_uses_pending_value() {
     ));
 }
 
+#[test]
+fn macro_preview_stops_at_detached_intermediate() {
+    let file = "chain.xc";
+    let (_tmp, mut session) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(file),
+            r#"{"a": ${"b"}, "b": ${"c"}, "c": "original"}"#,
+        )
+        .unwrap();
+    });
+    let a = p("a");
+    let b = p("b");
+    session.detach_macro(file, &b).unwrap();
+    session
+        .set_value(file, &b, NewValue::Text("edited".into()))
+        .unwrap();
+
+    let macro_kind = |session: &Session| {
+        let visible = rows_of(session, file, &TreeState::default(), None);
+        find(&visible, &a).kind.clone()
+    };
+    let before = macro_kind(&session);
+    assert!(matches!(
+        &session.save().results[..],
+        [(_, xvm_session::FileSaveResult::Saved)]
+    ));
+    assert_eq!(before, macro_kind(&session));
+    assert!(matches!(
+        before,
+        RowKind::Macro { preview, target: Some(target), .. }
+            if preview == r#""edited""# && target.path == b
+    ));
+}
+
+#[test]
+fn inherited_preview_uses_display_rules() {
+    let file = "inherited.xc";
+    let (_tmp, session) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(file),
+            r#"{"base": {"text": "a\nb", "single": "  a  "}, "child": {"$ref": {"path": "base"}}}"#,
+        )
+        .unwrap();
+    });
+    let mut state = TreeState::default();
+    state.reveal(&p("child.text"));
+    let visible = rows_of(&session, file, &state, None);
+    for (path, expected) in [("child.text", "a…"), ("child.single", "  a  ")] {
+        assert!(matches!(
+            &find(&visible, &p(path)).kind,
+            RowKind::Inherited { preview, .. } if preview == expected
+        ));
+    }
+}
+
 /// `def.hitLogBackground`는 `enabled`, `$ref`, `format`만 로컬에 두고
 /// `$ref: def.hitLogBody`에서 나머지 키를 상속한다.
 #[test]
@@ -458,6 +742,7 @@ fn ref_object_shows_ref_source_and_inherited_rows() {
                 path: p("def.hitLogBody.width"),
             },
             preview: "400".to_string(),
+            overridable: true,
         }
     );
     let tf = inherited.iter().find(|c| c.label == "textFormat").unwrap();

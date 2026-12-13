@@ -4,9 +4,12 @@
 //! 처리한다. 실패한 파일은 쓰지 않고 편집을 그대로 둔다. 한 파일의 실패가 다른 파일의 저장을
 //! 막지 않는다.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
-use xc_core::{Edit, Value, VerifyError, apply_edits, extract, verify_with_detached};
+use xc_core::{
+    Document, Edit, NodePath, Span, Value, VerifyAllow, VerifyError, apply_edits, extract,
+    insertion_text, ref_insert_point, verify_with,
+};
 use xvm_store::{BackupSession, SaveError, StoreError, save_file};
 
 use crate::SessionError;
@@ -40,6 +43,10 @@ pub enum SaveFailReason {
     /// 복원에서 고를 수 없는 파일을 골랐다(같은 내용, 없는 파일, 복원 대상이 아닌 파일 등).
     NotRestorable {
         rel: String,
+    },
+    /// 백업이 가리키는 프로필을 열 수 없다.
+    ProfileUnavailable {
+        profile: String,
     },
 }
 
@@ -152,7 +159,7 @@ impl Session {
         let Ok(doc) = &f.doc else {
             return not_loaded(name);
         };
-        let edits: Vec<Edit> = self
+        let mut edits: Vec<Edit> = self
             .pending
             .iter()
             .filter(|((file, _), _)| file == name)
@@ -171,8 +178,16 @@ impl Session {
             .map(|edit| edit.path.clone())
             .collect();
 
+        let inserted = match self.append_insert_edits(name, doc, &mut edits) {
+            Ok(paths) => paths,
+            Err(error) => return FileSaveResult::VerifyFailed(error),
+        };
+        let allow = VerifyAllow {
+            detached: &detached,
+            inserted: &inserted,
+        };
         let new_doc = match apply_edits(&f.text, &edits)
-            .and_then(|src| verify_with_detached(doc, &edits, &detached, &src).map(|d| (src, d)))
+            .and_then(|src| verify_with(doc, &edits, &allow, &src).map(|d| (src, d)))
         {
             Ok(v) => v,
             Err(e) => return FileSaveResult::VerifyFailed(e),
@@ -220,9 +235,50 @@ impl Session {
             },
         );
         self.pending.retain(|(file, _), _| file != name);
+        self.inserts.retain(|(file, _), _| file != name);
         self.undo.retain(|c| c.file != name);
         self.redo.retain(|c| c.file != name);
         FileSaveResult::Saved
+    }
+
+    /// 객체별로 생성 순서대로 모은 키를 한 삽입으로 묶는다.
+    fn append_insert_edits(
+        &self,
+        name: &str,
+        doc: &Document,
+        edits: &mut Vec<Edit>,
+    ) -> Result<Vec<NodePath>, VerifyError> {
+        let mut groups = BTreeMap::<_, Vec<_>>::new();
+        for ((file, path), insert) in &self.inserts {
+            if file == name {
+                groups
+                    .entry(&insert.object)
+                    .or_default()
+                    .push((path, insert));
+            }
+        }
+
+        let mut inserted = Vec::new();
+        for (object, mut group) in groups {
+            group.sort_unstable_by_key(|(_, insert)| insert.seq);
+            let first = group[0].0;
+            let point = ref_insert_point(doc, object)
+                .ok_or_else(|| VerifyError::EditTargetMismatch(first.clone()))?;
+            let entries: Vec<_> = group
+                .iter()
+                .map(|(_, insert)| (insert.key.as_str(), insert.text.as_str()))
+                .collect();
+            edits.push(Edit {
+                path: first.clone(),
+                span: Span {
+                    start: point.offset,
+                    end: point.offset,
+                },
+                new_text: insertion_text(&point, &entries),
+            });
+            inserted.extend(group.into_iter().map(|(path, _)| path.clone()));
+        }
+        Ok(inserted)
     }
 
     /// 모든 편집과 undo/redo를 버리고 `open`과 같은 방법으로 디스크에서 다시 로드한다.
@@ -241,7 +297,7 @@ impl Session {
     /// - 교체는 끝났는데 백업 마무리 등이 실패했으면 새 프로필로 바꾸고
     ///   `SwitchedBackupIncomplete`를 돌려준다.
     pub fn switch_profile(&mut self, target: &str) -> Result<(), SessionError> {
-        if !self.pending.is_empty() {
+        if self.pending_count() != 0 {
             return Err(SessionError::Dirty);
         }
         // 목록에 없는 이름은 파일을 읽기 전에 거절한다.

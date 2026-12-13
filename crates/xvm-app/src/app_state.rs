@@ -418,10 +418,8 @@ impl AppState {
         }
     }
 
-    pub fn detach_macro_at(&mut self, file: &str, path: &NodePath) {
-        if self.dialog.is_some() {
-            return;
-        }
+    // 호출하는 request_detach_macro에서 대화상자와 조합 입력을 먼저 확인한다.
+    pub(crate) fn detach_macro_at(&mut self, file: &str, path: &NodePath) {
         if let Some(session) = &mut self.session
             && let Err(error) = session.detach_macro(file, path)
         {
@@ -434,6 +432,29 @@ impl AppState {
             && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
         {
             self.detach_macro_at(file, path);
+        }
+    }
+
+    pub(crate) fn override_inherited_at(&mut self, file: &str, object: &NodePath, key: &str) {
+        if self.dialog.is_none()
+            && let Some(session) = &mut self.session
+            && let Err(error) = session.override_inherited(file, object, key)
+        {
+            self.toast = Some(messages::override_error(self.cat(), &error));
+        }
+    }
+
+    pub fn request_override_inherited(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+        snapshot: EditorSnapshot,
+    ) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+        {
+            self.override_inherited_at(file, object, key);
         }
     }
 
@@ -458,7 +479,7 @@ impl AppState {
     fn editable_type(&self, file: &str, path: &NodePath) -> Option<ValueType> {
         let session = self.session.as_ref()?;
         let workspace = session.workspace();
-        if session.is_detached(file, path) {
+        if session.is_detached(file, path) || session.is_overridden(file, path) {
             let location = Location {
                 file: file.to_owned(),
                 path: path.clone(),
@@ -899,6 +920,8 @@ impl AppState {
             return;
         };
         let report = session.save();
+        // 덮어쓰기를 저장하면 직접 키가 바뀌므로 경로별 도움말을 다시 만든다.
+        self.file_help.clear();
         let cat = self.cat();
         let mut text = messages::save_summary(cat, &report);
         for (file, r) in &report.results {

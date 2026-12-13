@@ -123,7 +123,12 @@ impl Session {
         candidate.current_bytes = Some(current);
         candidate.current_fp = Some(fp);
         if self.is_boot_file(rel, &path) {
-            match self.backup_profile(backup) {
+            match backup_profile(backup)
+                .map_err(SessionError::from)
+                .and_then(|target| {
+                    self.check_backup_profile(&target)?;
+                    Ok(target)
+                }) {
                 Ok(target) if target != self.profile => candidate.profile_change = Some(target),
                 Ok(_) => {}
                 Err(SessionError::Store(StoreError::UnknownProfile(name))) => {
@@ -151,17 +156,14 @@ impl Session {
                     .is_some_and(|name| name.eq_ignore_ascii_case("xvm.xc")))
     }
 
-    fn backup_profile(&self, bytes: &[u8]) -> Result<String, SessionError> {
-        let text =
-            std::str::from_utf8(bytes).map_err(|_| StoreError::BackupCorrupt("xvm.xc".into()))?;
-        let target = active_profile(text)?;
+    fn check_backup_profile(&self, target: &str) -> Result<(), SessionError> {
         if !list_profiles(&self.root)?.iter().any(|p| p.name == target) {
-            return Err(StoreError::UnknownProfile(target).into());
+            return Err(StoreError::UnknownProfile(target.to_owned()).into());
         }
         if target != self.profile {
-            Loaded::read_profile(&self.root, target.clone())?;
+            Loaded::read_profile(&self.root, target.to_owned())?;
         }
-        Ok(target)
+        Ok(())
     }
 
     /// 선택한 파일마다 미리보기의 지문으로 저장하고, 공유 백업 세션을 닫은 뒤 다시 불러온다.
@@ -170,7 +172,7 @@ impl Session {
         info: &BackupInfo,
         picks: &[RestoreCandidate],
     ) -> Result<RestoreReport, SessionError> {
-        if !self.pending.is_empty() {
+        if self.pending_count() != 0 {
             return Err(SessionError::Dirty);
         }
         let mut results = Vec::with_capacity(picks.len());
@@ -252,13 +254,26 @@ impl Session {
         }
         // 미리보기 이후에도 전환 대상 프로필을 열 수 있는지 쓰기 전에 확인한다.
         if self.is_boot_file(rel, &path) {
-            self.backup_profile(&bytes).map_err(|error| match error {
-                SessionError::Store(source) => store_failure(source),
-                _ => invalid(),
-            })?;
+            let profile = backup_profile(&bytes).map_err(store_failure)?;
+            self.check_backup_profile(&profile)
+                .map_err(|error| match error {
+                    SessionError::Store(StoreError::UnknownProfile(profile)) => FileSaveResult::Failed {
+                        message: format!("프로필을 열 수 없습니다({profile}). 원본 파일은 변경되지 않았습니다"),
+                        reason: SaveFailReason::ProfileUnavailable { profile },
+                        original_untouched: true,
+                    },
+                    SessionError::Store(source) => store_failure(source),
+                    _ => invalid(),
+                })?;
         }
         Ok((expected, bytes))
     }
+}
+
+fn backup_profile(bytes: &[u8]) -> Result<String, StoreError> {
+    let text =
+        std::str::from_utf8(bytes).map_err(|_| StoreError::BackupCorrupt("xvm.xc".into()))?;
+    active_profile(text)
 }
 
 fn is_xc(path: &Path) -> bool {

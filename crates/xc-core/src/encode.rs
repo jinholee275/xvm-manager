@@ -77,7 +77,7 @@ pub fn classify(_doc: &Document, node: &Node) -> ValueType {
     }
 }
 
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
