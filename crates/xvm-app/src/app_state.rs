@@ -435,6 +435,29 @@ impl AppState {
         }
     }
 
+    pub(crate) fn override_inherited_at(&mut self, file: &str, object: &NodePath, key: &str) {
+        if self.dialog.is_none()
+            && let Some(session) = &mut self.session
+            && let Err(error) = session.override_inherited(file, object, key)
+        {
+            self.toast = Some(messages::override_error(self.cat(), &error));
+        }
+    }
+
+    pub fn request_override_inherited(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+        snapshot: EditorSnapshot,
+    ) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+        {
+            self.override_inherited_at(file, object, key);
+        }
+    }
+
     pub fn open_multiline(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
         if self.dialog.is_some()
             || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
@@ -456,7 +479,7 @@ impl AppState {
     fn editable_type(&self, file: &str, path: &NodePath) -> Option<ValueType> {
         let session = self.session.as_ref()?;
         let workspace = session.workspace();
-        if session.is_detached(file, path) {
+        if session.is_detached(file, path) || session.is_overridden(file, path) {
             let location = Location {
                 file: file.to_owned(),
                 path: path.clone(),

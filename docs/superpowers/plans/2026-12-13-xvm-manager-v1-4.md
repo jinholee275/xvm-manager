@@ -148,17 +148,17 @@
   - `pub fn request_override_inherited(&mut self, file: &str, object: &NodePath, key: &str, snapshot: EditorSnapshot)` — `request_detach_macro`와 같은 조합 관문
   - ui 키(5개 언어): `button_override_inherited`("덮어쓰기"), `overridden_pending`("덮어씀(저장 전)"), `override_failed`(원본 파일은 변경되지 않았다는 문구 포함)
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `inherited_scalar_row_is_overridable` / `inherited_object_row_not_overridable` / `inherited_row_in_macro_expanded_object_not_overridable`
   - `overridden_row_becomes_editable_in_place`: 덮어쓴 뒤 같은 인덱스에 `Editable{overridden: true}`, 값이 직전 상속 행 미리보기와 같은 원문
   - `undo_override_restores_inherited_row`
   - `request_override_blocked_while_composing`
   - `override_with_dialog_open_is_ignored`
   - `override_ui_keys_exist_in_all_languages`(기존 키 집합 일치 테스트가 있으면 그것이 잡는다)
-- [ ] **Step 2: 실패 확인** — `cargo test -p xvm-app override` FAIL
-- [ ] **Step 3: 구현** — 버튼은 `Macro` 행의 [고정값으로] 버튼과 같은 모양·자리. 덮어쓴 행 표시는 v1.3 "원래: …" 표시와 어울리게 둔다.
-- [ ] **Step 4: 통과 확인** — 확인 명령 3개 통과. Global Constraints대로 디버그 앱을 띄워 `battleLabelsTemplates.xc`에서 덮어쓰기 → 편집 → 저장 → 다시 열기를 한 번 해 보고 결과를 보고서에 적는다.
-- [ ] **Step 5: 커밋** — `feat(xvm-app): 상속 행 덮어쓰기`
+- [x] **Step 2: 실패 확인** — `cargo test -p xvm-app override` FAIL
+- [x] **Step 3: 구현** — 버튼은 `Macro` 행의 [고정값으로] 버튼과 같은 모양·자리. 덮어쓴 행 표시는 v1.3 "원래: …" 표시와 어울리게 둔다.
+- [x] **Step 4: 통과 확인** — 확인 명령 3개 통과. Global Constraints대로 디버그 앱을 띄워 `battleLabelsTemplates.xc`에서 덮어쓰기 → 편집 → 저장 → 다시 열기를 한 번 해 보고 결과를 보고서에 적는다.
+- [x] **Step 5: 커밋** — `feat(xvm-app): 상속 행 덮어쓰기`
 
 ### Task 4: v1.3에서 미룬 것
 

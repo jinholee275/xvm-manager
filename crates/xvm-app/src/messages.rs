@@ -299,6 +299,11 @@ pub fn detach_error(cat: &Catalog, error: &SessionError) -> String {
     with_untouched(cat, &session_error(cat, error))
 }
 
+pub fn override_error(cat: &Catalog, error: &SessionError) -> String {
+    let message = cat.fmt("override_failed", &[("msg", &session_error(cat, error))]);
+    with_untouched(cat, &message)
+}
+
 fn value_type_label(cat: &Catalog, value_type: ValueType) -> &str {
     cat.ui(match value_type {
         ValueType::Bool => "value_type_bool",

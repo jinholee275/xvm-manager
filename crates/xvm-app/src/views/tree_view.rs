@@ -15,7 +15,7 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme, Disableable, Sizable, h_flex, v_flex};
-use xc_core::Location;
+use xc_core::{Location, NodePath};
 use xvm_app::messages;
 
 use xvm_app::row_text::{
@@ -243,10 +243,19 @@ impl MainView {
             } => Some(self.state.cat().fmt("detached_from", &[("macro", source)])),
             _ => None,
         };
+        let overridden = matches!(
+            row.kind,
+            RowKind::Editable {
+                overridden: true,
+                ..
+            }
+        )
+        .then(|| self.state.cat().ui("overridden_pending"));
         let help = row.help.as_deref();
         let original = row.description.as_deref();
         let second_line = detached_from
             .as_deref()
+            .or(overridden)
             .or(help)
             .or(inherited_from.as_deref())
             .or(original);
@@ -265,6 +274,7 @@ impl MainView {
         if second_line.is_some() {
             let tooltip = [
                 detached_from.as_deref(),
+                overridden,
                 help,
                 inherited_from.as_deref(),
                 original,
@@ -404,29 +414,60 @@ impl MainView {
                 }
                 line
             }
-            RowKind::Inherited { source, preview } => line
-                .text_color(muted)
-                .child(label(row.label.clone()))
-                .child(
-                    div()
-                        .w(px(EDITOR_WIDTH))
-                        .flex_none()
-                        .min_w_0()
-                        .truncate()
-                        .child(first_line(preview)),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_xs()
-                        .child(self.state.cat().ui("inherited_tag")),
-                )
-                .child(go_to_button(
-                    ix,
-                    source.clone(),
-                    self.state.cat().ui("button_go_to_source"),
-                    cx,
-                )),
+            RowKind::Inherited {
+                source,
+                preview,
+                overridable,
+            } => {
+                let mut line = line
+                    .text_color(muted)
+                    .child(label(row.label.clone()))
+                    .child(
+                        div()
+                            .max_w(px(EDITOR_WIDTH))
+                            .w(px(EDITOR_WIDTH))
+                            .min_w_0()
+                            .truncate()
+                            .child(first_line(preview)),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .child(self.state.cat().ui("inherited_tag")),
+                    )
+                    .child(go_to_button(
+                        ix,
+                        source.clone(),
+                        self.state.cat().ui("button_go_to_source"),
+                        cx,
+                    ));
+                if *overridable && let Some((_, parent)) = row.path.0.split_last() {
+                    let object = NodePath(parent.to_vec());
+                    let key = row.label.clone();
+                    let file = file.to_owned();
+                    line = line.child(
+                        Button::new(ElementId::NamedInteger(
+                            "override-inherited".into(),
+                            ix as u64,
+                        ))
+                        .xsmall()
+                        .label(self.state.cat().ui("button_override_inherited"))
+                        .disabled(self.state.dialog.is_some())
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                if this.state.dialog.is_none() {
+                                    let snapshot = this.commit_before_dialog(window, cx);
+                                    this.state
+                                        .request_override_inherited(&file, &object, &key, snapshot);
+                                    this.after_change(window, cx);
+                                }
+                            },
+                        )),
+                    );
+                }
+                line
+            }
             RowKind::RefSource { file, path } => line
                 .text_color(muted)
                 .child(label(row.label.clone()))

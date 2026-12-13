@@ -1047,6 +1047,77 @@ const MULTILINE_KEY: &str = "def.damageText.blowupMessage";
 const DETACH_FILE: &str = "colors.xc";
 const DETACH_KEY: &str = "colors.system.enemy_alive";
 
+#[test]
+fn request_override_blocked_while_composing() {
+    let (_tmp, _src, mut app) = open_app();
+    app.request_override_inherited(
+        "battleLabelsTemplates.xc",
+        &p("def.hitLogBackground"),
+        "width",
+        snap(true, true, false),
+    );
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.take_toast().as_deref(),
+        Some(app.cat().ui("finish_input_first"))
+    );
+}
+
+#[test]
+fn override_with_dialog_open_is_ignored() {
+    let (_tmp, _src, mut app) = open_app();
+    app.dialog = Some(Dialog::Settings);
+    app.request_override_inherited(
+        "battleLabelsTemplates.xc",
+        &p("def.hitLogBackground"),
+        "width",
+        snap(false, true, false),
+    );
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(app.take_toast(), None);
+}
+
+#[test]
+fn override_multiline_value_opens_editor() {
+    let file = "override.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(
+            src.join("default").join(file),
+            r#"{"base":{"text":"a\nb"},"direct":{"$ref":{"path":"base"}}}"#,
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let snapshot = snap(false, true, false);
+    let path = p("direct.text");
+    app.request_override_inherited(file, &p("direct"), "text", snapshot);
+    app.open_multiline(file, &path, snapshot);
+    assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
+    app.confirm_multiline("edited\ntext");
+    assert_eq!(
+        app.current_display(file, &path).as_deref(),
+        Some("edited\ntext")
+    );
+}
+
+#[test]
+fn override_failure_reports_untouched_file() {
+    let (_tmp, _src, mut app) = open_app();
+    app.request_override_inherited(
+        "battleLabelsTemplates.xc",
+        &p("def.hitLogBackground"),
+        "enabled",
+        snap(false, true, false),
+    );
+    assert_eq!(app.pending_count(), 0);
+    assert!(
+        app.take_toast()
+            .unwrap()
+            .contains(app.cat().ui("untouched"))
+    );
+}
+
 fn detach_row(app: &mut AppState) -> RowKind {
     let Some(FileView::Rows(rows)) = app.file_view() else {
         panic!("색상 행을 읽지 못했습니다");
@@ -1077,6 +1148,7 @@ fn detach_turns_row_into_editable_with_origin() {
             text: "\"0x123456\"".into(),
             dirty: true,
             detached_from: Some("${\"def.en\"}".into()),
+            overridden: false,
         },
     );
     assert_eq!(preview, "\"0x123456\"");

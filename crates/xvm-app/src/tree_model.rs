@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use xc_core::{
     Descriptions, Document, Location, Node, NodePath, Scalar, Seg, Semantic, Value, ValueType,
-    Workspace, classify,
+    Workspace, classify, ref_insert_point,
 };
 use xvm_session::{LoadedFile, Session};
 
@@ -38,6 +38,7 @@ pub enum RowKind {
         text: String,
         dirty: bool,
         detached_from: Option<String>,
+        overridden: bool,
     },
     Null,
     /// `target`은 매크로를 끝까지 따라간 위치다. 해석에 실패하면 `None`이고 `error`에 이유가 있다.
@@ -56,6 +57,7 @@ pub enum RowKind {
     Inherited {
         source: Location,
         preview: String,
+        overridable: bool,
     },
 }
 
@@ -278,10 +280,25 @@ impl Filter {
             if has_ref(node) {
                 for (key, source) in inherited_sources(workspace, &file.name, &path) {
                     let inherited_path = path.child(Seg::Key(key.clone()));
-                    if matches(&key)
+                    let overridden = session.is_overridden(&file.name, &inherited_path);
+                    let matches_name = if overridden {
+                        matches(&inherited_path.to_string())
+                    } else {
+                        matches(&key)
+                    };
+                    let matches_value = || {
+                        if overridden {
+                            session
+                                .pending_text(&file.name, &inherited_path)
+                                .is_some_and(value_matches)
+                        } else {
+                            value_matches(&inherited_value(cat, session, workspace, &source))
+                        }
+                    };
+                    if matches_name
                         || source_comment(files, &source).is_some_and(matches)
                         || help.matches(&inherited_path, &query)
-                        || value_matches(&inherited_value(cat, session, workspace, &source))
+                        || matches_value()
                     {
                         filter.add(inherited_path);
                     }
@@ -437,6 +454,7 @@ impl Builder<'_> {
                         .to_string(),
                     dirty: pending.is_some(),
                     detached_from: None,
+                    overridden: false,
                 }
             }
         };
@@ -445,19 +463,7 @@ impl Builder<'_> {
         } else {
             0
         };
-        let choices = match &kind {
-            RowKind::Editable {
-                ty: ValueType::Text,
-                text,
-                ..
-            } => Choices::builtin().lookup(self.file, &path).filter(|_| {
-                let display = display_value(text);
-                !display
-                    .split_once("{{")
-                    .is_some_and(|(_, tail)| tail.contains("}}"))
-            }),
-            _ => None,
-        };
+        let choices = row_choices(self.file, &path, &kind);
         out.push(Row {
             help: self.help.text(&path),
             path: path.clone(),
@@ -487,6 +493,7 @@ impl Builder<'_> {
                         text: text.to_owned(),
                         dirty: true,
                         detached_from: Some(self.doc.text(original.span).to_owned()),
+                        overridden: false,
                     };
                 }
                 RowKind::Macro {
@@ -548,30 +555,73 @@ impl Builder<'_> {
         filter: Option<&Filter>,
         out: &mut Vec<Row>,
     ) {
+        let can_insert = ref_insert_point(self.doc, obj).is_some();
         for (key, source) in inherited_sources(self.workspace, self.file, obj) {
             let path = obj.child(Seg::Key(key.clone()));
             if filter.is_some_and(|filter| !filter.visible(&path)) {
                 continue;
             }
-            let value = inherited_value(self.cat, self.session, self.workspace, &source);
-            let display = display_value(&value);
-            let preview = if value.starts_with('"') && !is_single_line(&display) {
-                multiline_first_line(&value)
+            let original = self.session.workspace();
+            let ty = original
+                .docs
+                .get(&source.file)
+                .and_then(|doc| doc.get(&source.path))
+                .and_then(|node| scalar_type(original, &source, node));
+            let description = source_comment(&self.files, &source).map(str::to_owned);
+            let kind = if let Some(ty) = ty
+                && self.session.is_overridden(self.file, &path)
+                && let Some(text) = self.session.pending_text(self.file, &path)
+            {
+                RowKind::Editable {
+                    ty,
+                    text: text.to_owned(),
+                    dirty: true,
+                    detached_from: None,
+                    overridden: true,
+                }
             } else {
-                display
+                let value = inherited_value(self.cat, self.session, self.workspace, &source);
+                let display = display_value(&value);
+                let preview = if value.starts_with('"') && !is_single_line(&display) {
+                    multiline_first_line(&value)
+                } else {
+                    display
+                };
+                RowKind::Inherited {
+                    source: source.clone(),
+                    preview,
+                    overridable: can_insert && ty.is_some(),
+                }
             };
+            let choices = row_choices(&source.file, &source.path, &kind);
             out.push(Row {
                 help: self.help.text(&path),
                 path,
                 depth,
                 label: key,
-                description: source_comment(&self.files, &source).map(str::to_owned),
-                kind: RowKind::Inherited { source, preview },
+                description,
+                kind,
                 usages: 0,
-                choices: None,
+                choices,
             });
         }
     }
+}
+
+fn row_choices(file: &str, path: &NodePath, kind: &RowKind) -> Option<&'static [String]> {
+    let RowKind::Editable {
+        ty: ValueType::Text,
+        text,
+        ..
+    } = kind
+    else {
+        return None;
+    };
+    Choices::builtin().lookup(file, path).filter(|_| {
+        !display_value(text)
+            .split_once("{{")
+            .is_some_and(|(_, tail)| tail.contains("}}"))
+    })
 }
 
 /// 해석된 노드가 편집 가능한 스칼라이면 그 편집기 종류를 반환한다.

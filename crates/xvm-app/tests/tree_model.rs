@@ -62,6 +62,188 @@ fn find<'a>(rows: &'a [Row], path: &NodePath) -> &'a Row {
         .unwrap_or_else(|| panic!("row {path} not found"))
 }
 
+const OVERRIDE_FILE: &str = "override.xc";
+
+fn open_override() -> (TempDir, Session) {
+    open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(OVERRIDE_FILE),
+            r#"{
+                "base": {"width":400,"section":{},"list":[],"nil":null,"alias":${"base.width"}},
+                "direct": {"$ref":{"path":"base"}},
+                "duplicate": {"$ref":{"path":"base"},"$ref":{"path":"base"}},
+                "macroObject": ${"direct"},
+                "overlay": {"$ref":{"path":"direct"}}
+            }"#,
+        )
+        .unwrap();
+    })
+}
+
+#[test]
+fn inherited_scalar_row_is_overridable() {
+    let (_tmp, session) = open_override();
+    let rows = rows_of(
+        &session,
+        OVERRIDE_FILE,
+        &TreeState::default(),
+        Some("width"),
+    );
+    assert!(matches!(
+        find(&rows, &p("direct.width")).kind,
+        RowKind::Inherited {
+            overridable: true,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn inherited_object_row_not_overridable() {
+    let (_tmp, session) = open_override();
+    let mut state = TreeState::default();
+    state.toggle(&p("direct"));
+    let rows = rows_of(&session, OVERRIDE_FILE, &state, None);
+    for key in ["section", "list", "nil", "alias"] {
+        assert!(matches!(
+            find(&rows, &p(&format!("direct.{key}"))).kind,
+            RowKind::Inherited {
+                overridable: false,
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn inherited_row_in_macro_expanded_object_not_overridable() {
+    let (_tmp, session) = open_override();
+    let mut state = TreeState::default();
+    state.toggle(&p("macroObject"));
+    let rows = rows_of(&session, OVERRIDE_FILE, &state, None);
+    assert!(matches!(
+        find(&rows, &p("macroObject")).kind,
+        RowKind::Macro {
+            detachable: false,
+            ..
+        }
+    ));
+    assert!(!rows.iter().any(|row| row.path == p("macroObject.width")));
+}
+
+#[test]
+fn inherited_row_without_insert_point_is_not_overridable() {
+    let (_tmp, session) = open_override();
+    let rows = rows_of(
+        &session,
+        OVERRIDE_FILE,
+        &TreeState::default(),
+        Some("width"),
+    );
+    assert!(matches!(
+        find(&rows, &p("duplicate.width")).kind,
+        RowKind::Inherited {
+            overridable: false,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn overridden_row_becomes_editable_in_place() {
+    let (_tmp, mut session) = open_override();
+    session
+        .set_value(
+            OVERRIDE_FILE,
+            &p("base.width"),
+            NewValue::Number("480".into()),
+        )
+        .unwrap();
+    let mut state = TreeState::default();
+    state.toggle(&p("direct"));
+    let before = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let index = before
+        .iter()
+        .position(|row| row.path == p("direct.width"))
+        .unwrap();
+    let RowKind::Inherited { preview, .. } = &before[index].kind else {
+        panic!("상속 행이 아닙니다");
+    };
+    session
+        .override_inherited(OVERRIDE_FILE, &p("direct"), "width")
+        .unwrap();
+    let after = rows_of(&session, OVERRIDE_FILE, &state, None);
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[index].path, before[index].path);
+    assert_eq!(
+        after[index].kind,
+        RowKind::Editable {
+            ty: ValueType::Number { quoted: false },
+            text: preview.clone(),
+            dirty: true,
+            detached_from: None,
+            overridden: true,
+        }
+    );
+    assert_eq!(preview, "480");
+}
+
+#[test]
+fn undo_override_restores_inherited_row() {
+    let (_tmp, mut session) = open_override();
+    let mut state = TreeState::default();
+    state.toggle(&p("direct"));
+    let before = rows_of(&session, OVERRIDE_FILE, &state, None);
+    session
+        .override_inherited(OVERRIDE_FILE, &p("direct"), "width")
+        .unwrap();
+    session.undo();
+    assert_eq!(rows_of(&session, OVERRIDE_FILE, &state, None), before);
+}
+
+#[test]
+fn override_filter_matches_current_path_and_value() {
+    let (_tmp, mut session) = open_override();
+    let path = p("direct.width");
+    session
+        .override_inherited(OVERRIDE_FILE, &p("direct"), "width")
+        .unwrap();
+    session
+        .set_value(OVERRIDE_FILE, &path, NewValue::Number("98765".into()))
+        .unwrap();
+    for query in ["direct.width", "width", "98765"] {
+        let rows = rows_of(&session, OVERRIDE_FILE, &TreeState::default(), Some(query));
+        assert!(matches!(
+            find(&rows, &path).kind,
+            RowKind::Editable {
+                overridden: true,
+                ..
+            }
+        ));
+    }
+    let rows = rows_of(&session, OVERRIDE_FILE, &TreeState::default(), Some("400"));
+    assert!(!rows.iter().any(|row| row.path == path));
+    assert!(matches!(
+        &find(&rows, &p("overlay.width")).kind,
+        RowKind::Inherited { preview, .. } if preview == "400"
+    ));
+}
+
+#[test]
+fn override_ui_keys_exist_in_all_languages() {
+    for lang in Lang::ALL {
+        let catalog = Catalog::get(lang);
+        for key in [
+            "button_override_inherited",
+            "overridden_pending",
+            "override_failed",
+        ] {
+            assert!(catalog.ui_keys().contains(&key), "{lang:?}");
+            assert!(!catalog.ui(key).is_empty(), "{lang:?}");
+        }
+    }
+}
+
 #[test]
 fn help_from_file_path_layer() {
     let (_tmp, s) = open();
@@ -216,6 +398,7 @@ fn hangar_bool_row_is_editable_with_description() {
             text: "true".to_string(),
             dirty: false,
             detached_from: None,
+            overridden: false,
         }
     );
     assert!(row.description.is_some());
@@ -254,6 +437,7 @@ fn pending_edit_marks_row_dirty() {
             text: "false".to_string(),
             dirty: true,
             detached_from: None,
+            overridden: false,
         }
     );
 }
@@ -513,6 +697,7 @@ fn ref_object_shows_ref_source_and_inherited_rows() {
                 path: p("def.hitLogBody.width"),
             },
             preview: "400".to_string(),
+            overridable: true,
         }
     );
     let tf = inherited.iter().find(|c| c.label == "textFormat").unwrap();
