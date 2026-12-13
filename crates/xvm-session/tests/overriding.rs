@@ -106,6 +106,61 @@ fn override_rejects_object_source_and_existing_key() {
 }
 
 #[test]
+fn override_rejects_null_source() {
+    let (tmp, xvm) = common::temp_xvm();
+    let file = "nullSource.xc";
+    fs::write(
+        xvm.join("default").join(file),
+        r#"{"base":{"value":null},"child":{"$ref":{"path":"base"}}}"#,
+    )
+    .unwrap();
+    let mut session = open_at(&xvm, &tmp);
+
+    assert!(matches!(
+        session.override_inherited(file, &NodePath::from_dotted("child"), "value"),
+        Err(SessionError::NotEditable(loc))
+            if loc.file == file && loc.path == NodePath::from_dotted("child.value")
+    ));
+    assert_eq!(session.pending_count(), 0);
+    assert!(!session.can_undo());
+}
+
+#[test]
+fn override_in_chain_copies_original_source_until_save() {
+    let (tmp, xvm) = common::temp_xvm();
+    let file = "overrideChain.xc";
+    fs::write(
+        xvm.join("default").join(file),
+        r#"{"w":{"value":1},"x":{"$ref":{"path":"w"}},"y":{"$ref":{"path":"x"}}}"#,
+    )
+    .unwrap();
+    let mut session = open_at(&xvm, &tmp);
+    let x = NodePath::from_dotted("x");
+    let y = NodePath::from_dotted("y");
+    let y_value = NodePath::from_dotted("y.value");
+    session.override_inherited(file, &x, "value").unwrap();
+    session
+        .set_value(
+            file,
+            &NodePath::from_dotted("x.value"),
+            NewValue::Number("2".into()),
+        )
+        .unwrap();
+
+    session.override_inherited(file, &y, "value").unwrap();
+    assert_eq!(session.pending_text(file, &y_value), Some("1"));
+
+    assert!(session.undo());
+    let report = session.save();
+    assert!(
+        matches!(&report.results[..], [(saved, FileSaveResult::Saved)] if saved == file),
+        "{report:?}"
+    );
+    session.override_inherited(file, &y, "value").unwrap();
+    assert_eq!(session.pending_text(file, &y_value), Some("2"));
+}
+
+#[test]
 fn override_then_edit_then_undo_twice() {
     let (_tmp, _xvm, mut session) = open();
     let path = NodePath::from_dotted("def.hitLogBackground.width");
@@ -135,7 +190,7 @@ fn override_then_edit_then_undo_twice() {
 }
 
 #[test]
-fn two_overrides_undo_first_saves_second_only() {
+fn two_overrides_undo_both_then_reapply_second_saves_second_only() {
     let (_tmp, xvm, mut session) = open();
     let disk = xvm.join(REL);
     let original = fs::read_to_string(&disk).unwrap();
@@ -156,6 +211,34 @@ fn two_overrides_undo_first_saves_second_only() {
     let expected = original.replacen(
         REF_MEMBER,
         &format!("{REF_MEMBER},\r\n      \"height\": 400"),
+        1,
+    );
+    assert_eq!(fs::read(disk).unwrap(), expected.as_bytes());
+}
+
+#[test]
+fn two_overrides_undo_redo_roundtrip_saves_combined_crlf() {
+    let (_tmp, xvm, mut session) = open();
+    let disk = xvm.join(REL);
+    let original = fs::read_to_string(&disk).unwrap();
+    override_key(&mut session, "width");
+    override_key(&mut session, "height");
+
+    assert!(session.undo());
+    assert_eq!(session.pending_count(), 1);
+    assert!(session.undo());
+    assert_eq!(session.pending_count(), 0);
+    assert!(session.redo());
+    assert!(session.redo());
+    let report = session.save();
+
+    assert!(
+        matches!(&report.results[..], [(file, FileSaveResult::Saved)] if file == FILE),
+        "{report:?}"
+    );
+    let expected = original.replacen(
+        REF_MEMBER,
+        &format!("{REF_MEMBER},\r\n      \"width\": 400,\r\n      \"height\": 400"),
         1,
     );
     assert_eq!(fs::read(disk).unwrap(), expected.as_bytes());

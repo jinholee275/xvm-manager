@@ -380,6 +380,8 @@ impl Session {
             file: file.to_owned(),
             path: object.clone(),
         };
+        // y → x → w에서 x의 덮어쓰기는 저장 뒤에 상속에 반영되므로,
+        // 저장 전 y를 덮어쓸 때는 w의 값을 복사한다(설계 9절).
         let inherited = workspace
             .inherited(&at)
             .into_iter()
@@ -389,7 +391,10 @@ impl Session {
         let source_path = source.path.child(segment);
         let source_doc = workspace.docs.get(&source.file).ok_or_else(not_editable)?;
         let node = source_doc.get(&source_path).ok_or_else(not_editable)?;
-        if !matches!(node.value, Value::Scalar(_)) {
+        if !matches!(
+            node.value,
+            Value::Scalar(Scalar::String(_) | Scalar::Number | Scalar::Bool(_))
+        ) {
             return Err(not_editable());
         }
         let text = self

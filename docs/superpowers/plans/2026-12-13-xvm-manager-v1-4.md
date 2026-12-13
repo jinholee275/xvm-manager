@@ -38,9 +38,9 @@
 2. **CRLF 파일(default 프로필)에서 덮어쓰기 저장**
    - 기대: 삽입된 줄바꿈이 `\r\n`이다. LF 파일에서는 `\n`이다. 그 밖의 바이트는 그대로다.
    - 테스트: Task 1의 `insert_text_uses_file_line_ending`, Task 2의 `override_save_on_crlf_fixture_preserves_bytes`
-3. **같은 객체에 두 키를 덮어쓰고 첫째를 되돌린 뒤 저장**
-   - 기대: 둘째 키만 한 줄 들어간다. 되돌리기·다시 하기가 덮어쓰기 단위로 동작한다.
-   - 테스트: Task 2의 `two_overrides_undo_first_saves_second_only`
+3. **같은 객체에 두 키를 덮어쓰고 되돌리기·다시 하기 후 저장**
+   - 기대: 되돌리기·다시 하기가 덮어쓰기 단위로 동작하고, 두 키가 생성 순서대로 CRLF 줄에 들어간다.
+   - 테스트: Task 2의 `two_overrides_undo_redo_roundtrip_saves_combined_crlf` (되돌리기는 LIFO이므로 위 roundtrip 테스트로 대신한다)
 4. **표시하지 않은 키 추가, 다른 위치 삽입, 매크로/객체 값 삽입**
    - 기대: `verify_with`가 모두 거절한다.
    - 테스트: Task 1의 `unflagged_insert_rejected`, `insert_not_after_ref_rejected`, `inserted_non_scalar_rejected`
@@ -109,7 +109,7 @@
 **Interfaces:**
 - Consumes: Task 1의 `ref_insert_point`, `insertion_text`, `VerifyAllow`, `verify_with`
 - Produces:
-  - `pub fn override_inherited(&mut self, file: &str, object: &NodePath, key: &str) -> Result<(), SessionError>` — `workspace().inherited(&Location{file, object})`로 `key`의 원본을 찾고, 원본 노드가 `Value::Scalar`일 때만 그 원문(보류가 있으면 보류 원문)을 복사한다. 오류는 `SessionError::NotEditable(Location{file, object+key})`. 실패 조건: 파일 파싱 실패, `ref_insert_point`가 `None`, 키가 이미 직접 있음, 이미 덮어씀, 원본이 스칼라가 아님.
+  - `pub fn override_inherited(&mut self, file: &str, object: &NodePath, key: &str) -> Result<(), SessionError>` — `workspace().inherited(&Location{file, object})`로 `key`의 원본을 찾고, 원본 값이 문자열·숫자·불리언일 때 원문(보류가 있으면 보류 원문)을 복사한다. 오류는 `SessionError::NotEditable(Location{file, object+key})`. 실패 조건: 파일 파싱 실패, `ref_insert_point`가 `None`, 키가 이미 직접 있음, 이미 덮어씀, 원본이 편집 가능한 스칼라가 아님.
   - `pub fn is_overridden(&self, file: &str, path: &NodePath) -> bool` — `path = object + key`의 삽입 보류가 있으면 true
   - `set_value(file, object+key, new)` — 삽입 보류 경로이면 보류 원문을 `encode_value(보류 원문, &new)`로 바꾼다. 결과가 원본 복사값과 같아도 삽입은 남긴다(삽입은 되돌리기로만 없앤다).
   - `pending_text(file, object+key)` — 삽입 보류의 값 원문을 돌려준다.
@@ -123,7 +123,8 @@
   - `override_copies_pending_source_text`: 원본을 먼저 `set_value`로 고친 뒤 덮어쓰면 보류 원문이 복사된다
   - `override_rejects_object_source_and_existing_key`: 원본이 객체인 키, 이미 직접 있는 키(예: `enabled`) → `Err(NotEditable)`
   - `override_then_edit_then_undo_twice`: 첫 되돌리기는 값 편집, 둘째는 덮어쓰기를 취소한다. 다시 하기 두 번으로 복원
-  - `two_overrides_undo_first_saves_second_only`
+  - `two_overrides_undo_both_then_reapply_second_saves_second_only`
+  - `two_overrides_undo_redo_roundtrip_saves_combined_crlf`
   - `override_save_on_crlf_fixture_preserves_bytes`: 저장한 파일 = 원본 바이트 + 삽입 텍스트 하나(정확한 위치), 삽입 줄바꿈은 `\r\n`, 다시 열면 그 키가 직접 키이고 `inherited`에서 빠진다
   - `override_save_on_lf_and_bom_file`: 임시 파일을 LF·BOM으로 만들어 같은 검사
   - `override_and_detach_and_edit_same_file_save_once`
