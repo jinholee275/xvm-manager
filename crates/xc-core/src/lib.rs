@@ -14,7 +14,10 @@ pub use cst::{
     Document, Member, Node, NodePath, ParseError, ParseErrorKind, Scalar, Seg, Value, parse,
 };
 pub use encode::{EncodeError, NewValue, ValueType, classify, encode_value};
-pub use insert::{InsertPoint, insertion_text, ref_insert_point};
+pub use insert::{
+    InsertPoint, append_members, can_copy_value, insertion_text, line_indent, member_append,
+    member_append_indent, ref_insert_point, reindent,
+};
 pub use remove::{element_duplicate, element_removal, member_removal};
 pub use semantic::{Inherited, Location, RefEdge, ResolveError, Semantic, Workspace};
 pub use verify::{

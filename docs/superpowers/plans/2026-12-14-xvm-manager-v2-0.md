@@ -45,7 +45,7 @@
 - Produces: `Descriptions::child_keys(&self, file: &str, object: &NodePath) -> Vec<String>`(카탈로그에서 경로가 object + 키 하나인 항목).
 - Produces: `AppState::request_add_key(...)`, `AppState::request_remove_key(...)`.
 
-- [ ] **Step 1: xc-core 실패 테스트**(`crates/xc-core/tests/member_append.rs`)
+- [x] **Step 1: xc-core 실패 테스트**(`crates/xc-core/tests/member_append.rs`)
   - `append_own_line`: `"{\n  \"a\": 1\n}"`에 `b`=`2` → `"{\n  \"a\": 1,\n  \"b\": 2\n}"`.
   - `append_after_last_member_with_comment_crlf_bom`: `"\u{feff}{\r\n  \"a\": 1 // c\r\n}"`에 `b`=`2` → `"\u{feff}{\r\n  \"a\": 1, // c\r\n  \"b\": 2\r\n}"`.
   - `append_after_trailing_comma`: `"{\n  \"a\": 1,\n}"` → `"{\n  \"a\": 1,\n  \"b\": 2\n}"`(쉼표를 더 넣지 않는다).
@@ -53,7 +53,7 @@
   - `append_to_empty_object`: `"{\"o\": {}}"`의 `o`에 `b`=`2` → `"{\"o\": { \"b\": 2 }}"`.
   - `append_multiline_value_reindented`: `reindent("{\n    \"x\": 1\n  }", "  ", "      ")` → `"{\n        \"x\": 1\n      }"`, 이를 넣은 결과가 파싱되고 `b.x == 1`.
   - `verify_allows_member_append`: 위 편집만 통과하고 다른 멤버를 바꾸는 편집은 거절.
-- [ ] **Step 2: 세션 실패 테스트**(`crates/xvm-session/tests/keys.rs`, 임시 루트에 `default/`와 `mine/` 프로필)
+- [x] **Step 2: 세션 실패 테스트**(`crates/xvm-session/tests/keys.rs`, 임시 루트에 `default/`와 `mine/` 프로필)
   - `addable_keys_lists_missing_catalog_keys`: 후보 `["a","b","c"]`, `mine` 객체에 `a`만 있고 default에 `a,b,c` → `["b","c"]`. 상속으로 있는 키는 빠진다.
   - `addable_keys_skip_macro_values`: default의 `c` 값이 `${"x"}`면 빠진다.
   - `addable_keys_empty_on_default_profile`.
@@ -61,15 +61,15 @@
   - `add_two_keys_keeps_order`.
   - `remove_key_previews_and_saves`, `key_edit_undo_redo`.
   - `remove_key_rejected_when_referenced`, `remove_key_rejected_for_overridden_and_ref`, `add_and_remove_same_object_rejected`.
-- [ ] **Step 3: 앱 실패 테스트**
+- [x] **Step 3: 앱 실패 테스트**
   - `child_keys_from_catalog`(describe): 정확한 경로만, 패턴 제외.
   - `object_row_has_add_key_only_when_addable`, `local_row_has_remove_key`(덮어쓴 행과 `$ref` 행에는 없음).
   - `added_and_removed_rows_show_pending_text`: 둘째 줄 `added_pending` / `removed_pending`, 읽기 전용.
   - `key_edit_failure_shows_message`: 토스트에 `key_edit_failed` 문구와 원본 미변경 안내.
-- [ ] **Step 4: 실패 확인** `cargo test --workspace` → 위 테스트들이 실패한다.
-- [ ] **Step 5: 구현**(설계 3절)
-- [ ] **Step 6: 확인 명령 3개 통과**
-- [ ] **Step 7: 커밋** `feat: 일반 키 추가와 삭제`(Task 1 체크박스 포함)
+- [x] **Step 4: 실패 확인** `cargo test --workspace` → 위 테스트들이 실패한다.
+- [x] **Step 5: 구현**(설계 3절)
+- [x] **Step 6: 확인 명령 3개 통과**
+- [x] **Step 7: 커밋** `feat: 일반 키 추가와 삭제`(Task 1 체크박스 포함)
 
 ### Task 2: 수동 확인과 기록
 

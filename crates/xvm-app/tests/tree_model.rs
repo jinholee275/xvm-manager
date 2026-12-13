@@ -1308,3 +1308,75 @@ fn pending_array_rows_are_read_only_preview() {
     assert!(matches!(&find(&after, &item).kind, RowKind::ReadOnly { text, .. } if text == "1"));
     assert!(!after.iter().any(|row| row.element_editable));
 }
+
+fn open_keys() -> (TempDir, Session) {
+    open_with(|xvm| {
+        fs::create_dir(xvm.join("mine")).unwrap();
+        fs::write(xvm.join("xvm.xc"), r#"${"mine/@xvm.xc":"."}"#).unwrap();
+        fs::write(xvm.join("default/keys.xc"), r#"{"o":{"b":{"x":2}}}"#).unwrap();
+        fs::write(xvm.join("mine/keys.xc"), r#"{"base":{"inherited":4},"o":{"a":1},"other":{"$ref":{"path":"base"},"inherited":3},"useMacro":${"base.inherited"}}"#).unwrap();
+    })
+}
+
+fn key_rows(session: &Session) -> Vec<Row> {
+    let catalog = Descriptions::from_toml(
+        Lang::Ko,
+        r#"
+        [[file]]
+        name = "keys.xc"
+        [[file.entry]]
+        path = ["o", "b"]
+        text = "기본 값"
+        "#,
+        "",
+        "",
+    );
+    let mut tree = TreeState::default();
+    tree.expand_all(session, "keys.xc");
+    let FileView::Rows(rows) = rows(session, "keys.xc", &tree, None, &catalog) else {
+        panic!("키 행을 만들지 못했습니다");
+    };
+    rows
+}
+
+#[test]
+fn object_row_has_add_key_only_when_addable() {
+    let (_tmp, mut session) = open_keys();
+    let rows = key_rows(&session);
+    assert!(find(&rows, &p("o")).key_addable);
+    assert!(!find(&rows, &p("other")).key_addable);
+    session.add_key("keys.xc", &p("o"), "b").unwrap();
+    assert!(!find(&key_rows(&session), &p("o")).key_addable);
+}
+
+#[test]
+fn local_row_has_remove_key() {
+    let (_tmp, session) = open_keys();
+    let rows = key_rows(&session);
+    assert!(find(&rows, &p("o.a")).key_removable);
+    assert!(find(&rows, &p("base")).key_removable);
+    assert!(find(&rows, &p("base.inherited")).key_removable);
+    assert!(!find(&rows, &p("other.inherited")).key_removable);
+    assert!(!find(&rows, &p("other.$ref")).key_removable);
+}
+
+#[test]
+fn added_and_removed_rows_show_pending_text() {
+    let (_tmp, mut session) = open_keys();
+    session.add_key("keys.xc", &p("o"), "b").unwrap();
+    session
+        .remove_key("keys.xc", &NodePath::default(), "other")
+        .unwrap();
+    let rows = key_rows(&session);
+    for (path, expected) in [
+        ("o.b", "추가함(저장 전) · 기본 프로필의 값입니다."),
+        (
+            "other",
+            "삭제함(저장 전) · 저장하면 이 키가 파일에서 사라집니다.",
+        ),
+    ] {
+        let row = find(&rows, &p(path));
+        assert_eq!(row.key_pending_text(Catalog::get(Lang::Ko)), Some(expected));
+        assert!(matches!(row.kind, RowKind::ReadOnly { .. }));
+    }
+}

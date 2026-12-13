@@ -311,6 +311,11 @@ pub fn revert_error(cat: &Catalog, error: &SessionError) -> String {
     with_untouched(cat, &message)
 }
 
+pub fn key_edit_error(cat: &Catalog, error: &SessionError) -> String {
+    let message = cat.fmt("key_edit_failed", &[("msg", &session_error(cat, error))]);
+    with_untouched(cat, &message)
+}
+
 pub fn element_edit_error(cat: &Catalog, error: &SessionError) -> String {
     let message = cat.fmt(
         "element_edit_failed",

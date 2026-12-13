@@ -1,6 +1,9 @@
 //! 상속 객체에 직접 키를 끼워 넣을 위치와 텍스트를 만든다.
 
-use crate::{Document, NodePath, Value, encode::escape};
+use crate::{
+    Document, Edit, Node, NodePath, Seg, Span, TokenKind, Value, encode::escape, lex,
+    remove::following_entry,
+};
 
 /// 새 키를 끼워 넣을 바이트 위치와 키 앞에 붙일 공백.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +94,136 @@ pub fn insertion_text(point: &InsertPoint, entries: &[(&str, &str)]) -> String {
         }
     }
     text
+}
+
+/// 객체 끝에 키와 값 원문을 붙인다.
+pub fn member_append(
+    doc: &Document,
+    object: &NodePath,
+    key: &str,
+    value_text: &str,
+) -> Option<Edit> {
+    append_members(doc, object, &[(key, value_text)])
+}
+
+/// 같은 객체에 추가할 키를 하나의 편집에 담는다.
+pub fn append_members(doc: &Document, object: &NodePath, entries: &[(&str, &str)]) -> Option<Edit> {
+    let node = doc.get(object)?;
+    let Value::Object(members) = &node.value else {
+        return None;
+    };
+    let (first, _) = entries.first()?;
+    let mut keys = std::collections::BTreeSet::new();
+    if entries.iter().any(|(key, _)| {
+        *key == "$ref" || !keys.insert(*key) || members.iter().any(|member| member.key == *key)
+    }) {
+        return None;
+    }
+    let path = object.child(Seg::Key((*first).to_owned()));
+    let render = |separator: &str| {
+        entries
+            .iter()
+            .map(|(key, value)| format!("{}: {value}", escape(key)))
+            .collect::<Vec<_>>()
+            .join(&format!(",{separator}"))
+    };
+    if let Some(last) = members.last() {
+        let entry = Span {
+            start: last.key_span.start,
+            end: last.value.span.end,
+        };
+        Some(following_entry(
+            doc,
+            path,
+            entry,
+            node.span.end - 1,
+            false,
+            render,
+        ))
+    } else {
+        let offset = node.span.start + 1;
+        Some(Edit {
+            path,
+            span: Span {
+                start: offset,
+                end: offset,
+            },
+            new_text: format!(" {} ", render(" ")),
+            extra_removals: Vec::new(),
+        })
+    }
+}
+
+/// 지정한 줄의 첫 들여쓰기.
+pub fn line_indent(src: &str, offset: usize) -> &str {
+    let line = src
+        .get(..offset)
+        .unwrap_or_default()
+        .rsplit(['\r', '\n'])
+        .next()
+        .unwrap_or_default();
+    let line = line.strip_prefix('\u{feff}').unwrap_or(line);
+    &line[..line.len() - line.trim_start_matches([' ', '\t']).len()]
+}
+
+/// 새 키 줄에 사용할 들여쓰기.
+pub fn member_append_indent<'a>(doc: &'a Document, object: &NodePath) -> Option<&'a str> {
+    let node = doc.get(object)?;
+    let Value::Object(members) = &node.value else {
+        return None;
+    };
+    let start = members
+        .last()
+        .map_or(node.span.start, |member| member.key_span.start);
+    Some(line_indent(&doc.src, start))
+}
+
+/// 키 줄 기준의 들여쓰기를 값의 둘째 줄부터 옮긴다.
+pub fn reindent(text: &str, from: &str, to: &str) -> String {
+    if from == to || !text.contains(['\r', '\n']) {
+        return text.to_owned();
+    }
+    let tokens = lex(text).unwrap_or_default();
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = rest.find(['\r', '\n']).unwrap_or(rest.len());
+        let (line, tail) = rest.split_at(end);
+        let offset = text.len() - rest.len();
+        let token = tokens.get(tokens.partition_point(|token| token.span.end <= offset));
+        let in_string =
+            token.is_some_and(|token| token.kind == TokenKind::String && token.span.start < offset);
+        if offset > 0
+            && !line.is_empty()
+            && !in_string
+            && let Some(relative) = line.strip_prefix(from)
+        {
+            result.push_str(to);
+            result.push_str(relative);
+        } else {
+            result.push_str(line);
+        }
+        let ending = if tail.starts_with("\r\n") {
+            2
+        } else {
+            usize::from(!tail.is_empty())
+        };
+        result.push_str(&tail[..ending]);
+        rest = &tail[ending..];
+    }
+    result
+}
+
+/// 다른 프로필에 그대로 복사할 수 있는 값인지 확인한다.
+pub fn can_copy_value(node: &Node) -> bool {
+    match &node.value {
+        Value::Macro(_) => false,
+        Value::Object(members) => members
+            .iter()
+            .all(|member| member.key != "$ref" && can_copy_value(&member.value)),
+        Value::Array(items) => items.iter().all(can_copy_value),
+        Value::Scalar(_) => true,
+    }
 }
 
 #[cfg(test)]

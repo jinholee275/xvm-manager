@@ -6,9 +6,10 @@ use std::fs;
 use std::sync::OnceLock;
 
 use xc_core::{
-    Descriptions, Document, Edit, Location, NewValue, NodePath, ParseError, Scalar, Seg, Semantic,
-    Span, Value, ValueType, Workspace, apply_edits, classify, element_duplicate, element_removal,
-    encode_value, extract, member_removal, parse, ref_insert_point,
+    Descriptions, Document, Edit, Location, Member, NewValue, NodePath, ParseError, Scalar, Seg,
+    Semantic, Span, Value, ValueType, Workspace, apply_edits, can_copy_value, classify,
+    element_duplicate, element_removal, encode_value, extract, line_indent, member_append_indent,
+    member_removal, parse, ref_insert_point, reindent,
 };
 use xvm_store::{
     BackupStore, BootFileProblem, Fingerprint, StoreError, XvmRoot, active_profile,
@@ -62,12 +63,19 @@ pub(crate) struct PendingInsert {
     pub(crate) key: String,
     pub(crate) text: String,
     pub(crate) seq: u64,
+    pub(crate) append: bool,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct PendingRemoval {
+    pub(crate) edit: Edit,
+    pub(crate) plain: bool,
 }
 
 #[derive(Debug)]
 enum ChangeTarget {
     Replace(Span),
-    Remove(Edit),
+    Remove(PendingRemoval),
     Element {
         array: NodePath,
         op: ElementOp,
@@ -77,6 +85,7 @@ enum ChangeTarget {
         object: NodePath,
         key: String,
         seq: u64,
+        append: bool,
     },
 }
 
@@ -106,10 +115,11 @@ pub struct Session {
     workspace: Workspace,
     semantic: Semantic,
     preview_cache: OnceLock<Option<(Workspace, Semantic)>>,
+    defaults: BTreeMap<String, OnceLock<Option<Document>>>,
     revision: u64,
     pub(crate) pending: BTreeMap<(String, Span), PendingEdit>,
     pub(crate) inserts: BTreeMap<(String, NodePath), PendingInsert>,
-    pub(crate) removals: BTreeMap<(String, NodePath), Edit>,
+    pub(crate) removals: BTreeMap<(String, NodePath), PendingRemoval>,
     pub(crate) elements: BTreeMap<(String, NodePath), (ElementOp, Edit)>,
     next_insert_seq: u64,
     pub(crate) undo: Vec<Change>,
@@ -205,6 +215,7 @@ impl Session {
             workspace: Workspace::default(),
             semantic: Semantic::default(),
             preview_cache: OnceLock::new(),
+            defaults: BTreeMap::new(),
             revision: 0,
             pending: BTreeMap::new(),
             inserts: BTreeMap::new(),
@@ -222,6 +233,9 @@ impl Session {
     pub(crate) fn replace_with(&mut self, loaded: Loaded) {
         self.profile = loaded.profile;
         self.files = loaded.files;
+        for name in self.files.keys() {
+            self.defaults.entry(name.clone()).or_default();
+        }
         self.pending.clear();
         self.inserts.clear();
         self.removals.clear();
@@ -312,8 +326,8 @@ impl Session {
         for (file, _) in self.inserts.keys() {
             edits.entry(file).or_default();
         }
-        for ((file, _), edit) in &self.removals {
-            edits.entry(file).or_default().push(edit.clone());
+        for ((file, _), removal) in &self.removals {
+            edits.entry(file).or_default().push(removal.edit.clone());
         }
         for ((file, _), (_, edit)) in &self.elements {
             edits.entry(file).or_default().push(edit.clone());
@@ -324,9 +338,12 @@ impl Session {
                 continue;
             };
             // 보류 토큰을 적용하거나 파싱할 수 없으면 해당 파일은 원본으로 계속 탐색한다.
-            if self.append_insert_edits(file, original, &mut edits).is_ok()
+            if self
+                .append_insert_edits(file, original, &mut edits, false)
+                .is_ok()
                 && let Ok(text) = apply_edits(&original.src, &edits)
                 && let Ok(doc) = parse(&text)
+                && let Ok(doc) = self.apply_appends(file, doc)
             {
                 workspace.to_mut().docs.insert(file.to_owned(), doc);
             }
@@ -449,14 +466,31 @@ impl Session {
             .pending_text(&source.file, &source_path)
             .unwrap_or_else(|| source_doc.text(node.span))
             .to_owned();
+        self.insert_key(at, inherited.key, path, text, false)
+    }
+
+    fn insert_key(
+        &mut self,
+        at: Location,
+        key: String,
+        path: NodePath,
+        text: String,
+        append: bool,
+    ) -> Result<(), SessionError> {
         let seq = self.next_insert_seq;
-        self.next_insert_seq = seq.checked_add(1).ok_or_else(not_editable)?;
+        self.next_insert_seq = seq.checked_add(1).ok_or_else(|| {
+            SessionError::NotEditable(Location {
+                file: at.file.clone(),
+                path: path.clone(),
+            })
+        })?;
         self.record_change(Change {
             file: at.file,
             target: ChangeTarget::Insert {
                 object: at.path,
-                key: inherited.key,
+                key,
                 seq,
+                append,
             },
             path,
             before: None,
@@ -467,7 +501,168 @@ impl Session {
 
     /// 이 경로에 직접 쓸 키가 보류 중인지 확인한다.
     pub fn is_overridden(&self, file: &str, path: &NodePath) -> bool {
-        self.inserts.contains_key(&(file.to_owned(), path.clone()))
+        self.inserts
+            .get(&(file.to_owned(), path.clone()))
+            .is_some_and(|insert| !insert.append)
+    }
+
+    /// 카탈로그 후보 중 현재 객체에 기본 프로필 값을 추가할 수 있는 키를 고른다.
+    pub fn addable_keys(
+        &self,
+        file: &str,
+        object: &NodePath,
+        candidates: &[String],
+    ) -> Vec<String> {
+        if candidates.is_empty() {
+            return Vec::new();
+        }
+        let Some((local, defaults)) = self.add_key_source(file, object) else {
+            return Vec::new();
+        };
+        let at = Location {
+            file: file.to_owned(),
+            path: object.clone(),
+        };
+        let inherited = self.preview_workspace().inherited(&at);
+        candidates
+            .iter()
+            .filter(|key| {
+                let path = object.child(Seg::Key((*key).clone()));
+                key.as_str() != "$ref"
+                    && !self.inserts.contains_key(&(file.to_owned(), path))
+                    && !local.iter().any(|member| member.key == **key)
+                    && !inherited.iter().any(|entry| entry.key == **key)
+                    && unique_member(defaults, key)
+                        .is_some_and(|member| can_copy_value(&member.value))
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn default_document(&self, file: &str) -> Option<&Document> {
+        self.defaults
+            .get(file)?
+            .get_or_init(|| load_file(&self.root, "default", file).ok()?.doc.ok())
+            .as_ref()
+    }
+
+    fn add_key_source(&self, file: &str, object: &NodePath) -> Option<(&[Member], &[Member])> {
+        if self.profile.eq_ignore_ascii_case("default")
+            || self.blocks_override_at(file, object)
+            || within_ref(object)
+        {
+            return None;
+        }
+        let Value::Object(local) = &self.workspace.docs.get(file)?.get(object)?.value else {
+            return None;
+        };
+        let Value::Object(defaults) = &self.default_document(file)?.get(object)?.value else {
+            return None;
+        };
+        Some((local, defaults))
+    }
+
+    pub fn add_key(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+    ) -> Result<(), SessionError> {
+        let path = object.child(Seg::Key(key.to_owned()));
+        let not_editable = || {
+            SessionError::NotEditable(Location {
+                file: file.to_owned(),
+                path: path.clone(),
+            })
+        };
+        if self
+            .addable_keys(file, object, &[key.to_owned()])
+            .is_empty()
+        {
+            return Err(not_editable());
+        }
+        let default = self.default_document(file).ok_or_else(not_editable)?;
+        let Value::Object(members) = &default.get(object).ok_or_else(not_editable)?.value else {
+            return Err(not_editable());
+        };
+        let member = unique_member(members, key).ok_or_else(not_editable)?;
+        let doc = self.workspace.docs.get(file).ok_or_else(not_editable)?;
+        let to = member_append_indent(doc, object).ok_or_else(not_editable)?;
+        let from = line_indent(&default.src, member.key_span.start);
+        let text = reindent(default.text(member.value.span), from, to);
+        self.insert_key(
+            Location {
+                file: file.to_owned(),
+                path: object.clone(),
+            },
+            key.to_owned(),
+            path,
+            text,
+            true,
+        )
+    }
+
+    pub fn is_added(&self, file: &str, path: &NodePath) -> bool {
+        self.inserts
+            .get(&(file.to_owned(), path.clone()))
+            .is_some_and(|insert| insert.append)
+    }
+
+    pub fn is_removed(&self, file: &str, path: &NodePath) -> bool {
+        self.removals
+            .get(&(file.to_owned(), path.clone()))
+            .is_some_and(|removal| removal.plain)
+    }
+
+    /// 로컬 키가 기본 프로필의 키나 상속 값을 덮어쓴 키인지 구분한다.
+    pub fn is_plain_local_key(&self, file: &str, path: &NodePath) -> bool {
+        let Some((Seg::Key(key), parent)) = path.0.split_last() else {
+            return false;
+        };
+        let object = NodePath(parent.to_vec());
+        self.plain_local_key(file, &object, key)
+    }
+
+    fn plain_local_key(&self, file: &str, object: &NodePath, key: &str) -> bool {
+        if self.profile.eq_ignore_ascii_case("default") || key == "$ref" || within_ref(object) {
+            return false;
+        }
+        let Some(Value::Object(members)) = self
+            .workspace
+            .docs
+            .get(file)
+            .and_then(|doc| doc.get(object))
+            .map(|node| &node.value)
+        else {
+            return false;
+        };
+        if unique_member(members, key).is_none() {
+            return false;
+        }
+        if !members.iter().any(|member| member.key == "$ref") {
+            return true;
+        }
+        let at = Location {
+            file: file.to_owned(),
+            path: object.clone(),
+        };
+        [self.workspace(), self.preview_workspace()]
+            .into_iter()
+            .all(|workspace| {
+                !workspace
+                    .ref_provided(&at)
+                    .iter()
+                    .any(|entry| entry.key == key)
+            })
+    }
+
+    pub fn remove_key(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+    ) -> Result<(), SessionError> {
+        self.remove_member(file, object, key, true)
     }
 
     /// 저장된 로컬 키를 지워 상속 값이 다시 보이도록 한다.
@@ -477,8 +672,18 @@ impl Session {
         object: &NodePath,
         key: &str,
     ) -> Result<(), SessionError> {
+        self.remove_member(file, object, key, false)
+    }
+
+    fn remove_member(
+        &mut self,
+        file: &str,
+        object: &NodePath,
+        key: &str,
+        plain: bool,
+    ) -> Result<(), SessionError> {
         let path = object.child(Seg::Key(key.to_owned()));
-        let Some(edit) = self.override_removal(file, object, key, &path) else {
+        let Some(edit) = self.key_removal(file, object, key, &path, plain) else {
             return Err(SessionError::NotEditable(Location {
                 file: file.to_owned(),
                 path,
@@ -486,7 +691,7 @@ impl Session {
         };
         self.record_change(Change {
             file: file.to_owned(),
-            target: ChangeTarget::Remove(edit),
+            target: ChangeTarget::Remove(PendingRemoval { edit, plain }),
             path,
             before: None,
             after: Some(String::new()),
@@ -499,16 +704,17 @@ impl Session {
         let Some((Seg::Key(key), parent)) = path.0.split_last() else {
             return false;
         };
-        self.override_removal(file, &NodePath(parent.to_vec()), key, path)
+        self.key_removal(file, &NodePath(parent.to_vec()), key, path, false)
             .is_some()
     }
 
-    fn override_removal(
+    fn key_removal(
         &self,
         file: &str,
         object: &NodePath,
         key: &str,
         path: &NodePath,
+        plain: bool,
     ) -> Option<Edit> {
         if self.elements.keys().any(|(name, array)| {
             name == file && (array.is_prefix_of(path) || path.is_prefix_of(array))
@@ -519,13 +725,35 @@ impl Session {
         let Value::Object(members) = &doc.get(object)?.value else {
             return None;
         };
-        if key == "$ref"
-            || !members.iter().any(|member| member.key == "$ref")
-            || members.iter().filter(|member| member.key == key).count() != 1
+        if key == "$ref" {
+            return None;
+        }
+        let value = unique_member(members, key)?.value.span;
+        let at = Location {
+            file: file.to_owned(),
+            path: object.clone(),
+        };
+        if plain {
+            if !self.plain_local_key(file, object, key)
+                || self.preview_semantic().subtree_referenced(
+                    &Location {
+                        file: at.file,
+                        path: path.clone(),
+                    },
+                    &[],
+                )
+            {
+                return None;
+            }
+        } else if !members.iter().any(|member| member.key == "$ref")
+            || !self
+                .workspace
+                .ref_provided(&at)
+                .iter()
+                .any(|entry| entry.key == key)
         {
             return None;
         }
-        let value = doc.get(path)?.span;
         if self
             .pending
             .keys()
@@ -536,22 +764,11 @@ impl Session {
         {
             return None;
         }
-        let at = Location {
-            file: file.to_owned(),
-            path: object.clone(),
-        };
-        if !self
-            .workspace
-            .ref_provided(&at)
-            .iter()
-            .any(|entry| entry.key == key)
-        {
-            return None;
-        }
         let edit = member_removal(doc, object, key)?;
         if self.removals.iter().any(|((name, _), pending)| {
             name == file
                 && pending
+                    .edit
                     .spans()
                     .any(|a| edit.spans().any(|b| a.start < b.end && b.start < a.end))
         }) {
@@ -562,7 +779,9 @@ impl Session {
 
     /// 해당 키를 지우는 편집이 보류 중인지 확인한다.
     pub fn is_reverted(&self, file: &str, path: &NodePath) -> bool {
-        self.removals.contains_key(&(file.to_owned(), path.clone()))
+        self.removals
+            .get(&(file.to_owned(), path.clone()))
+            .is_some_and(|removal| !removal.plain)
     }
 
     /// 삭제 대상과 그 안에 있는 원본 노드를 구분한다.
@@ -699,7 +918,7 @@ impl Session {
         path: &NodePath,
         new: NewValue,
     ) -> Result<(), SessionError> {
-        if self.is_within_pending_array(file, path) {
+        if self.is_within_pending_array(file, path) || self.is_added(file, path) {
             return Err(SessionError::NotEditable(Location {
                 file: file.to_owned(),
                 path: path.clone(),
@@ -714,6 +933,7 @@ impl Session {
                         object: insert.object.clone(),
                         key: insert.key.clone(),
                         seq: insert.seq,
+                        append: false,
                     },
                     path: path.clone(),
                     before: Some(insert.text.clone()),
@@ -805,7 +1025,12 @@ impl Session {
                     self.pending.remove(&address);
                 }
             }
-            ChangeTarget::Insert { object, key, seq } => {
+            ChangeTarget::Insert {
+                object,
+                key,
+                seq,
+                append,
+            } => {
                 let address = (change.file.clone(), change.path.clone());
                 if let Some(text) = text {
                     self.inserts.insert(
@@ -815,6 +1040,7 @@ impl Session {
                             key: key.clone(),
                             text: text.clone(),
                             seq: *seq,
+                            append: *append,
                         },
                     );
                 } else {
@@ -926,12 +1152,15 @@ impl Session {
             changes.push((file, span.start, 0, change));
         }
         for ((file, path), insert) in &self.inserts {
-            let Some(point) = self
-                .workspace
-                .docs
-                .get(file)
-                .and_then(|doc| ref_insert_point(doc, &insert.object))
-            else {
+            let Some(doc) = self.workspace.docs.get(file) else {
+                continue;
+            };
+            let offset = if insert.append {
+                doc.get(&insert.object).map(|node| node.span.end)
+            } else {
+                ref_insert_point(doc, &insert.object).map(|point| point.offset)
+            };
+            let Some(offset) = offset else {
                 continue;
             };
             let change = ValueChange {
@@ -939,7 +1168,7 @@ impl Session {
                 old_text: String::new(),
                 new_text: insert.text.clone(),
             };
-            changes.push((file, point.offset, insert.seq, change));
+            changes.push((file, offset, insert.seq, change));
         }
         for (file, path) in self.removals.keys() {
             let Some(doc) = self.workspace.docs.get(file) else {
@@ -991,4 +1220,16 @@ impl Session {
         }
         out
     }
+}
+
+fn unique_member<'a>(members: &'a [Member], key: &str) -> Option<&'a Member> {
+    let mut matching = members.iter().filter(|member| member.key == key);
+    let member = matching.next()?;
+    matching.next().is_none().then_some(member)
+}
+
+fn within_ref(path: &NodePath) -> bool {
+    path.0
+        .iter()
+        .any(|seg| matches!(seg, Seg::Key(key) if key == "$ref"))
 }
