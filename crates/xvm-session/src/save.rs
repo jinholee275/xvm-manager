@@ -41,6 +41,10 @@ pub enum SaveFailReason {
     NotRestorable {
         rel: String,
     },
+    /// 백업이 가리키는 프로필을 열 수 없다.
+    ProfileUnavailable {
+        profile: String,
+    },
 }
 
 /// 파일 하나의 저장 결과.

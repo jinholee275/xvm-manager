@@ -418,10 +418,8 @@ impl AppState {
         }
     }
 
-    pub fn detach_macro_at(&mut self, file: &str, path: &NodePath) {
-        if self.dialog.is_some() {
-            return;
-        }
+    // 호출하는 request_detach_macro에서 대화상자와 조합 입력을 먼저 확인한다.
+    pub(crate) fn detach_macro_at(&mut self, file: &str, path: &NodePath) {
         if let Some(session) = &mut self.session
             && let Err(error) = session.detach_macro(file, path)
         {

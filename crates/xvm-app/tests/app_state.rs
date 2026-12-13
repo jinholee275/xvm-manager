@@ -1069,7 +1069,7 @@ fn detach_turns_row_into_editable_with_origin() {
     let RowKind::Macro { preview, .. } = detach_row(&mut app) else {
         panic!("매크로 행이 아닙니다");
     };
-    app.detach_macro_at(DETACH_FILE, &path);
+    app.request_detach_macro(DETACH_FILE, &path, snap(false, true, false));
     assert_eq!(
         detach_row(&mut app),
         RowKind::Editable {
@@ -1084,19 +1084,56 @@ fn detach_turns_row_into_editable_with_origin() {
 }
 
 #[test]
-fn detach_refused_while_dialog_open_or_composing() {
+fn detach_refused_while_composing() {
     let (_tmp, _src, mut app) = open_app();
     let path = p(DETACH_KEY);
-    app.dialog = Some(Dialog::Settings);
-    app.detach_macro_at(DETACH_FILE, &path);
-    assert_eq!(app.dialog, Some(Dialog::Settings));
-    assert_eq!(app.pending_count(), 0);
-    app.cancel_dialog();
     app.request_detach_macro(DETACH_FILE, &path, snap(true, true, false));
     assert_eq!(app.pending_count(), 0);
     assert_eq!(
         app.take_toast().as_deref(),
         Some(app.cat().ui("finish_input_first"))
+    );
+}
+
+#[test]
+fn request_detach_with_dialog_open_is_ignored() {
+    let (_tmp, _src, mut app) = open_app();
+    app.dialog = Some(Dialog::Settings);
+
+    app.request_detach_macro(DETACH_FILE, &p(DETACH_KEY), snap(true, true, false));
+
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(app.take_toast(), None);
+}
+
+#[test]
+fn detached_row_usage_count() {
+    let file = "chain.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(
+            src.join("default").join(file),
+            r#"{"a": ${"b"}, "b": ${"c"}, "c": 1, "d": ${"c"}}"#,
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let b = p("b");
+    app.go_to(&Location {
+        file: file.into(),
+        path: b.clone(),
+    });
+    app.request_detach_macro(file, &b, snap(false, true, false));
+
+    let Some(FileView::Rows(rows)) = app.file_view() else {
+        panic!("매크로 체인 행을 읽지 못했습니다");
+    };
+    let detached = rows.iter().find(|row| row.path == b).unwrap();
+    assert!(matches!(detached.kind, RowKind::Editable { .. }));
+    assert_eq!(detached.usages, 1);
+    assert_eq!(
+        rows.iter().find(|row| row.path == p("c")).unwrap().usages,
+        1
     );
 }
 
@@ -1109,7 +1146,7 @@ fn undo_after_detach_returns_macro_row() {
         path: path.clone(),
     });
     let original = detach_row(&mut app);
-    app.detach_macro_at(DETACH_FILE, &path);
+    app.request_detach_macro(DETACH_FILE, &path, snap(false, true, false));
     assert_eq!(app.pending_count(), 1);
     app.undo();
     assert_eq!(detach_row(&mut app), original);
@@ -1124,7 +1161,7 @@ fn detached_multiline_value_opens_editor() {
     });
     let mut app = AppState::open(paths, &[], true);
     let path = p("copy");
-    app.detach_macro_at("extra.xc", &path);
+    app.request_detach_macro("extra.xc", &path, snap(false, true, false));
     app.open_multiline("extra.xc", &path, snap(false, true, false));
     assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
     app.confirm_multiline("c\nd");

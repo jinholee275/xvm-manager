@@ -94,6 +94,9 @@ pub fn save_result(cat: &Catalog, file: &str, r: &FileSaveResult) -> String {
                 SaveFailReason::NotRestorable { rel } => {
                     cat.fmt("save_fail_not_restorable", &[("rel", rel)])
                 }
+                SaveFailReason::ProfileUnavailable { profile } => {
+                    cat.fmt("save_fail_profile_unavailable", &[("profile", profile)])
+                }
             };
             let msg = cat.fmt("save_failed", &[("file", file), ("message", &detail)]);
             if *original_untouched {

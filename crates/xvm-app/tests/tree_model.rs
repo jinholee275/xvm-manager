@@ -385,6 +385,61 @@ fn macro_preview_uses_pending_value() {
     ));
 }
 
+#[test]
+fn macro_preview_stops_at_detached_intermediate() {
+    let file = "chain.xc";
+    let (_tmp, mut session) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(file),
+            r#"{"a": ${"b"}, "b": ${"c"}, "c": "original"}"#,
+        )
+        .unwrap();
+    });
+    let a = p("a");
+    let b = p("b");
+    session.detach_macro(file, &b).unwrap();
+    session
+        .set_value(file, &b, NewValue::Text("edited".into()))
+        .unwrap();
+
+    let macro_kind = |session: &Session| {
+        let visible = rows_of(session, file, &TreeState::default(), None);
+        find(&visible, &a).kind.clone()
+    };
+    let before = macro_kind(&session);
+    assert!(matches!(
+        &session.save().results[..],
+        [(_, xvm_session::FileSaveResult::Saved)]
+    ));
+    assert_eq!(before, macro_kind(&session));
+    assert!(matches!(
+        before,
+        RowKind::Macro { preview, target: Some(target), .. }
+            if preview == r#""edited""# && target.path == b
+    ));
+}
+
+#[test]
+fn inherited_preview_uses_display_rules() {
+    let file = "inherited.xc";
+    let (_tmp, session) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(file),
+            r#"{"base": {"text": "a\nb", "single": "  a  "}, "child": {"$ref": {"path": "base"}}}"#,
+        )
+        .unwrap();
+    });
+    let mut state = TreeState::default();
+    state.reveal(&p("child.text"));
+    let visible = rows_of(&session, file, &state, None);
+    for (path, expected) in [("child.text", "a…"), ("child.single", "  a  ")] {
+        assert!(matches!(
+            &find(&visible, &p(path)).kind,
+            RowKind::Inherited { preview, .. } if preview == expected
+        ));
+    }
+}
+
 /// `def.hitLogBackground`는 `enabled`, `$ref`, `format`만 로컬에 두고
 /// `$ref: def.hitLogBody`에서 나머지 키를 상속한다.
 #[test]

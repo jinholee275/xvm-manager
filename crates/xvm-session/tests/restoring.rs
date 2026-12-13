@@ -244,7 +244,7 @@ fn restore_xvm_xc_to_missing_profile_is_blocked() {
 }
 
 #[test]
-fn restore_blocks_profile_removed_after_preview() {
+fn restore_reports_profile_unavailable() {
     let (_tmp, xvm, mut session) = open();
     let saved = switch_to_alt(&xvm, &mut session);
     let candidates = session.restore_candidates(&saved);
@@ -256,7 +256,14 @@ fn restore_blocks_profile_removed_after_preview() {
     let report = session.restore(&saved, &candidates).unwrap();
     assert!(matches!(
         &report.results[..],
-        [(rel, FileSaveResult::Failed { original_untouched: true, .. })] if rel == "xvm.xc"
+        [(
+            rel,
+            FileSaveResult::Failed {
+                reason: SaveFailReason::ProfileUnavailable { profile },
+                original_untouched: true,
+                ..
+            }
+        )] if rel == "xvm.xc" && profile == "default"
     ));
     report.reloaded.unwrap();
     assert_eq!(fs::read(&boot).unwrap(), before);

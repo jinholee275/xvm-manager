@@ -3,12 +3,13 @@
 //! 트리 뷰는 `rows()`가 돌려준 행을 그대로 그리기만 한다. 어떤 행이 보이는지, 깊이와
 //! 이름, 매크로 미리보기, `$ref` 상속 행, 검색 필터는 모두 여기서 정한다.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use xc_core::{
-    Descriptions, Document, Location, Node, NodePath, Scalar, Seg, Value, ValueType, Workspace,
-    classify,
+    Descriptions, Document, Location, Node, NodePath, Scalar, Seg, Semantic, Value, ValueType,
+    Workspace, classify,
 };
 use xvm_session::{LoadedFile, Session};
 
@@ -16,7 +17,7 @@ use crate::choices::Choices;
 use crate::describe::Descriptions as HelpCatalog;
 use crate::i18n::Catalog;
 use crate::messages;
-use crate::row_text::display_value;
+use crate::row_text::{display_value, is_single_line, multiline_first_line};
 
 /// `$ref` 상속을 지정하는 멤버 키.
 const REF_KEY: &str = "$ref";
@@ -164,13 +165,19 @@ pub(crate) fn rows_with_help(
         .files()
         .map(|file| (file.name.as_str(), file))
         .collect();
+    let workspace = session.preview_workspace();
+    let semantic = match &workspace {
+        Cow::Borrowed(_) => Cow::Borrowed(session.semantic()),
+        Cow::Owned(workspace) => Cow::Owned(workspace.analyze()),
+    };
     let filter = filter
         .filter(|q| !q.is_empty())
-        .map(|q| Filter::new(session, &files, loaded, doc, help, cat, q));
+        .map(|q| Filter::new(session, &files, loaded, &workspace, help, cat, q));
     let b = Builder {
         cat,
         session,
-        workspace: session.workspace(),
+        workspace: &workspace,
+        semantic: &semantic,
         file,
         files,
         doc,
@@ -251,7 +258,7 @@ impl Filter {
         session: &Session,
         files: &HashMap<&str, &LoadedFile>,
         file: &LoadedFile,
-        doc: &Document,
+        workspace: &Workspace,
         help: &FileHelp,
         cat: &Catalog,
         query: &str,
@@ -259,6 +266,9 @@ impl Filter {
         let mut filter = Filter {
             matched: HashSet::new(),
             ancestors: HashSet::new(),
+        };
+        let Ok(doc) = &file.doc else {
+            return filter;
         };
         let query = query.to_lowercase();
         let matches = |text: &str| text.to_lowercase().contains(&query);
@@ -269,7 +279,6 @@ impl Filter {
                 matches(token)
             }
         };
-        let workspace = session.workspace();
         for (path, node) in doc.walk() {
             if has_ref(node) {
                 for (key, source) in inherited_sources(workspace, &file.name, &path) {
@@ -277,7 +286,7 @@ impl Filter {
                     if matches(&key)
                         || source_comment(files, &source).is_some_and(matches)
                         || help.matches(&inherited_path, &query)
-                        || value_matches(&inherited_preview(cat, session, &source))
+                        || value_matches(&inherited_value(cat, session, workspace, &source))
                     {
                         filter.add(inherited_path);
                     }
@@ -325,6 +334,7 @@ struct Builder<'a> {
     cat: &'a Catalog,
     session: &'a Session,
     workspace: &'a Workspace,
+    semantic: &'a Semantic,
     file: &'a str,
     files: HashMap<&'a str, &'a LoadedFile>,
     doc: &'a Document,
@@ -436,7 +446,7 @@ impl Builder<'_> {
             }
         };
         let usages = if matches!(kind, RowKind::Editable { .. }) {
-            self.session.semantic().usages(&self.loc(&path))
+            self.semantic.usages(&self.loc(&path))
         } else {
             0
         };
@@ -485,7 +495,7 @@ impl Builder<'_> {
                     };
                 }
                 RowKind::Macro {
-                    preview: preview(self.cat, self.session, &target, node),
+                    preview: preview(self.cat, self.session, self.workspace, &target, node),
                     target: Some(target),
                     error: None,
                     detachable: !path.0.is_empty() && ty.is_some(),
@@ -548,7 +558,13 @@ impl Builder<'_> {
             if filter.is_some_and(|filter| !filter.visible(&path)) {
                 continue;
             }
-            let preview = inherited_preview(self.cat, self.session, &source);
+            let value = inherited_value(self.cat, self.session, self.workspace, &source);
+            let display = display_value(&value);
+            let preview = if value.starts_with('"') && !is_single_line(&display) {
+                multiline_first_line(&value)
+            } else {
+                display
+            };
             out.push(Row {
                 help: self.help.text(&path),
                 path,
@@ -589,9 +605,14 @@ fn source_comment<'a>(files: &HashMap<&str, &'a LoadedFile>, source: &Location) 
         .map(String::as_str)
 }
 
-fn inherited_preview(cat: &Catalog, session: &Session, source: &Location) -> String {
-    match session.workspace().resolve(source) {
-        Ok((loc, node)) => preview(cat, session, &loc, node),
+fn inherited_value(
+    cat: &Catalog,
+    session: &Session,
+    workspace: &Workspace,
+    source: &Location,
+) -> String {
+    match workspace.resolve(source) {
+        Ok((loc, node)) => preview(cat, session, workspace, &loc, node),
         Err(e) => messages::resolve_error(cat, &e),
     }
 }
@@ -616,15 +637,20 @@ fn inherited_sources(
 
 /// 해석된(매크로가 아닌) 노드의 한 줄 미리보기.
 /// 스칼라는 편집값 또는 토큰 원문, 객체는 `"{…} N개"`, 배열은 `"[…] N개"`다.
-fn preview(cat: &Catalog, session: &Session, loc: &Location, node: &Node) -> String {
+fn preview(
+    cat: &Catalog,
+    session: &Session,
+    workspace: &Workspace,
+    loc: &Location,
+    node: &Node,
+) -> String {
     if let Some(pending) = session.pending_text(&loc.file, &loc.path) {
         return pending.to_owned();
     }
     match &node.value {
         Value::Object(ms) => messages::container_preview(cat, "{…}", ms.len()),
         Value::Array(items) => messages::container_preview(cat, "[…]", items.len()),
-        Value::Scalar(_) | Value::Macro(_) => session
-            .workspace()
+        Value::Scalar(_) | Value::Macro(_) => workspace
             .docs
             .get(&loc.file)
             .map(|d| d.text(node.span).to_string())

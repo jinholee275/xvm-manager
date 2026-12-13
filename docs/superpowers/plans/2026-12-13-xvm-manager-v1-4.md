@@ -169,16 +169,16 @@
   - `SaveFailReason::ProfileUnavailable { profile: String }` — 복원에서 전환 대상 프로필을 열 수 없을 때. `original_untouched: true`. ui 키 `save_fail_profile_unavailable`(5개 언어, `{profile}` 자리표시자)
   - `detach_macro_at`은 `pub(crate)`로 줄이고, 관문이 없는 이유(호출자가 관문을 이미 거쳤다)를 주석으로 적는다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - 세션 테스트 공백: `detach_target_in_other_file`, `detach_save_on_bom_file_keeps_bom`, `undo_redo_false_right_after_save`, `detached_value_kept_after_target_edit_undone`
   - 체인 미리보기: `macro_preview_stops_at_detached_intermediate` — `a → ${b}`, `b → ${c}`에서 `b`를 풀고 고치면 `a` 행 미리보기 = `b`의 보류 원문(저장 뒤 값과 같다)
   - 앱 테스트: `detached_row_usage_count`, `request_detach_with_dialog_open_is_ignored`
   - 상속 미리보기: `inherited_preview_uses_display_rules` — 문자열 원본이 `"a\nb"`이면 미리보기는 따옴표 없이 일반 편집 행과 같은 표시 규칙(여러 줄은 첫 줄 + 표시)
   - 복원: `restore_reports_profile_unavailable` — 백업의 프로필 폴더가 없으면 `ProfileUnavailable`, 메시지에 프로필 이름과 untouched 문구(5개 언어)
-- [ ] **Step 2: 실패 확인** — 새 테스트가 FAIL(테스트 공백 4건은 처음부터 통과할 수 있다. 통과하면 그대로 둔다)
-- [ ] **Step 3: 구현**
-- [ ] **Step 4: 통과 확인** — 확인 명령 3개 통과
-- [ ] **Step 5: 커밋** — `fix: v1.3에서 미룬 것 처리`
+- [x] **Step 2: 실패 확인** — 새 테스트가 FAIL(테스트 공백 4건은 처음부터 통과할 수 있다. 통과하면 그대로 둔다)
+- [x] **Step 3: 구현**
+- [x] **Step 4: 통과 확인** — 확인 명령 3개 통과
+- [x] **Step 5: 커밋** — `fix: v1.3에서 미룬 것 처리`
 
 ### Task 5: 수동 체크리스트, README, 사람 확인
 

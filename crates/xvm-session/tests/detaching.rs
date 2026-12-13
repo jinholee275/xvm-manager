@@ -123,6 +123,96 @@ fn detach_copies_pending_target_text() {
 }
 
 #[test]
+fn detach_target_in_other_file() {
+    let (tmp, xvm) = common::temp_xvm();
+    let file = "external.xc";
+    fs::write(
+        xvm.join("default").join(file),
+        r#"{"alias": ${"colors.xc":"def.en"}}"#,
+    )
+    .unwrap();
+    let mut session = open_at(&xvm, &tmp);
+    let alias = NodePath::from_dotted("alias");
+
+    session.detach_macro(file, &alias).unwrap();
+
+    assert_eq!(session.pending_text(file, &alias), Some(TARGET_TOKEN));
+    assert!(matches!(
+        &session.save().results[..],
+        [(saved, FileSaveResult::Saved)] if saved == file
+    ));
+    assert_eq!(
+        fs::read_to_string(xvm.join("default").join(file)).unwrap(),
+        r#"{"alias": "0xF50800"}"#
+    );
+}
+
+#[test]
+fn detach_save_on_bom_file_keeps_bom() {
+    let (tmp, xvm) = common::temp_xvm();
+    let file = "bom.xc";
+    let disk = xvm.join("default").join(file);
+    fs::write(
+        &disk,
+        "\u{feff}{\r\n  \"a\": 1,\r\n  \"b\": ${\"a\"}\r\n}\r\n",
+    )
+    .unwrap();
+    let mut session = open_at(&xvm, &tmp);
+
+    session
+        .detach_macro(file, &NodePath::from_dotted("b"))
+        .unwrap();
+
+    assert!(matches!(
+        &session.save().results[..],
+        [(saved, FileSaveResult::Saved)] if saved == file
+    ));
+    assert_eq!(
+        fs::read(disk).unwrap(),
+        b"\xef\xbb\xbf{\r\n  \"a\": 1,\r\n  \"b\": 1\r\n}\r\n"
+    );
+}
+
+#[test]
+fn undo_redo_false_right_after_save() {
+    let (_tmp, _xvm, mut session) = open();
+    let path = NodePath::from_dotted(MACRO_KEY);
+    session.detach_macro(FILE, &path).unwrap();
+    session
+        .set_value(FILE, &path, NewValue::Color("123456".into()))
+        .unwrap();
+    assert!(session.undo());
+    assert!(session.can_undo());
+    assert!(session.can_redo());
+
+    assert!(matches!(
+        &session.save().results[..],
+        [(_, FileSaveResult::Saved)]
+    ));
+
+    assert!(!session.can_undo());
+    assert!(!session.can_redo());
+}
+
+#[test]
+fn detached_value_kept_after_target_edit_undone() {
+    let (_tmp, _xvm, mut session) = open();
+    let target = NodePath::from_dotted(TARGET_KEY);
+    let path = NodePath::from_dotted(MACRO_KEY);
+    session.detach_macro(FILE, &path).unwrap();
+    session
+        .set_value(FILE, &target, NewValue::Color("123456".into()))
+        .unwrap();
+    assert_eq!(session.pending_text(FILE, &target), Some(EDITED_TOKEN));
+
+    assert!(session.undo());
+
+    assert_eq!(session.pending_text(FILE, &target), None);
+    assert_eq!(session.pending_text(FILE, &path), Some(TARGET_TOKEN));
+    assert!(session.is_detached(FILE, &path));
+}
+
+#[test]
 fn detached_path_accepts_set_value_and_keeps_quote_style() {
     let (_tmp, _xvm, mut session) = open();
     let path = NodePath::from_dotted(MACRO_KEY);

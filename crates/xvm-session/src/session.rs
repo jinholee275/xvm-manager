@@ -1,11 +1,12 @@
 //! 세션: 로드, span 기준 편집 맵, undo/redo, 검색, diff 미리보기.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use xc_core::{
-    Descriptions, Document, Location, NewValue, NodePath, ParseError, Scalar, Semantic, Span,
-    Value, ValueType, Workspace, classify, encode_value, extract, parse,
+    Descriptions, Document, Edit, Location, NewValue, NodePath, ParseError, Scalar, Semantic, Span,
+    Value, ValueType, Workspace, apply_edits, classify, encode_value, extract, parse,
 };
 use xvm_store::{
     BackupStore, BootFileProblem, Fingerprint, StoreError, XvmRoot, active_profile,
@@ -211,6 +212,35 @@ impl Session {
         &self.workspace
     }
 
+    /// 참조를 해석할 때 풀린 매크로에서 멈추도록 보류 토큰을 반영한 문서를 만든다.
+    pub fn preview_workspace(&self) -> Cow<'_, Workspace> {
+        let mut edits = BTreeMap::<&str, Vec<Edit>>::new();
+        for ((file, span), pending) in &self.pending {
+            if self
+                .workspace
+                .docs
+                .get(file)
+                .and_then(|doc| doc.get(&pending.path))
+                .is_some_and(|node| matches!(node.value, Value::Macro(_)))
+            {
+                edits.entry(file).or_default().push(Edit {
+                    path: pending.path.clone(),
+                    span: *span,
+                    new_text: pending.text.clone(),
+                });
+            }
+        }
+        let mut workspace = Cow::Borrowed(&self.workspace);
+        for (file, edits) in edits {
+            if let Ok(text) = apply_edits(&self.workspace.docs[file].src, &edits)
+                && let Ok(doc) = parse(&text)
+            {
+                workspace.to_mut().docs.insert(file.to_owned(), doc);
+            }
+        }
+        workspace
+    }
+
     /// 매크로가 가리키는 최종 스칼라의 현재 원문을 이 위치의 편집으로 기록한다.
     pub fn detach_macro(&mut self, file: &str, path: &NodePath) -> Result<(), SessionError> {
         let loc = Location {
@@ -232,18 +262,15 @@ impl Session {
             return Err(not_editable());
         }
 
-        let (target, node) = self.workspace().resolve(&loc).map_err(|_| not_editable())?;
+        let workspace = self.preview_workspace();
+        let (target, node) = workspace.resolve(&loc).map_err(|_| not_editable())?;
         if !matches!(
             node.value,
             Value::Scalar(Scalar::String(_) | Scalar::Number | Scalar::Bool(_))
         ) {
             return Err(not_editable());
         }
-        let doc = self
-            .workspace()
-            .docs
-            .get(&target.file)
-            .ok_or_else(not_editable)?;
+        let doc = workspace.docs.get(&target.file).ok_or_else(not_editable)?;
         let text = self
             .pending_text(&target.file, &target.path)
             .unwrap_or_else(|| doc.text(node.span))

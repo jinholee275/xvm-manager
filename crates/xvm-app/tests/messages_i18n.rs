@@ -78,6 +78,31 @@ fn save_not_loaded_names_file_once() {
     }
 }
 
+#[test]
+fn restore_reports_profile_unavailable() {
+    let profile = "missing-profile";
+    for lang in Lang::ALL {
+        let cat = Catalog::get(lang);
+        let message = save_result(
+            cat,
+            "xvm.xc",
+            &FileSaveResult::Failed {
+                reason: SaveFailReason::ProfileUnavailable {
+                    profile: profile.into(),
+                },
+                message: "한국어 로그".into(),
+                original_untouched: true,
+            },
+        );
+        assert_eq!(message.matches(profile).count(), 1, "{lang:?}: {message}");
+        assert_eq!(message.matches(cat.ui("untouched")).count(), 1);
+        assert_eq!(
+            message.chars().any(|c| ('가'..='힣').contains(&c)),
+            lang == Lang::Ko
+        );
+    }
+}
+
 fn untouched_messages(cat: &Catalog) -> [String; 7] {
     let file = "a.xc";
     [
