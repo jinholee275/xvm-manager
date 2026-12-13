@@ -6,14 +6,15 @@
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    Styled, Window, div, px,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::checkbox::Checkbox;
 use gpui_component::radio::{Radio, RadioGroup};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::select::Select;
-use gpui_component::{ActiveTheme, Disableable, Selectable, h_flex, v_flex};
+use gpui_component::tooltip::Tooltip;
+use gpui_component::{ActiveTheme, Disableable, h_flex, v_flex};
 use xvm_app::app_state::Dialog;
 use xvm_app::i18n::Catalog;
 use xvm_app::messages;
@@ -27,6 +28,8 @@ use crate::apply_theme;
 const DIALOG_WIDTH: f32 = 640.;
 const SETTINGS_WIDTH: f32 = 420.;
 const RESTORE_WIDTH: f32 = 820.;
+const RESTORE_FILE_ROW_HEIGHT: f32 = 28.;
+const RESTORE_FILES_MAX_HEIGHT: f32 = 150.;
 /// 내용이 길 때 스크롤되는 본문 영역의 최대 높이.
 const BODY_MAX_HEIGHT: f32 = 380.;
 /// 대화상자 단축키 문맥 이름(Esc로 취소).
@@ -74,7 +77,7 @@ impl MainView {
                 cat.ui("dialog_conflict_title"),
                 v_flex()
                     .gap_2()
-                    .child(div().child(cat.ui("dialog_conflict_body")))
+                    .children(self.state.conflict_body().map(|body| div().child(body)))
                     .children(self.state.last_save_text.as_deref().map(text_lines))
                     .into_any_element(),
                 h_flex()
@@ -205,53 +208,68 @@ impl MainView {
         let cat = self.state.cat();
         let border = cx.theme().border;
         let muted = cx.theme().muted_foreground;
-        let history =
-            v_flex()
-                .w(px(252.))
-                .flex_none()
-                .gap_2()
-                .pr_3()
-                .border_r_1()
-                .border_color(border)
-                .child(
-                    div()
-                        .font_weight(FontWeight::BOLD)
-                        .child(cat.ui("restore_history")),
-                )
-                .child(
-                    div()
-                        .id("restore-history-scroll")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scrollbar()
-                        .child(
-                            v_flex()
-                                .gap_1()
-                                .children(view.backups.is_empty().then(|| {
+        let foreground = cx.theme().secondary_foreground;
+        let hover = cx.theme().list_hover;
+        let removed = foreground.blend(cx.theme().danger.opacity(0.55));
+        let added = foreground.blend(cx.theme().success.opacity(0.55));
+        let history = v_flex()
+            .w(px(252.))
+            .flex_none()
+            .gap_2()
+            .pr_3()
+            .border_r_1()
+            .border_color(border)
+            .child(
+                div()
+                    .font_weight(FontWeight::BOLD)
+                    .child(cat.ui("restore_history")),
+            )
+            .child(
+                div()
+                    .id("restore-history-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .children(
+                                view.backups.is_empty().then(|| {
                                     div().text_color(muted).child(cat.ui("restore_empty"))
-                                }))
-                                .children(view.backups.iter().enumerate().map(|(index, info)| {
-                                    let reason = self.state.backup_unavailable(info);
-                                    let mut button = Button::new(("restore-history", index))
-                                        .w_full()
-                                        .ghost()
-                                        .justify_start()
-                                        .selected(view.selected == Some(index))
-                                        .label(self.state.backup_label(info))
-                                        .disabled(reason.is_some())
+                                }),
+                            )
+                            .children(view.backups.iter().enumerate().map(|(index, info)| {
+                                let reason = self.state.backup_unavailable(info);
+                                let mut row = h_flex()
+                                    .id(("restore-history", index))
+                                    .w_full()
+                                    .min_h(px(28.))
+                                    .px_2()
+                                    .rounded_sm()
+                                    .text_sm()
+                                    .child(div().min_w_0().child(self.state.backup_label(info)));
+                                if view.selected == Some(index) {
+                                    row = row.font_weight(FontWeight::BOLD);
+                                }
+                                if let Some(reason) = reason {
+                                    row.text_color(muted).tooltip(move |window, cx| {
+                                        Tooltip::new(reason).build(window, cx)
+                                    })
+                                } else {
+                                    row.cursor_pointer()
+                                        .hover(move |style| style.bg(hover))
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             this.state.select_backup(index);
                                             this.after_change(window, cx);
-                                        }));
-                                    if let Some(reason) = reason {
-                                        button = button.tooltip(reason);
-                                    }
-                                    button
-                                })),
-                        ),
-                );
+                                        }))
+                                }
+                            })),
+                    ),
+            );
         let mut details = v_flex().flex_1().min_w_0().gap_2();
         if let Some(info) = view.selected.and_then(|index| view.backups.get(index)) {
+            let files_height = (RESTORE_FILE_ROW_HEIGHT * view.candidates.len() as f32)
+                .min(RESTORE_FILES_MAX_HEIGHT);
             details = details
                 .child(
                     div()
@@ -261,12 +279,14 @@ impl MainView {
                 .child(
                     div()
                         .id("restore-files-scroll")
-                        .h(px(150.))
+                        .h(px(files_height))
+                        .flex_none()
                         .overflow_y_scrollbar()
                         .child(v_flex().children(view.candidates.iter().enumerate().map(
                             |(index, file)| {
                                 let rel = file.rel.clone();
                                 let focus_rel = rel.clone();
+                                let color = if file.selectable() { foreground } else { muted };
                                 let state_label = messages::restore_state(cat, &file.state);
                                 let tooltip = match &file.state {
                                     RestoreState::Missing => cat.ui("restore_missing_help"),
@@ -275,10 +295,30 @@ impl MainView {
                                     }
                                     _ => state_label,
                                 };
+                                let mut name = h_flex()
+                                    .id(("restore-file", index))
+                                    .flex_1()
+                                    .min_w_0()
+                                    .cursor_pointer()
+                                    .tooltip(move |window, cx| {
+                                        Tooltip::new(tooltip).build(window, cx)
+                                    })
+                                    .child(div().truncate().child(file.rel.clone()))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.state.focus_restore_file(&focus_rel);
+                                        this.after_change(window, cx);
+                                    }));
+                                if view.focused.as_ref() == Some(&file.rel) {
+                                    name = name.font_weight(FontWeight::BOLD);
+                                }
                                 h_flex()
                                     .w_full()
+                                    .h(px(RESTORE_FILE_ROW_HEIGHT))
+                                    .flex_none()
                                     .gap_2()
                                     .pr_2()
+                                    .text_sm()
+                                    .text_color(color)
                                     .child(
                                         Checkbox::new(("restore-check", index))
                                             .checked(view.checked.contains(&rel))
@@ -290,27 +330,8 @@ impl MainView {
                                                 this.after_change(window, cx);
                                             })),
                                     )
-                                    .child(
-                                        Button::new(("restore-file", index))
-                                            .ghost()
-                                            .justify_start()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .selected(view.focused.as_ref() == Some(&file.rel))
-                                            .tooltip(tooltip)
-                                            .label(file.rel.clone())
-                                            .on_click(cx.listener(move |this, _, window, cx| {
-                                                this.state.focus_restore_file(&focus_rel);
-                                                this.after_change(window, cx);
-                                            })),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .text_sm()
-                                            .text_color(muted)
-                                            .child(state_label),
-                                    )
+                                    .child(name)
+                                    .child(div().flex_none().whitespace_nowrap().child(state_label))
                             },
                         ))),
                 )
@@ -343,7 +364,16 @@ impl MainView {
                                                 .text_color(muted)
                                                 .child(cat.ui("restore_preview_empty"))
                                         }))
-                                        .children(lines.into_iter().map(|line| div().child(line))),
+                                        .children(lines.into_iter().map(|line| {
+                                            let color = if line.starts_with("- ") {
+                                                removed
+                                            } else if line.starts_with("+ ") {
+                                                added
+                                            } else {
+                                                muted
+                                            };
+                                            div().text_color(color).child(line)
+                                        })),
                                 ),
                         )
                 }));

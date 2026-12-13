@@ -48,6 +48,20 @@ pub struct RestoreView {
     pub candidates: Vec<RestoreCandidate>,
     pub checked: BTreeSet<String>,
     pub focused: Option<String>,
+    preview_lines: Vec<String>,
+    preview_remaining: usize,
+}
+
+impl RestoreView {
+    fn focus_file(&mut self, rel: &str) {
+        if self.focused.as_deref() == Some(rel) {
+            return;
+        }
+        if let Some(file) = self.candidates.iter().find(|file| file.rel == rel) {
+            (self.preview_lines, self.preview_remaining) = restore_diff(file);
+            self.focused = Some(rel.to_string());
+        }
+    }
 }
 
 /// 창 닫기 요청에 대한 결정.
@@ -800,6 +814,10 @@ impl AppState {
         }
     }
 
+    pub fn conflict_body(&self) -> Option<&'static str> {
+        (!self.restore_reload_failed).then(|| self.cat().ui("dialog_conflict_body"))
+    }
+
     /// 창 닫기 요청. 변경이 남아 있거나 아직 반영하지 않은 입력(`uncommitted`)이 있으면
     /// 확인 대화상자를 띄운다.
     pub fn request_close(&mut self, uncommitted: bool) -> CloseDecision {
@@ -840,7 +858,7 @@ impl AppState {
             return;
         }
         if session.pending_count() > 0 || snapshot.uncommitted {
-            self.toast = Some(messages::session_error(self.cat(), &SessionError::Dirty));
+            self.toast = Some(self.cat().ui("restore_dirty").into());
             return;
         }
         match session.backup_list() {
@@ -904,11 +922,18 @@ impl AppState {
             .filter(|file| file.selectable())
             .map(|file| file.rel.clone())
             .collect();
-        view.focused = candidates
+        view.focused = None;
+        view.preview_lines.clear();
+        view.preview_remaining = 0;
+        view.candidates = candidates;
+        if let Some(rel) = view
+            .candidates
             .iter()
             .find(|file| file.selectable())
-            .map(|file| file.rel.clone());
-        view.candidates = candidates;
+            .map(|file| file.rel.clone())
+        {
+            view.focus_file(&rel);
+        }
     }
 
     pub fn toggle_restore_file(&mut self, rel: &str) {
@@ -926,51 +951,21 @@ impl AppState {
     }
 
     pub fn focus_restore_file(&mut self, rel: &str) {
-        if let Some(view) = &mut self.restore
-            && view.candidates.iter().any(|file| file.rel == rel)
-        {
-            view.focused = Some(rel.to_string());
+        if let Some(view) = &mut self.restore {
+            view.focus_file(rel);
         }
     }
 
     pub fn restore_preview_lines(&self) -> Vec<String> {
-        const LIMIT: usize = 200;
-        let Some(file) = self.restore.as_ref().and_then(|view| {
-            let rel = view.focused.as_deref()?;
-            view.candidates.iter().find(|file| file.rel == rel)
-        }) else {
+        let Some(view) = &self.restore else {
             return Vec::new();
         };
-        let (Some(current), Some(backup)) = (&file.current_bytes, &file.backup_bytes) else {
-            return Vec::new();
-        };
-        let current =
-            String::from_utf8_lossy(current.strip_prefix(b"\xef\xbb\xbf").unwrap_or(current));
-        let backup =
-            String::from_utf8_lossy(backup.strip_prefix(b"\xef\xbb\xbf").unwrap_or(backup));
-        let diff = TextDiff::from_lines(&current[..], &backup[..]);
-        let mut lines = Vec::new();
-        let mut remaining = 0;
-        for change in diff.iter_all_changes() {
-            let prefix = match change.tag() {
-                ChangeTag::Equal => continue,
-                ChangeTag::Delete => '-',
-                ChangeTag::Insert => '+',
-            };
-            if lines.len() < LIMIT {
-                lines.push(format!(
-                    "{prefix} {}",
-                    change.value().trim_end_matches(['\r', '\n'])
-                ));
-            } else {
-                remaining += 1;
-            }
-        }
-        if remaining > 0 {
-            lines.push(
-                self.cat()
-                    .fmt("restore_more_lines", &[("n", &remaining.to_string())]),
-            );
+        let mut lines = view.preview_lines.clone();
+        if view.preview_remaining > 0 {
+            lines.push(self.cat().fmt(
+                "restore_more_lines",
+                &[("n", &view.preview_remaining.to_string())],
+            ));
         }
         lines
     }
@@ -999,6 +994,13 @@ impl AppState {
                 time
             }
         };
+        let count = cat.fmt(
+            "restore_files_count",
+            &[("n", &info.entries.len().to_string())],
+        );
+        if info.entries.is_empty() {
+            return format!("{time} · {count}");
+        }
         let profiles: BTreeSet<_> = info
             .entries
             .iter()
@@ -1014,10 +1016,6 @@ impl AppState {
             1 => profiles.first().copied().unwrap_or_default(),
             _ => cat.ui("restore_profile_mixed"),
         };
-        let count = cat.fmt(
-            "restore_files_count",
-            &[("n", &info.entries.len().to_string())],
-        );
         format!("{time} · {profile} · {count}")
     }
 
@@ -1119,6 +1117,34 @@ impl AppState {
     pub fn take_toast(&mut self) -> Option<String> {
         self.toast.take()
     }
+}
+
+fn restore_diff(file: &RestoreCandidate) -> (Vec<String>, usize) {
+    const LIMIT: usize = 200;
+    let (Some(current), Some(backup)) = (&file.current_bytes, &file.backup_bytes) else {
+        return (Vec::new(), 0);
+    };
+    let current = String::from_utf8_lossy(current.strip_prefix(b"\xef\xbb\xbf").unwrap_or(current));
+    let backup = String::from_utf8_lossy(backup.strip_prefix(b"\xef\xbb\xbf").unwrap_or(backup));
+    let diff = TextDiff::from_lines(&current[..], &backup[..]);
+    let mut lines = Vec::new();
+    let mut remaining = 0;
+    for change in diff.iter_all_changes() {
+        let prefix = match change.tag() {
+            ChangeTag::Equal => continue,
+            ChangeTag::Delete => '-',
+            ChangeTag::Insert => '+',
+        };
+        if lines.len() < LIMIT {
+            lines.push(format!(
+                "{prefix} {}",
+                change.value().trim_end_matches(['\r', '\n'])
+            ));
+        } else {
+            remaining += 1;
+        }
+    }
+    (lines, remaining)
 }
 
 /// `resolve_root`와 같은 규칙으로 정한 실행 모드. 루트를 정하기 전에 실패해도 제목에 쓴다.

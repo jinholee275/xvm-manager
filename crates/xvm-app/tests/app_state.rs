@@ -1401,9 +1401,33 @@ fn open_restore_refused_while_dirty() {
     assert_eq!(app.dialog, None);
     assert!(app.restore.is_none());
     assert_eq!(
-        app.toast,
-        Some(messages::session_error(app.cat(), &SessionError::Dirty))
+        app.toast.as_deref(),
+        Some("저장하지 않은 변경이 있어 백업을 복원할 수 없습니다. 먼저 저장하거나 되돌리세요.")
     );
+}
+
+#[test]
+fn open_restore_refused_when_dialog_open_or_composing_or_invalid() {
+    let (_tmp, _src, mut app) = open_app();
+    app.request_settings(snap(false, true, false));
+    app.open_restore(snap(false, true, false));
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+    assert!(app.restore.is_none());
+    app.cancel_dialog();
+
+    app.open_restore(snap(true, false, true));
+    assert_eq!(app.dialog, None);
+    assert!(app.restore.is_none());
+    assert_eq!(
+        app.toast.as_deref(),
+        Some(app.cat().ui("finish_input_first"))
+    );
+    app.take_toast();
+
+    app.open_restore(snap(false, false, true));
+    assert_eq!(app.dialog, None);
+    assert!(app.restore.is_none());
+    assert!(app.toast.is_none());
 }
 
 #[test]
@@ -1462,6 +1486,45 @@ fn confirm_restore_restores_and_reloads() {
 }
 
 #[test]
+fn normal_restore_does_not_block_save() {
+    let (_tmp, _src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    app.confirm_restore();
+    save_premium_change(&mut app);
+    assert_eq!(app.pending_count(), 0);
+}
+
+#[test]
+fn restore_results_count_equals_picks() {
+    let (_tmp, src, mut app) = open_app();
+    for rel in [HANGAR_REL, "default/hitLog.xc"] {
+        let mut bytes = fs::read(src.join(rel)).unwrap();
+        bytes.extend(b" ");
+        fs::write(sandbox_file(&app, rel), bytes).unwrap();
+    }
+    select_initial_backup(&mut app);
+    let view = app.restore.as_mut().unwrap();
+    assert_eq!(view.checked.len(), 2);
+    let repeated = view
+        .candidates
+        .iter()
+        .find(|file| file.rel == HANGAR_REL)
+        .unwrap()
+        .clone();
+    view.candidates.push(repeated);
+    let mut bytes = fs::read(src.join(HANGAR_REL)).unwrap();
+    bytes.extend(b"  ");
+    fs::write(sandbox_file(&app, HANGAR_REL), bytes).unwrap();
+
+    app.confirm_restore();
+
+    let toast = app.toast.as_deref().unwrap();
+    assert!(toast.starts_with("1개 파일 복원, 1개 실패"), "{toast}");
+    assert_eq!(toast.matches(HANGAR_REL).count(), 1);
+}
+
+#[test]
 fn confirm_restore_reports_conflict_with_untouched_once() {
     let (_tmp, _src, mut app) = open_app();
     save_premium_change(&mut app);
@@ -1515,6 +1578,27 @@ fn backup_label_marks_restore_and_initial() {
         "{label}"
     );
     assert!(label.ends_with("default · 1개"), "{label}");
+    let mut empty = backup.clone();
+    empty.entries.clear();
+    let label = app.backup_label(&empty);
+    assert!(!label.contains("공통"), "{label}");
+    assert!(label.ends_with(" · 0개"), "{label}");
+}
+
+#[test]
+fn restore_preview_strips_bom() {
+    let (_tmp, src, mut app) = open_app();
+    let mut bytes = b"\xef\xbb\xbf".to_vec();
+    bytes.extend(fs::read(src.join(HANGAR_REL)).unwrap());
+    fs::write(sandbox_file(&app, HANGAR_REL), bytes).unwrap();
+    select_initial_backup(&mut app);
+    assert!(app.restore.as_ref().unwrap().checked.contains(HANGAR_REL));
+    assert!(app.restore_preview_lines().is_empty());
+
+    app.focus_restore_file("default/hitLog.xc");
+    assert!(app.restore_preview_lines().is_empty());
+    app.focus_restore_file(HANGAR_REL);
+    assert!(app.restore_preview_lines().is_empty());
 }
 
 #[test]
@@ -1562,6 +1646,11 @@ fn confirm_restore_reports_reload_failure() {
     app.open_diff_preview();
     app.confirm_save();
     assert_eq!(app.dialog, Some(Dialog::Conflict));
+    assert_eq!(app.conflict_body(), None);
+    assert_eq!(
+        app.last_save_text,
+        Some(messages::restore_save_blocked(app.cat()))
+    );
     assert_eq!(fs::read(other).unwrap(), other_before);
     assert_eq!(fs::read(sandbox_file(&app, HANGAR_REL)).unwrap(), restored);
 }
