@@ -479,3 +479,163 @@ fn diff_preview_lists_override_with_empty_old_text() {
     assert_eq!(diff[0].changes[0].old_text, "");
     assert_eq!(diff[0].changes[0].new_text, "400");
 }
+
+const REVERT_FILE: &str = "revert.xc";
+const REVERT_SRC: &str = r#"{"base":{"k":1,"j":2,"obj":{"a":1}},"child":{"$ref":{"path":"base"},"k":5,"obj":{"a":6},"local":7}}"#;
+
+fn open_revert() -> (TempDir, PathBuf, Session) {
+    let (tmp, xvm) = common::temp_xvm();
+    let disk = xvm.join("default").join(REVERT_FILE);
+    fs::write(&disk, REVERT_SRC).unwrap();
+    let session = open_at(&xvm, &tmp);
+    (tmp, disk, session)
+}
+
+fn revert_key(session: &mut Session) {
+    session
+        .revert_override(REVERT_FILE, &NodePath::from_dotted("child"), "k")
+        .unwrap();
+}
+
+#[test]
+fn revert_override_previews_inherited() {
+    let (_tmp, disk, mut session) = open_revert();
+    let path = NodePath::from_dotted("child.k");
+    assert!(session.can_revert_override(REVERT_FILE, &path));
+    revert_key(&mut session);
+    let at = Location {
+        file: REVERT_FILE.into(),
+        path: path.clone(),
+    };
+    let preview = session.preview_workspace();
+    let (source, node) = preview.resolve(&at).unwrap();
+    assert_eq!(source.path, NodePath::from_dotted("base.k"));
+    assert_eq!(preview.docs[REVERT_FILE].text(node.span), "1");
+    let doc = &session.workspace().docs[REVERT_FILE];
+    assert_eq!(doc.text(doc.get(&path).unwrap().span), "5");
+    assert_eq!(fs::read_to_string(disk).unwrap(), REVERT_SRC);
+    assert!(session.is_reverted(REVERT_FILE, &path));
+}
+
+#[test]
+fn revert_override_undo_redo() {
+    let (_tmp, _disk, mut session) = open_revert();
+    let path = NodePath::from_dotted("child.k");
+    revert_key(&mut session);
+    assert_eq!(session.pending_count(), 1);
+    assert!(session.undo());
+    assert_eq!(session.pending_count(), 0);
+    assert_eq!(
+        session.preview_workspace().docs[REVERT_FILE].src,
+        REVERT_SRC
+    );
+    assert!(!session.is_reverted(REVERT_FILE, &path));
+    assert!(session.redo());
+    assert!(session.is_reverted(REVERT_FILE, &path));
+    assert!(
+        session.preview_workspace().docs[REVERT_FILE]
+            .get(&path)
+            .is_none()
+    );
+}
+
+#[test]
+fn revert_then_override_rejected() {
+    let (_tmp, _disk, mut session) = open_revert();
+    revert_key(&mut session);
+    assert!(matches!(
+        session.override_inherited(REVERT_FILE, &NodePath::from_dotted("child"), "k"),
+        Err(SessionError::NotEditable(_))
+    ));
+}
+
+#[test]
+fn revert_rejects_pending_edit_inside() {
+    let (_tmp, _disk, mut session) = open_revert();
+    let path = NodePath::from_dotted("child.obj.a");
+    session
+        .set_value(REVERT_FILE, &path, NewValue::Number("10".into()))
+        .unwrap();
+    assert!(matches!(
+        session.revert_override(REVERT_FILE, &NodePath::from_dotted("child"), "obj"),
+        Err(SessionError::NotEditable(_))
+    ));
+    assert!(session.undo());
+    let object = NodePath::from_dotted("child");
+    session
+        .revert_override(REVERT_FILE, &object, "obj")
+        .unwrap();
+    assert!(matches!(
+        session.set_value(REVERT_FILE, &path, NewValue::Number("10".into())),
+        Err(SessionError::NotEditable(_))
+    ));
+}
+
+#[test]
+fn revert_rejects_non_overridden_key() {
+    let (_tmp, _disk, mut session) = open_revert();
+    assert!(matches!(
+        session.revert_override(REVERT_FILE, &NodePath::from_dotted("child"), "local"),
+        Err(SessionError::NotEditable(_))
+    ));
+    assert_eq!(session.pending_count(), 0);
+}
+
+#[test]
+fn revert_override_saves_removal() {
+    let (tmp, disk, mut session) = open_revert();
+    revert_key(&mut session);
+    let diff = session.diff_preview();
+    assert_eq!(diff[0].changes[0].old_text, "5");
+    assert_eq!(diff[0].changes[0].new_text, "");
+    let report = session.save();
+    assert!(report.all_saved(), "{report:?}");
+    assert_eq!(fs::read(disk).unwrap(), br#"{"base":{"k":1,"j":2,"obj":{"a":1}},"child":{"$ref":{"path":"base"},"obj":{"a":6},"local":7}}"#);
+    let backups = BackupStore::new(tmp.path().join("backups"));
+    let backup = &backups.list().unwrap()[0];
+    assert_eq!(
+        backups.read_entry(backup, "default/revert.xc").unwrap(),
+        REVERT_SRC.as_bytes()
+    );
+    assert_eq!(session.pending_count(), 0);
+    assert!(!session.can_undo());
+}
+
+#[test]
+fn revert_rejects_insert_in_same_object_in_both_orders() {
+    let (_tmp, _disk, mut session) = open_revert();
+    let child = NodePath::from_dotted("child");
+    session
+        .override_inherited(REVERT_FILE, &child, "j")
+        .unwrap();
+    assert!(matches!(
+        session.revert_override(REVERT_FILE, &child, "k"),
+        Err(SessionError::NotEditable(_))
+    ));
+    assert!(session.undo());
+    revert_key(&mut session);
+    assert!(matches!(
+        session.override_inherited(REVERT_FILE, &child, "j"),
+        Err(SessionError::NotEditable(_))
+    ));
+}
+
+#[test]
+fn revert_saves_with_insertion_and_detachment_elsewhere() {
+    let (tmp, xvm) = common::temp_xvm();
+    let disk = xvm.join("default").join(REVERT_FILE);
+    fs::write(&disk, r#"{"base":{"k":1,"j":2},"child":{"$ref":{"path":"base"},"k":5},"other":{"$ref":{"path":"base"}},"alias":${"base.j"}}"#).unwrap();
+    let mut session = open_at(&xvm, &tmp);
+    session
+        .override_inherited(REVERT_FILE, &NodePath::from_dotted("other"), "j")
+        .unwrap();
+    session
+        .detach_macro(REVERT_FILE, &NodePath::from_dotted("alias"))
+        .unwrap();
+    revert_key(&mut session);
+    let expected = r#"{"base":{"k":1,"j":2},"child":{"$ref":{"path":"base"}},"other":{"$ref":{"path":"base"}, "j": 2},"alias":2}"#;
+    assert_eq!(session.preview_workspace().docs[REVERT_FILE].src, expected);
+    let report = session.save();
+    assert!(report.all_saved(), "{report:?}");
+    assert_eq!(fs::read_to_string(disk).unwrap(), expected);
+}

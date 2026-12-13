@@ -117,6 +117,7 @@ mod tests {
                 start: point.offset,
                 end: point.offset,
             },
+            extra_removals: Vec::new(),
             new_text: insertion_text(&point, &[("alpha", "50")]),
         };
         let new_src = apply_edits(src, &[edit]).unwrap();
@@ -138,6 +139,7 @@ mod tests {
                 start: point.offset,
                 end: point.offset,
             },
+            extra_removals: Vec::new(),
             new_text: insertion_text(&point, &[("a", "1")]),
         };
         let new_src = apply_edits(src, &[edit]).unwrap();
