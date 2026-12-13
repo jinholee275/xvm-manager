@@ -66,19 +66,19 @@
 - Consumes: `Workspace::ref_provided(&Location) -> Vec<Inherited>`(Task 1)
 - Produces: `RowKind::Editable { …, overridden: Option<Location> }`. 덮어쓴 행이면 상속 원본 위치(객체 경로 + 키)가 들어가고, 아니면 `None`이다. 기존 `overridden: true` 비교는 모두 `overridden.is_some()`으로 바꾼다.
 
-- [ ] **Step 1: 실패하는 테스트 쓰기**(`tests/tree_model.rs`, 기존 v1.4 덮어쓰기 테스트의 fixture·헬퍼를 쓴다)
+- [x] **Step 1: 실패하는 테스트 쓰기**(`tests/tree_model.rs`, 기존 v1.4 덮어쓰기 테스트의 fixture·헬퍼를 쓴다)
   - `filter_matches_inherited_row_by_full_path`: `markersAliveExtended.xc`에서 필터를 `damageText.enabled`로 걸면 `ally.damageText.enabled` 상속 행이 보여야 한다. 지금은 키 이름 `enabled`만 대조하므로 실패한다.
   - `filter_by_parent_name_shows_inherited_children`: 필터를 `damageText`로 걸면 `ally.damageText` 아래 상속 행(예: `enabled`)이 보여야 한다.
   - `saved_direct_key_uses_ref_source_help`: `minimapLines.xc`에서 `lines.vehicle.0.inmeters`(Index 0)를 덮어쓰고 저장한 세션이 대상이다. 그 행의 `help`는 저장 전 상속 행의 `help`와 같아야 하고 `Some`이어야 한다.
   - `own_help_wins_over_ref_source_help`: `$ref` 객체의 직접 키 가운데 자기 설명 패턴이 있는 키(예: `lines.vehicle.0.from`)는 자기 설명을 그대로 보여야 한다. 지금 보이는 값과 같아야 한다.
   - `overridden_row_keeps_source_location`: `battleLabelsTemplates.xc` `def.hitLogBackground.width`를 덮어쓰면 행이 `RowKind::Editable { overridden: Some(loc), .. }`이고, `loc`는 덮어쓰기 전 `RowKind::Inherited { source }`의 `source`와 같아야 한다.
-- [ ] **Step 2:** `cargo test -p xvm-app --test tree_model` — 새 테스트가 실패하는지 확인한다.
-- [ ] **Step 3: 구현**
+- [x] **Step 2:** `cargo test -p xvm-app --test tree_model` — 새 테스트가 실패하는지 확인한다.
+- [x] **Step 3: 구현**
   - `Filter::new`: 상속 행의 이름 일치는 덮어쓰기 여부와 관계없이 `matches(&inherited_path.to_string())`으로 한다.
   - `FileHelp::new`: `$ref`가 있는 객체 `path`에 대해 `ref_provided`로 원본 위치 맵을 만든다. 직접 자식 키에 자기 설명(`desc.describe(file, child)`)이 없고 맵에 그 키가 있으면 원본 위치의 설명을 쓴다.
   - 덮어쓴 행: `overridden: Some(source.clone())`. `tree_view.rs`의 둘째 줄은 `overridden_pending` 문구와 기존 상속 안내 문구(`inherited_text(cat, source)`)를 ` · `로 잇는다. 오른쪽에는 상속 행과 같은 [원본으로 이동] 버튼을 편집 칸 뒤에 둔다. 툴팁에도 두 문구를 넣는다.
   - 입력 칸 동기화: 판단 함수 `fn should_sync_input(model_changed: bool, focused: bool, composing: bool, force: bool) -> bool`(`editors.rs`, `pub(crate)`)을 둔다. 규칙은 `model_changed && !composing && (!focused || force)`다. `force`는 화면 상태의 한 번짜리 플래그다. 되돌리기·다시 실행(단축키 `on_undo`/`on_redo`와 상태 줄 버튼)이 실제로 세션을 바꾼 뒤 켜고, 다음 렌더에서 편집기를 맞춘 뒤 끈다. 판단 함수 단위 테스트는 `editors.rs`에 둔다. `force_sync_when_focused`(true, true, false, true → true), `force_sync_skips_composing`(true, true, true, true → false), `no_sync_when_focused_without_force`(true, true, false, false → false)다.
-- [ ] **Step 4:** 확인 명령 3개를 통과시키고 커밋한다. `feat(xvm-app): 상속 행 검색·설명 대체·덮어쓴 행 원본 정보·되돌리기 뒤 입력 칸 동기화`
+- [x] **Step 4:** 확인 명령 3개를 통과시키고 커밋한다. `feat(xvm-app): 상속 행 검색·설명 대체·덮어쓴 행 원본 정보·되돌리기 뒤 입력 칸 동기화`
 
 ### Task 3: 문서와 수동 확인
 

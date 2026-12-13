@@ -317,11 +317,13 @@ fn edit_marks_file_dirty_and_undo_redo() {
     let hangar = entry(&entries, "hangar.xc");
     assert_eq!(hangar.label, format!("{} ●", hangar.title));
     assert!(app.can_undo());
-    app.undo();
+    assert!(app.undo());
     assert_eq!(app.pending_count(), 0);
+    assert!(!app.undo());
     assert!(app.can_redo());
-    app.redo();
+    assert!(app.redo());
     assert_eq!(app.pending_count(), 1);
+    assert!(!app.redo());
 }
 
 #[test]
@@ -798,13 +800,13 @@ fn undo_redo_blocked_while_dialog_open() {
     let (_tmp, _src, mut app) = open_app();
     edit_premium(&mut app);
     app.open_diff_preview();
-    app.undo();
+    assert!(!app.undo());
     assert_eq!(app.pending_count(), 1);
     app.cancel_dialog();
     app.undo();
     assert_eq!(app.pending_count(), 0);
     app.dialog = Some(Dialog::CloseConfirm);
-    app.redo();
+    assert!(!app.redo());
     assert_eq!(app.pending_count(), 0);
     app.cancel_dialog();
     app.redo();
@@ -1135,7 +1137,7 @@ fn override_keeps_source_choices_and_commits_selection() {
         overridden.kind,
         RowKind::Editable {
             ty: ValueType::Text,
-            overridden: true,
+            overridden: Some(_),
             ..
         }
     ));
@@ -1153,7 +1155,7 @@ fn override_keeps_source_choices_and_commits_selection() {
     let edited = edited.iter().find(|row| row.path == path).unwrap();
     assert!(matches!(
         &edited.kind,
-        RowKind::Editable { text, overridden: true, .. } if text == r#""small""#
+        RowKind::Editable { text, overridden: Some(_), .. } if text == r#""small""#
     ));
     assert_eq!(
         app.current_display(file, &p("carousel.cellType"))
@@ -1210,7 +1212,7 @@ fn detach_turns_row_into_editable_with_origin() {
             text: "\"0x123456\"".into(),
             dirty: true,
             detached_from: Some("${\"def.en\"}".into()),
-            overridden: false,
+            overridden: None,
         },
     );
     assert_eq!(preview, "\"0x123456\"");

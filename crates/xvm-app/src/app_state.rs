@@ -798,23 +798,15 @@ impl AppState {
     }
 
     /// 대화상자가 열려 있으면 되돌리지 않는다. 미리보기와 다른 내용을 저장하지 않게 한다.
-    pub fn undo(&mut self) {
-        if self.dialog.is_some() {
-            return;
-        }
-        if let Some(s) = self.session.as_mut() {
-            s.undo();
-        }
+    /// 세션이 바뀌었으면 true를 돌려준다.
+    pub fn undo(&mut self) -> bool {
+        self.dialog.is_none() && self.session.as_mut().is_some_and(Session::undo)
     }
 
     /// 대화상자가 열려 있으면 다시 실행하지 않는다.
-    pub fn redo(&mut self) {
-        if self.dialog.is_some() {
-            return;
-        }
-        if let Some(s) = self.session.as_mut() {
-            s.redo();
-        }
+    /// 세션이 바뀌었으면 true를 돌려준다.
+    pub fn redo(&mut self) -> bool {
+        self.dialog.is_none() && self.session.as_mut().is_some_and(Session::redo)
     }
 
     /// 다른 프로필로 바꾸려는 요청. 변경이 남아 있으면 바꿀 수 없다는 알림만 띄운다.
