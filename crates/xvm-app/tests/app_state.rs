@@ -2254,3 +2254,30 @@ fn close_request_while_multiline_open_keeps_dialog() {
         "여러 줄 편집 창을 먼저 확인하거나 취소하세요"
     );
 }
+
+#[test]
+fn row_help_is_rebuilt_after_save() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hitLog.xc");
+    let path = p("hitLog.showSelfDamage");
+    let help = |app: &mut AppState| -> Arc<str> {
+        let Some(FileView::Rows(rows)) = app.file_view() else {
+            panic!("expected rows");
+        };
+        rows.into_iter()
+            .find(|row| row.path == path)
+            .unwrap()
+            .help
+            .unwrap()
+    };
+    app.filter = "showselfdamage".into();
+    let before = help(&mut app);
+    app.set_value(&path, NewValue::Bool(false));
+    app.open_diff_preview();
+    app.confirm_save();
+    assert_eq!(app.pending_count(), 0);
+    let after = help(&mut app);
+    // 저장으로 직접 키가 바뀔 수 있으므로(덮어쓰기) 도움말을 다시 만든다.
+    assert_eq!(after, before);
+    assert!(!Arc::ptr_eq(&after, &before));
+}

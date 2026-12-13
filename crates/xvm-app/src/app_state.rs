@@ -920,6 +920,8 @@ impl AppState {
             return;
         };
         let report = session.save();
+        // 덮어쓰기를 저장하면 직접 키가 바뀌므로 경로별 도움말을 다시 만든다.
+        self.file_help.clear();
         let cat = self.cat();
         let mut text = messages::save_summary(cat, &report);
         for (file, r) in &report.results {
