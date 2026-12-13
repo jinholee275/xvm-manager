@@ -2002,17 +2002,29 @@ fn choosing_same_or_unknown_value_keeps_bytes() {
         app.commit_choice_at(CHOICE_FILE, &path, "weird"),
         CommitOutcome::Unchanged
     );
-    // 목록의 값을 골랐다가 원래 값으로 돌아오면 변경이 남지 않아야 한다.
+    assert_eq!(app.pending_count(), 0);
+    // 목록의 값을 고르면 변경 1건이다.
     assert_eq!(
         app.commit_choice_at(CHOICE_FILE, &path, "small"),
         CommitOutcome::Applied
     );
-    app.undo();
+    assert_eq!(app.pending_count(), 1);
+    // 목록 안의 같은 값을 다시 고르면 아무것도 바뀌지 않는다.
     assert_eq!(
-        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
         CommitOutcome::Unchanged
     );
+    assert_eq!(app.pending_count(), 1);
+    // 되돌리기 없이 원래의 목록 밖 값을 다시 고르면 변경이 남지 않는다.
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        CommitOutcome::Applied
+    );
     assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.current_display(CHOICE_FILE, &path).as_deref(),
+        Some("weird")
+    );
     app.open_diff_preview();
     assert_eq!(app.dialog, None);
     assert_eq!(fs::read(&disk).unwrap(), before);
@@ -2032,4 +2044,42 @@ fn choosing_same_or_unknown_value_keeps_bytes() {
     app.confirm_save();
     assert!(matches!(app.dialog, Some(Dialog::SaveResult(_))));
     assert_eq!(fs::read(&disk).unwrap(), before);
+}
+
+#[test]
+fn close_request_while_multiline_open_keeps_dialog() {
+    let (_tmp, _src, mut app) = open_app();
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let num = ValueType::Number { quoted: false };
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "55"),
+        CommitOutcome::Applied
+    );
+    app.open_multiline(MULTILINE_FILE, &p(MULTILINE_KEY), snap(false, true, false));
+    let opened = app.dialog.clone();
+    assert!(matches!(opened, Some(Dialog::MultiLine { .. })));
+
+    // 변경이 있든 없든, 반영하지 않은 입력이 있든 없든 닫지 않고 창을 지킨다.
+    for uncommitted in [false, true] {
+        let decision = app.gate_request(GateRequest::Close, snap(false, true, uncommitted));
+        assert_ne!(decision, GateDecision::CloseNow);
+        assert_ne!(decision, GateDecision::AskConfirm);
+        assert_eq!(app.dialog, opened);
+        assert_eq!(
+            app.take_toast().as_deref(),
+            Some(app.cat().ui("close_finish_multiline_first"))
+        );
+
+        assert_ne!(app.request_close(uncommitted), CloseDecision::CloseNow);
+        assert_eq!(app.dialog, opened);
+        assert_eq!(app.pending_count(), 1);
+        assert_eq!(
+            app.take_toast().as_deref(),
+            Some(app.cat().ui("close_finish_multiline_first"))
+        );
+    }
+    assert_eq!(
+        Catalog::get(Lang::Ko).ui("close_finish_multiline_first"),
+        "여러 줄 편집 창을 먼저 확인하거나 취소하세요"
+    );
 }

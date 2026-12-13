@@ -70,6 +70,8 @@ impl RestoreView {
 pub enum CloseDecision {
     CloseNow,
     AskConfirm,
+    /// 여러 줄 편집 창이 열려 있어 닫지 않는다. 그 창을 덮어쓰지 않고 안내만 띄운다.
+    FinishMultiLine,
 }
 
 /// 저장하지 않은 변경이 있으면 닫기 전에 묻는다.
@@ -140,6 +142,8 @@ pub enum GateDecision {
     RefuseComposing,
     /// 입력 형식이 틀려 열지 않는다. 입력 오류 문구가 남아 있다.
     RefuseInvalid,
+    /// 여러 줄 편집 창이 열려 있어 창을 닫지 않는다. 창의 입력을 지키기 위해서다.
+    RefuseMultiLine,
     CloseNow,
     AskConfirm,
 }
@@ -394,6 +398,11 @@ impl AppState {
     }
 
     pub fn gate_request(&mut self, request: GateRequest, snapshot: EditorSnapshot) -> GateDecision {
+        // 여러 줄 창의 입력은 편집기 스냅샷에 들어 있지 않다. 창이 열려 있으면 닫지 않는다.
+        if request == GateRequest::Close && self.multiline_open() {
+            self.toast = Some(self.cat().ui("close_finish_multiline_first").to_string());
+            return GateDecision::RefuseMultiLine;
+        }
         let decision = gate(request, snapshot, self.pending_count());
         if decision == GateDecision::RefuseComposing {
             self.toast = Some(self.cat().ui("finish_input_first").to_string());
@@ -945,6 +954,11 @@ impl AppState {
     /// 창 닫기 요청. 변경이 남아 있거나 아직 반영하지 않은 입력(`uncommitted`)이 있으면
     /// 확인 대화상자를 띄운다.
     pub fn request_close(&mut self, uncommitted: bool) -> CloseDecision {
+        // 확인 대화상자로 여러 줄 창을 덮어쓰면 창의 입력이 사라진다.
+        if self.multiline_open() {
+            self.toast = Some(self.cat().ui("close_finish_multiline_first").to_string());
+            return CloseDecision::FinishMultiLine;
+        }
         let decision = if uncommitted {
             CloseDecision::AskConfirm
         } else {
@@ -955,6 +969,10 @@ impl AppState {
             self.dialog = Some(Dialog::CloseConfirm);
         }
         decision
+    }
+
+    fn multiline_open(&self) -> bool {
+        matches!(self.dialog, Some(Dialog::MultiLine { .. }))
     }
 
     /// 닫기 확인 대화상자 본문.

@@ -55,6 +55,7 @@ close_confirm_pending = "저장하지 않은 변경 {pending}건이 있습니다
 close_confirm_uncommitted_only = "아직 반영하지 않은 입력이 있습니다. 저장하지 않고 닫으면 입력 내용을 잃습니다."
 close_confirm_uncommitted_suffix = " 아직 반영하지 않은 입력도 함께 사라집니다."
 finish_input_first = "입력을 마친 뒤 다시 시도하세요."
+close_finish_multiline_first = "여러 줄 편집 창을 먼저 확인하거나 취소하세요"
 applied_after_dialog = "대화상자를 닫은 뒤 반영됩니다."
 config_file_line = "설정 파일: {path}"
 backups_folder_missing = "백업 폴더가 아직 없습니다: {dir}. 앱이 파일을 열거나 저장하면 만들어집니다."

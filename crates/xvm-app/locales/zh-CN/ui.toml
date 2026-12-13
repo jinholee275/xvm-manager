@@ -55,6 +55,7 @@ close_confirm_pending = "有 {pending} 项未保存的更改。不保存就关�
 close_confirm_uncommitted_only = "有尚未应用的输入。不保存就关闭会丢失这些输入。"
 close_confirm_uncommitted_suffix = "尚未应用的输入也会丢失。"
 finish_input_first = "请完成输入后重试。"
+close_finish_multiline_first = "请先在多行编辑窗口中确认或取消。"
 applied_after_dialog = "关闭对话框后会应用更改。"
 config_file_line = "配置文件：{path}"
 backups_folder_missing = "备份文件夹尚不存在：{dir}。应用打开或保存文件时会创建此文件夹。"

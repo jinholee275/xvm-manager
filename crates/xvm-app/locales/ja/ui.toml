@@ -55,6 +55,7 @@ close_confirm_pending = "保存していない変更が {pending} 件ありま�
 close_confirm_uncommitted_only = "まだ反映されていない入力があります。保存せずに閉じると、入力内容が失われます。"
 close_confirm_uncommitted_suffix = "まだ反映されていない入力も失われます。"
 finish_input_first = "入力を完了してから、もう一度お試しください。"
+close_finish_multiline_first = "先に複数行の編集ウィンドウで確定またはキャンセルしてください。"
 applied_after_dialog = "ダイアログを閉じると反映されます。"
 config_file_line = "設定ファイル: {path}"
 backups_folder_missing = "バックアップフォルダーがまだありません: {dir}。アプリがファイルを開くか保存すると作成されます。"

@@ -55,6 +55,7 @@ close_confirm_pending = "Unsaved changes: {pending}. Closing without saving will
 close_confirm_uncommitted_only = "Some input has not been applied yet. Closing without saving will discard it."
 close_confirm_uncommitted_suffix = " Unapplied input will also be lost."
 finish_input_first = "Finish entering the text, then try again."
+close_finish_multiline_first = "Confirm or cancel the multi-line editor first."
 applied_after_dialog = "The change will be applied after you close the dialog."
 config_file_line = "Config file: {path}"
 backups_folder_missing = "The backup folder does not exist yet: {dir}. It will be created when the app opens or saves a file."
