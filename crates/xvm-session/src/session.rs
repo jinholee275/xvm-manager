@@ -7,8 +7,8 @@ use std::sync::OnceLock;
 
 use xc_core::{
     Descriptions, Document, Edit, Location, NewValue, NodePath, ParseError, Scalar, Seg, Semantic,
-    Span, Value, ValueType, Workspace, apply_edits, classify, encode_value, extract,
-    member_removal, parse, ref_insert_point,
+    Span, Value, ValueType, Workspace, apply_edits, classify, element_duplicate, element_removal,
+    encode_value, extract, member_removal, parse, ref_insert_point,
 };
 use xvm_store::{
     BackupStore, BootFileProblem, Fingerprint, StoreError, XvmRoot, active_profile,
@@ -68,11 +68,22 @@ pub(crate) struct PendingInsert {
 enum ChangeTarget {
     Replace(Span),
     Remove(Edit),
+    Element {
+        array: NodePath,
+        op: ElementOp,
+        edit: Edit,
+    },
     Insert {
         object: NodePath,
         key: String,
         seq: u64,
     },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ElementOp {
+    Remove(usize),
+    Duplicate(usize),
 }
 
 /// undo/redo 단위. `None`은 pending 편집이 없음(원본 그대로)을 뜻한다.
@@ -99,6 +110,7 @@ pub struct Session {
     pub(crate) pending: BTreeMap<(String, Span), PendingEdit>,
     pub(crate) inserts: BTreeMap<(String, NodePath), PendingInsert>,
     pub(crate) removals: BTreeMap<(String, NodePath), Edit>,
+    pub(crate) elements: BTreeMap<(String, NodePath), (ElementOp, Edit)>,
     next_insert_seq: u64,
     pub(crate) undo: Vec<Change>,
     pub(crate) redo: Vec<Change>,
@@ -197,6 +209,7 @@ impl Session {
             pending: BTreeMap::new(),
             inserts: BTreeMap::new(),
             removals: BTreeMap::new(),
+            elements: BTreeMap::new(),
             next_insert_seq: 0,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -212,6 +225,7 @@ impl Session {
         self.pending.clear();
         self.inserts.clear();
         self.removals.clear();
+        self.elements.clear();
         self.next_insert_seq = 0;
         self.undo.clear();
         self.redo.clear();
@@ -276,7 +290,7 @@ impl Session {
             .as_ref()
     }
 
-    /// 참조 해석에 매크로 풀기, 덮어쓰기, 상속 되돌리기를 반영한 문서를 만든다.
+    /// 참조 해석에 구조 변경, 매크로 풀기, 덮어쓰기 및 상속 되돌리기를 반영한다.
     fn build_preview(&self) -> Option<(Workspace, Semantic)> {
         let mut edits = BTreeMap::<&str, Vec<Edit>>::new();
         for ((file, span), pending) in &self.pending {
@@ -299,6 +313,9 @@ impl Session {
             edits.entry(file).or_default();
         }
         for ((file, _), edit) in &self.removals {
+            edits.entry(file).or_default().push(edit.clone());
+        }
+        for ((file, _), (_, edit)) in &self.elements {
             edits.entry(file).or_default().push(edit.clone());
         }
         let mut workspace = Cow::Borrowed(&self.workspace);
@@ -341,6 +358,7 @@ impl Session {
             || !matches!(node.value, Value::Macro(_))
             || self.pending.contains_key(&(file.to_string(), span))
             || self.is_within_reverted(file, path)
+            || self.is_within_pending_array(file, path)
         {
             return Err(not_editable());
         }
@@ -492,6 +510,11 @@ impl Session {
         key: &str,
         path: &NodePath,
     ) -> Option<Edit> {
+        if self.elements.keys().any(|(name, array)| {
+            name == file && (array.is_prefix_of(path) || path.is_prefix_of(array))
+        }) {
+            return None;
+        }
         let doc = self.workspace.docs.get(file)?;
         let Value::Object(members) = &doc.get(object)?.value else {
             return None;
@@ -551,14 +574,122 @@ impl Session {
 
     /// 같은 객체의 삽입과 삭제는 같은 쉼표를 건드릴 수 있다.
     pub fn blocks_override_at(&self, file: &str, object: &NodePath) -> bool {
-        self.removals.keys().any(|(name, path)| {
-            name == file
-                && (path.is_prefix_of(object)
-                    || path
-                        .0
-                        .split_last()
-                        .is_some_and(|(_, parent)| parent == object.0))
-        })
+        self.is_within_pending_array(file, object)
+            || self.removals.keys().any(|(name, path)| {
+                name == file
+                    && (path.is_prefix_of(object)
+                        || path
+                            .0
+                            .split_last()
+                            .is_some_and(|(_, parent)| parent == object.0))
+            })
+    }
+
+    pub fn remove_element(
+        &mut self,
+        file: &str,
+        array: &NodePath,
+        index: usize,
+    ) -> Result<(), SessionError> {
+        self.edit_element(file, array, ElementOp::Remove(index))
+    }
+
+    pub fn duplicate_element(
+        &mut self,
+        file: &str,
+        array: &NodePath,
+        index: usize,
+    ) -> Result<(), SessionError> {
+        self.edit_element(file, array, ElementOp::Duplicate(index))
+    }
+
+    /// 이 배열 자체에 구조 변경이 보류되어 있는지 확인한다.
+    pub fn array_pending(&self, file: &str, array: &NodePath) -> bool {
+        self.elements
+            .contains_key(&(file.to_owned(), array.clone()))
+    }
+
+    pub fn has_pending_array(&self, file: &str) -> bool {
+        self.elements.keys().any(|(name, _)| name == file)
+    }
+
+    /// 배열 머리와 그 아래의 미리보기 경로를 구분한다.
+    pub fn is_within_pending_array(&self, file: &str, path: &NodePath) -> bool {
+        self.elements
+            .keys()
+            .any(|(name, array)| name == file && array.is_prefix_of(path))
+    }
+
+    fn edit_element(
+        &mut self,
+        file: &str,
+        array: &NodePath,
+        op: ElementOp,
+    ) -> Result<(), SessionError> {
+        let index = match op {
+            ElementOp::Remove(index) | ElementOp::Duplicate(index) => index,
+        };
+        let path = array.child(Seg::Index(index));
+        let not_editable = || {
+            SessionError::NotEditable(Location {
+                file: file.to_owned(),
+                path: path.clone(),
+            })
+        };
+        let overlaps = |other: &NodePath| array.is_prefix_of(other) || other.is_prefix_of(array);
+        if self
+            .elements
+            .keys()
+            .chain(self.removals.keys())
+            .chain(self.inserts.keys())
+            .any(|(name, other)| name == file && overlaps(other))
+            || self
+                .pending
+                .iter()
+                .any(|((name, _), edit)| name == file && overlaps(&edit.path))
+        {
+            return Err(not_editable());
+        }
+        let doc = self.workspace.docs.get(file).ok_or_else(not_editable)?;
+        let edit = match op {
+            ElementOp::Remove(index) => element_removal(doc, array, index),
+            ElementOp::Duplicate(index) => element_duplicate(doc, array, index),
+        }
+        .ok_or_else(not_editable)?;
+        if Self::array_referenced(self.preview_semantic(), file, array, index) {
+            return Err(not_editable());
+        }
+        self.record_change(Change {
+            file: file.to_owned(),
+            target: ChangeTarget::Element {
+                array: array.clone(),
+                op,
+                edit,
+            },
+            path,
+            before: None,
+            after: Some(String::new()),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn array_referenced(
+        semantic: &Semantic,
+        file: &str,
+        array: &NodePath,
+        index: usize,
+    ) -> bool {
+        let location = Location {
+            file: file.to_owned(),
+            path: array.clone(),
+        };
+        semantic.array_elements_referenced(&location, index)
+            || semantic.usages(&location) > 0
+            || semantic.edges.iter().any(|edge| {
+                edge.to.file == file
+                    && matches!(edge.to.path.0.strip_prefix(array.0.as_slice()),
+                        Some([Seg::Index(i), ..]) if *i >= index)
+            })
     }
 
     /// `file`의 `path` 값을 보류한다. 덮어쓴 키도 저장 전까지 여기서 편집한다.
@@ -568,6 +699,12 @@ impl Session {
         path: &NodePath,
         new: NewValue,
     ) -> Result<(), SessionError> {
+        if self.is_within_pending_array(file, path) {
+            return Err(SessionError::NotEditable(Location {
+                file: file.to_owned(),
+                path: path.clone(),
+            }));
+        }
         if let Some(insert) = self.inserts.get(&(file.to_owned(), path.clone())) {
             let text = encode_value(&insert.text, &new)?;
             if text != insert.text {
@@ -638,6 +775,14 @@ impl Session {
     fn apply(&mut self, change: &Change, text: &Option<String>) {
         self.invalidate_preview();
         match &change.target {
+            ChangeTarget::Element { array, op, edit } => {
+                let address = (change.file.clone(), array.clone());
+                if text.is_some() {
+                    self.elements.insert(address, (*op, edit.clone()));
+                } else {
+                    self.elements.remove(&address);
+                }
+            }
             ChangeTarget::Remove(edit) => {
                 let address = (change.file.clone(), change.path.clone());
                 if text.is_some() {
@@ -722,7 +867,7 @@ impl Session {
     }
 
     pub fn pending_count(&self) -> usize {
-        self.pending.len() + self.inserts.len() + self.removals.len()
+        self.pending.len() + self.inserts.len() + self.removals.len() + self.elements.len()
     }
 
     /// pending 편집이 하나라도 있는 파일 이름.
@@ -732,6 +877,7 @@ impl Session {
             .map(|(file, _)| file)
             .chain(self.inserts.keys().map(|(file, _)| file))
             .chain(self.removals.keys().map(|(file, _)| file))
+            .chain(self.elements.keys().map(|(file, _)| file))
             .cloned()
             .collect()
     }
@@ -806,6 +952,28 @@ impl Session {
                 path: path.clone(),
                 old_text: doc.text(node.span).to_owned(),
                 new_text: String::new(),
+            };
+            changes.push((file, node.span.start, 0, change));
+        }
+        for ((file, array), (op, edit)) in &self.elements {
+            let Some(doc) = self.workspace.docs.get(file) else {
+                continue;
+            };
+            let Some(node) = doc.get(&edit.path) else {
+                continue;
+            };
+            let text = doc.text(node.span).to_owned();
+            let change = match *op {
+                ElementOp::Remove(_) => ValueChange {
+                    path: edit.path.clone(),
+                    old_text: text,
+                    new_text: String::new(),
+                },
+                ElementOp::Duplicate(index) => ValueChange {
+                    path: array.child(Seg::Index(index + 1)),
+                    old_text: String::new(),
+                    new_text: text,
+                },
             };
             changes.push((file, node.span.start, 0, change));
         }

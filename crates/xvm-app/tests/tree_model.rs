@@ -1263,3 +1263,48 @@ fn inherited_order_matches_after_save() {
     assert_eq!(paths(&session), before);
     assert_eq!(before, [p("y.first"), p("y.value")]);
 }
+
+const ARRAY_FILE: &str = "array.xc";
+
+fn open_array() -> (TempDir, Session, TreeState) {
+    let (tmp, session) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(ARRAY_FILE),
+            r#"{"a": [1, {"k": 2}, [3]], "b": 4}"#,
+        )
+        .unwrap();
+    });
+    let mut state = TreeState::default();
+    state.toggle(&p("a"));
+    (tmp, session, state)
+}
+
+#[test]
+fn element_rows_have_duplicate_and_remove() {
+    let (_tmp, session, state) = open_array();
+    let rows = rows_of(&session, ARRAY_FILE, &state, None);
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.element_editable)
+            .map(|row| row.path.to_string())
+            .collect::<Vec<_>>(),
+        ["a[0]", "a[1]", "a[2]"]
+    );
+}
+
+#[test]
+fn pending_array_rows_are_read_only_preview() {
+    let (_tmp, mut session, state) = open_array();
+    let before = rows_of(&session, ARRAY_FILE, &state, None);
+    session.duplicate_element(ARRAY_FILE, &p("a"), 0).unwrap();
+    let after = rows_of(&session, ARRAY_FILE, &state, None);
+    assert_eq!(after.len(), before.len() + 1);
+    assert!(find(&after, &p("a")).array_pending);
+    assert_eq!(
+        Catalog::get(Lang::Ko).ui("array_pending"),
+        "배열 구조 변경(저장 전) · 저장한 뒤 항목 값을 편집할 수 있습니다."
+    );
+    let item = p("a").child(xc_core::Seg::Index(1));
+    assert!(matches!(&find(&after, &item).kind, RowKind::ReadOnly { text, .. } if text == "1"));
+    assert!(!after.iter().any(|row| row.element_editable));
+}

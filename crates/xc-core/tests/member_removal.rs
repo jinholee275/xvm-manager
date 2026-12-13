@@ -89,6 +89,7 @@ fn verify_allows_member_removal() {
         detached: &[],
         inserted: &[],
         removed: &[NodePath::from_dotted("k")],
+        duplicated: &[],
     };
     assert!(verify_with(&doc, &edits, &allow, r#"{"b":2}"#).is_ok());
     assert!(verify_with(&doc, &edits, &allow, r#"{"b":3}"#).is_err());

@@ -532,6 +532,43 @@ impl AppState {
         }
     }
 
+    pub fn request_remove_element(
+        &mut self,
+        file: &str,
+        array: &NodePath,
+        index: usize,
+        snapshot: EditorSnapshot,
+    ) {
+        self.request_element_edit(file, array, index, snapshot, Session::remove_element);
+    }
+
+    pub fn request_duplicate_element(
+        &mut self,
+        file: &str,
+        array: &NodePath,
+        index: usize,
+        snapshot: EditorSnapshot,
+    ) {
+        self.request_element_edit(file, array, index, snapshot, Session::duplicate_element);
+    }
+
+    fn request_element_edit(
+        &mut self,
+        file: &str,
+        array: &NodePath,
+        index: usize,
+        snapshot: EditorSnapshot,
+        edit: fn(&mut Session, &str, &NodePath, usize) -> Result<(), SessionError>,
+    ) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+            && let Some(session) = &mut self.session
+            && let Err(error) = edit(session, file, array, index)
+        {
+            self.toast = Some(messages::element_edit_error(self.cat(), &error));
+        }
+    }
+
     pub fn open_multiline(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
         if self.dialog.is_some()
             || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
@@ -552,6 +589,9 @@ impl AppState {
 
     fn editable_type(&self, file: &str, path: &NodePath) -> Option<ValueType> {
         let session = self.session.as_ref()?;
+        if session.is_within_pending_array(file, path) {
+            return None;
+        }
         let workspace = session.workspace();
         if session.is_detached(file, path) || session.is_overridden(file, path) {
             let location = Location {

@@ -2386,3 +2386,16 @@ fn diff_dialog_shows_removed() {
         [(file.into(), vec!["child.k: 5 → (삭제)".to_string()])]
     );
 }
+
+#[test]
+fn element_edit_failure_shows_message() {
+    let file = "array.xc";
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(src.join("default").join(file), r#"{"a": [1]}"#).unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    app.request_remove_element(file, &p("a"), 9, snap(false, true, false));
+    let toast = app.toast.as_deref().unwrap();
+    assert!(toast.contains("배열 항목을 바꿀 수 없습니다."));
+    assert!(toast.contains("원본 파일은 변경되지 않았습니다"));
+}

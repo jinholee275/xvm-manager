@@ -15,7 +15,7 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme, Disableable, Sizable, h_flex, v_flex};
-use xc_core::{Location, NodePath};
+use xc_core::{Location, NodePath, Seg};
 use xvm_app::messages;
 
 use xvm_app::row_text::{
@@ -261,8 +261,11 @@ impl MainView {
         };
         let help = row.help.as_deref();
         let original = row.description.as_deref();
-        let second_line = detached_from
-            .as_deref()
+        let array_pending = row
+            .array_pending
+            .then(|| self.state.cat().ui("array_pending"));
+        let second_line = array_pending
+            .or(detached_from.as_deref())
             .or(overridden.as_deref())
             .or(reverted.as_deref())
             .or(help)
@@ -282,6 +285,7 @@ impl MainView {
             .hover(move |s| s.bg(hover_bg));
         if second_line.is_some() {
             let tooltip = [
+                array_pending,
                 detached_from.as_deref(),
                 overridden.as_deref(),
                 reverted.as_deref(),
@@ -327,12 +331,14 @@ impl MainView {
                 };
                 let chevron = if *expanded { "▾" } else { "▸" };
                 let path = row.path.clone();
-                base = base
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.state.toggle(&path);
-                        this.after_change(window, cx);
-                    }));
+                if !path.0.is_empty() {
+                    base =
+                        base.cursor_pointer()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.state.toggle(&path);
+                                this.after_change(window, cx);
+                            }));
+                }
                 line.child(label(format!("{chevron} {}", row.label))).child(
                     div()
                         .w(px(EDITOR_WIDTH))
@@ -375,6 +381,13 @@ impl MainView {
                     .flex_none()
                     .text_color(muted)
                     .child(NULL_TEXT),
+            ),
+            RowKind::ReadOnly { text } => line.child(label(row.label.clone())).child(
+                div()
+                    .w(px(EDITOR_WIDTH))
+                    .truncate()
+                    .text_color(muted)
+                    .child(first_line(text)),
             ),
             RowKind::Macro {
                 target,
@@ -527,9 +540,40 @@ impl MainView {
         } else {
             None
         };
-        base.child(line.children(revert))
-            .children(description)
-            .into_any_element()
+        let mut line = line.children(revert);
+        if row.element_editable
+            && let Some((Seg::Index(index), parent)) = row.path.0.split_last()
+        {
+            let index = *index;
+            for (key, duplicate) in [
+                ("button_duplicate_element", true),
+                ("button_remove_element", false),
+            ] {
+                let file = file.to_owned();
+                let array = NodePath(parent.to_vec());
+                line = line.child(
+                    Button::new(ElementId::NamedInteger(key.into(), ix as u64))
+                        .xsmall()
+                        .label(self.state.cat().ui(key))
+                        .disabled(self.state.dialog.is_some())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            if this.state.dialog.is_none() {
+                                let snapshot = this.commit_before_dialog(window, cx);
+                                if duplicate {
+                                    this.state
+                                        .request_duplicate_element(&file, &array, index, snapshot);
+                                } else {
+                                    this.state
+                                        .request_remove_element(&file, &array, index, snapshot);
+                                }
+                                this.after_change(window, cx);
+                            }
+                        })),
+                );
+            }
+        }
+        base.child(line).children(description).into_any_element()
     }
 }
 
