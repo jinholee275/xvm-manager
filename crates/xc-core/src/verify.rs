@@ -235,6 +235,10 @@ fn check_insertions(
 
         // 중괄호를 붙여 삽입한 멤버를 파싱하고 여는 중괄호로 인해 밀린 위치를 보정한다.
         let (members_text, fragment_offset) = if point.after_line_comment {
+            // 주석 뒤 삽입은 원본 줄의 줄바꿈과 들여쓰기로 시작해야 한다.
+            if !edit.new_text.starts_with(point.sep.as_str()) {
+                return Err(mismatch());
+            }
             (edit.new_text.strip_suffix(',').ok_or_else(mismatch)?, 1)
         } else {
             (edit.new_text.strip_prefix(',').ok_or_else(mismatch)?, 0)
@@ -378,6 +382,20 @@ mod tests {
             new_doc.src,
             r#"{"x":{"$ref":{"path":"def.a"}, "alpha": 50,"b":1},"n":42}"#
         );
+    }
+
+    #[test]
+    fn verify_rejects_insert_after_line_comment_with_other_line_ending() {
+        let src = "{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"b\": 1\n}";
+        let doc = parse(src).unwrap();
+        let offset = src.find(" // note").unwrap() + " // note".len();
+        let edits = [insert_edit("a", offset, "\r  \"a\": 1,")];
+        let allow = VerifyAllow {
+            detached: &[],
+            inserted: std::slice::from_ref(&edits[0].path),
+        };
+        let new_src = apply_edits(src, &edits).unwrap();
+        assert!(verify_with(&doc, &edits, &allow, &new_src).is_err());
     }
 
     #[test]

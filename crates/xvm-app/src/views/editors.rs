@@ -89,18 +89,26 @@ pub(crate) fn should_sync_input(
     model_changed && !composing && (!focused || force)
 }
 
+/// 조합 중이라 모델 값으로 맞추지 못한 입력창이 있으면 강제 동기화를 다음 렌더로 미룬다.
+pub(crate) fn keep_force_sync(model_changed: bool, composing: bool) -> bool {
+    model_changed && composing
+}
+
 impl InputEditor {
+    /// 모델 값으로 맞춘다. 조합 중이라 맞추지 못했으면 true를 돌려준다.
     fn sync_model(
         &mut self,
         display: &str,
         force: bool,
         window: &mut Window,
         cx: &mut Context<MainView>,
-    ) {
+    ) -> bool {
+        let model_changed = self.model != display;
+        let composing = self.state.read(cx).is_composing();
         if should_sync_input(
-            self.model != display,
+            model_changed,
             self.state.focus_handle(cx).is_focused(window),
-            self.state.read(cx).is_composing(),
+            composing,
             force,
         ) {
             let value = display.to_string();
@@ -109,6 +117,7 @@ impl InputEditor {
             self.model = display.to_string();
             self.buffer = self.state.read(cx).value();
         }
+        keep_force_sync(model_changed, composing)
     }
 }
 
@@ -131,18 +140,21 @@ pub struct Editors {
 
 impl MainView {
     /// 가상 목록이 행을 측정하기 전에 이미 만들어진 입력창을 한 번 맞춘다.
+    /// 조합 중이라 맞추지 못한 입력창이 남았으면 true를 돌려준다.
     pub(super) fn sync_inputs_after_history(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
+        let mut pending = false;
         for ((file, path), editor) in &mut self.editors.map {
             if let Editor::Input(input) = editor
                 && let Some(display) = self.state.current_display(file, path)
             {
-                input.sync_model(&display, true, window, cx);
+                pending |= input.sync_model(&display, true, window, cx);
             }
         }
+        pending
     }
 
     /// Editable 행의 편집기를 그린다.
@@ -347,7 +359,7 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
         if let Some(Editor::Input(ed)) = self.editors.map.get_mut(key) {
-            ed.sync_model(display, false, window, cx);
+            let _ = ed.sync_model(display, false, window, cx);
             return ed.state.clone();
         }
         let initial = display.to_string();
@@ -759,6 +771,13 @@ mod tests {
     #[test]
     fn force_sync_when_focused() {
         assert!(should_sync_input(true, true, false, true));
+    }
+
+    #[test]
+    fn force_sync_kept_while_composing_changed_input() {
+        assert!(super::keep_force_sync(true, true));
+        assert!(!super::keep_force_sync(true, false));
+        assert!(!super::keep_force_sync(false, true));
     }
 
     #[test]

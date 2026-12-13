@@ -488,8 +488,8 @@ impl Render for MainView {
             return self.render_error(cx);
         }
         if self.force_sync_inputs {
-            self.sync_inputs_after_history(window, cx);
-            self.force_sync_inputs = false;
+            // 조합 중이던 입력창은 조합이 끝난 뒤 렌더에서 다시 맞춘다.
+            self.force_sync_inputs = self.sync_inputs_after_history(window, cx);
         }
         self.refresh_tree();
         let tree = self.render_tree(cx);
