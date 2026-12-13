@@ -307,7 +307,7 @@ impl Filter {
         };
         for (path, node) in doc.walk() {
             if has_ref(node) {
-                for (key, source) in inherited_sources(workspace, &file.name, &path) {
+                for (key, source) in inherited_sources(session, workspace, &file.name, &path) {
                     let inherited_path = path.child(Seg::Key(key));
                     let overridden = session.is_overridden(&file.name, &inherited_path);
                     let matches_value = || {
@@ -385,6 +385,14 @@ impl Builder<'_> {
         Location {
             file: self.file.to_string(),
             path: path.clone(),
+        }
+    }
+
+    fn row_usages(&self, path: &NodePath, kind: &RowKind) -> usize {
+        if matches!(kind, RowKind::Editable { .. }) {
+            self.semantic.usages(&self.loc(path))
+        } else {
+            0
         }
     }
 
@@ -482,11 +490,7 @@ impl Builder<'_> {
                 }
             }
         };
-        let usages = if matches!(kind, RowKind::Editable { .. }) {
-            self.semantic.usages(&self.loc(&path))
-        } else {
-            0
-        };
+        let usages = self.row_usages(&path, &kind);
         let choices = row_choices(self.file, &path, &kind);
         out.push(Row {
             help: self.help.text(&path),
@@ -580,17 +584,18 @@ impl Builder<'_> {
         out: &mut Vec<Row>,
     ) {
         let can_insert = ref_insert_point(self.doc, obj).is_some();
-        for (key, source) in inherited_sources(self.workspace, self.file, obj) {
+        for (key, source) in inherited_sources(self.session, self.workspace, self.file, obj) {
             let path = obj.child(Seg::Key(key.clone()));
             if filter.is_some_and(|filter| !filter.visible(&path)) {
                 continue;
             }
-            let original = self.session.workspace();
-            let ty = original
+            let ty = self
+                .workspace
                 .docs
                 .get(&source.file)
                 .and_then(|doc| doc.get(&source.path))
-                .and_then(|node| scalar_type(original, &source, node));
+                .filter(|_| !self.session.is_detached(&source.file, &source.path))
+                .and_then(|node| scalar_type(self.workspace, &source, node));
             let description = source_comment(&self.files, &source).map(str::to_owned);
             let kind = if let Some(ty) = ty
                 && self.session.is_overridden(self.file, &path)
@@ -617,7 +622,8 @@ impl Builder<'_> {
                     overridable: can_insert && ty.is_some(),
                 }
             };
-            let choices = row_choices(&source.file, &source.path, &kind);
+            let usages = self.row_usages(&path, &kind);
+            let choices = row_choices(self.file, &path, &kind);
             out.push(Row {
                 help: self.help.text(&path),
                 path,
@@ -625,7 +631,7 @@ impl Builder<'_> {
                 label: key,
                 description,
                 kind,
-                usages: 0,
+                usages,
                 choices,
             });
         }
@@ -687,17 +693,30 @@ fn inherited_value(
 }
 
 fn inherited_sources(
+    session: &Session,
     workspace: &Workspace,
     file: &str,
     object: &NodePath,
 ) -> impl Iterator<Item = (String, Location)> {
-    workspace
-        .inherited(&Location {
-            file: file.to_owned(),
-            path: object.clone(),
-        })
-        .into_iter()
-        .map(inherited_source)
+    let at = Location {
+        file: file.to_owned(),
+        path: object.clone(),
+    };
+    let mut inherited = workspace.inherited(&at);
+    let original = session.workspace();
+    if !std::ptr::eq(workspace, original) {
+        let overridden = |entry: &xc_core::Inherited| {
+            session.is_overridden(file, &object.child(Seg::Key(entry.key.clone())))
+        };
+        // 덮어쓴 키는 미리보기에서 로컬 키다. 원본 목록에서 출처와 표시 순서를 복원한다.
+        inherited.retain(|entry| !overridden(entry));
+        for (index, entry) in original.inherited(&at).into_iter().enumerate() {
+            if overridden(&entry) {
+                inherited.insert(index.min(inherited.len()), entry);
+            }
+        }
+    }
+    inherited.into_iter().map(inherited_source)
 }
 
 fn inherited_source(inherited: xc_core::Inherited) -> (String, Location) {

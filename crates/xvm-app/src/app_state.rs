@@ -215,6 +215,51 @@ struct SidebarMatches {
     by_file: HashMap<String, bool>,
 }
 
+impl SidebarMatches {
+    fn update(&mut self, scope: (Lang, u64, u64), query: &str) {
+        if self.scope != scope || !query.contains(&self.query) {
+            self.by_file.clear();
+        } else if self.query != query {
+            self.by_file.retain(|_, matched| !*matched);
+        }
+        self.scope = scope;
+        query.clone_into(&mut self.query);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_cache_reuses_only_when_narrowing() {
+        let scope = (Lang::Ko, 1, 2);
+        let matches = HashMap::from([("miss.xc".to_owned(), false), ("hit.xc".to_owned(), true)]);
+        let mut cache = SidebarMatches {
+            query: "hang".into(),
+            scope,
+            by_file: matches.clone(),
+        };
+        cache.update(scope, "hanga");
+        assert_eq!(
+            cache.by_file,
+            HashMap::from([("miss.xc".to_owned(), false)])
+        );
+
+        for (query, next_scope) in [
+            ("hang", scope),
+            ("", scope),
+            ("garage", scope),
+            ("hangar", (Lang::Ko, 1, 3)),
+        ] {
+            cache.update(scope, "hanga");
+            cache.by_file = matches.clone();
+            cache.update(next_scope, query);
+            assert!(cache.by_file.is_empty());
+        }
+    }
+}
+
 pub struct AppState {
     pub session: Option<Session>,
     /// 세션을 열지 못한 원인. 이때 `session`은 `None`이다. 문구는 `open_error_message`가
@@ -550,6 +595,7 @@ impl AppState {
     pub fn sidebar_entries(&mut self) -> Vec<FileEntry> {
         let mut entries = self.file_entries();
         if self.filter.is_empty() {
+            self.sidebar_matches.update(self.sidebar_matches.scope, "");
             return entries;
         }
         self.sync_help_scope();
@@ -558,12 +604,8 @@ impl AppState {
         };
         let scope = (self.lang, self.view_generation, session.revision());
         let cache = &mut self.sidebar_matches;
-        if cache.scope != scope || cache.query != self.filter {
-            cache.query.clone_from(&self.filter);
-            cache.scope = scope;
-            cache.by_file.clear();
-        }
         let query = self.filter.to_lowercase();
+        cache.update(scope, &query);
         let selected = self.selected_file.as_deref();
         let cat = Catalog::get(self.lang);
         let descriptions = Descriptions::get(self.lang);

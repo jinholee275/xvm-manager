@@ -41,9 +41,16 @@ pub fn ref_insert_point(doc: &Document, object: &NodePath) -> Option<InsertPoint
                 .is_some_and(|tail| tail.trim_start_matches([' ', '\t']).starts_with("//"))
         {
             let indent_len = line_prefix.len() - line_prefix.trim_start_matches([' ', '\t']).len();
+            let indent = members
+                .get(index + 1)
+                .filter(|_| indent_len != line_prefix.len())
+                .and_then(|next| doc.src.get(offset + lf + 1..next.key_span.start))
+                .and_then(|before_next_key| before_next_key.rsplit('\n').next())
+                .filter(|prefix| prefix.trim_start_matches([' ', '\t']).is_empty())
+                .unwrap_or(&line_prefix[..indent_len]);
             return Some(InsertPoint {
                 offset: offset + line.len(),
-                sep: format!("{line_ending}{}", &line_prefix[..indent_len]),
+                sep: format!("{line_ending}{indent}"),
                 after_line_comment: true,
             });
         }
@@ -143,6 +150,35 @@ mod tests {
             src.find(" // note").unwrap() + " // note".len()
         );
         assert!(point.after_line_comment);
+    }
+
+    #[test]
+    fn insert_point_same_line_ref_uses_next_member_indent() {
+        let src =
+            "{\r\n  \"x\": { \"$ref\": { \"path\": \"def.a\" }, // c\r\n    \"b\": 1\r\n  }\r\n}";
+        let doc = parse(src).unwrap();
+        let point = ref_insert_point(&doc, &NodePath::from_dotted("x")).unwrap();
+        assert_eq!(point.sep, "\r\n    ");
+        assert!(point.after_line_comment);
+
+        let mut edited = src.to_owned();
+        edited.insert_str(point.offset, &insertion_text(&point, &[("k", "2")]));
+        assert!(
+            parse(&edited)
+                .unwrap()
+                .get(&NodePath::from_dotted("x.k"))
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn insert_point_same_line_ref_next_member_same_line() {
+        let src = "{\r\n  \"x\": { \"$ref\": { \"path\": \"def.a\" }, \"b\": 1 // c\r\n  }\r\n}";
+        let doc = parse(src).unwrap();
+        let point = ref_insert_point(&doc, &NodePath::from_dotted("x")).unwrap();
+        assert_eq!(point.sep, " ");
+        assert!(!point.after_line_comment);
+        assert_eq!(insertion_text(&point, &[("k", "2")]), ", \"k\": 2");
     }
 
     #[test]

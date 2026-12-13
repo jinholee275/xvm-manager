@@ -242,7 +242,7 @@ impl Session {
     }
 
     /// 객체별로 생성 순서대로 모은 키를 한 삽입으로 묶는다.
-    fn append_insert_edits(
+    pub(crate) fn append_insert_edits(
         &self,
         name: &str,
         doc: &Document,
