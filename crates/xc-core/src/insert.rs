@@ -2,11 +2,12 @@
 
 use crate::{Document, NodePath, Value, encode::escape};
 
-/// $ref 값 끝의 바이트 위치와 새 키 앞에 붙일 공백.
+/// 새 키를 끼워 넣을 바이트 위치와 키 앞에 붙일 공백.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InsertPoint {
     pub offset: usize,
     pub sep: String,
+    pub after_line_comment: bool,
 }
 
 /// 객체에 값이 객체인 $ref 멤버가 하나만 있으면 삽입 지점을 돌려준다.
@@ -28,6 +29,25 @@ pub fn ref_insert_point(doc: &Document, object: &NodePath) -> Option<InsertPoint
     let before_key = &doc.src[..member.key_span.start];
     let line_prefix = before_key.rsplit('\n').next().unwrap_or("");
     let line_prefix = line_prefix.strip_prefix('\u{feff}').unwrap_or(line_prefix);
+    let after_value = &doc.src[offset..];
+    if let Some(lf) = after_value.find('\n') {
+        let (line, line_ending) = after_value[..lf]
+            .strip_suffix('\r')
+            .map_or((&after_value[..lf], "\n"), |line| (line, "\r\n"));
+        let tail = line.trim_start_matches([' ', '\t']);
+        if !line.contains('\r')
+            && tail
+                .strip_prefix(',')
+                .is_some_and(|tail| tail.trim_start_matches([' ', '\t']).starts_with("//"))
+        {
+            let indent_len = line_prefix.len() - line_prefix.trim_start_matches([' ', '\t']).len();
+            return Some(InsertPoint {
+                offset: offset + line.len(),
+                sep: format!("{line_ending}{}", &line_prefix[..indent_len]),
+                after_line_comment: true,
+            });
+        }
+    }
     let sep = if line_prefix.bytes().all(|b| matches!(b, b' ' | b'\t'))
         && doc.src[member.key_span.end..next_token].contains('\n')
     {
@@ -41,18 +61,27 @@ pub fn ref_insert_point(doc: &Document, object: &NodePath) -> Option<InsertPoint
     } else {
         " ".to_string()
     };
-    Some(InsertPoint { offset, sep })
+    Some(InsertPoint {
+        offset,
+        sep,
+        after_line_comment: false,
+    })
 }
 
 /// 키를 JSON 문자열로 이스케이프하고 주어진 순서로 삽입할 원문을 만든다.
 pub fn insertion_text(point: &InsertPoint, entries: &[(&str, &str)]) -> String {
     let mut text = String::new();
     for (key, value) in entries {
-        text.push(',');
+        if !point.after_line_comment {
+            text.push(',');
+        }
         text.push_str(&point.sep);
         text.push_str(&escape(key));
         text.push_str(": ");
         text.push_str(value);
+        if point.after_line_comment {
+            text.push(',');
+        }
     }
     text
 }
@@ -105,11 +134,63 @@ mod tests {
             new_text: insertion_text(&point, &[("a", "1")]),
         };
         let new_src = apply_edits(src, &[edit]).unwrap();
-        // 알려진 한계: 기존 쉼표와 주석을 그대로 두면 주석은 새 키의 줄에 남는다.
         assert_eq!(
             new_src,
-            "{\n  \"$ref\": { \"path\":\"def.a\" },\n  \"a\": 1, // note\n  \"b\": 1\n}"
+            "{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"a\": 1,\n  \"b\": 1\n}"
         );
+        assert_eq!(
+            point.offset,
+            src.find(" // note").unwrap() + " // note".len()
+        );
+        assert!(point.after_line_comment);
+    }
+
+    #[test]
+    fn insert_after_line_comment_multiple_keys() {
+        let src = "{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"b\": 1\n}";
+        let point = ref_insert_point(&parse(src).unwrap(), &NodePath::default()).unwrap();
+        let mut new_src = src.to_string();
+        new_src.insert_str(
+            point.offset,
+            &insertion_text(&point, &[("a", "1"), ("c", "2")]),
+        );
+        assert_eq!(
+            new_src,
+            "{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"a\": 1,\n  \"c\": 2,\n  \"b\": 1\n}"
+        );
+    }
+
+    #[test]
+    fn insert_after_line_comment_crlf() {
+        let src = "{\r\n  \"$ref\": { \"path\":\"def.a\" }, // note\r\n  \"b\": 1\r\n}";
+        let point = ref_insert_point(&parse(src).unwrap(), &NodePath::default()).unwrap();
+        assert_eq!(insertion_text(&point, &[("a", "1")]), "\r\n  \"a\": 1,");
+        assert_eq!(point.offset, src.find("note\r").unwrap() + "note".len());
+        assert!(point.after_line_comment);
+    }
+
+    #[test]
+    fn insert_after_comma_block_comment_uses_old_rule() {
+        for (tail, insertion) in [
+            (", /* note */\n  \"b\": 1\n}", ",\n  \"a\": 1"),
+            (", \"b\": 1 // x\n}", ", \"a\": 1"),
+            (", // x\r  \"b\": 1\n}", ", \"a\": 1"),
+        ] {
+            let src = format!("{{\n  \"$ref\": {{ \"path\":\"def.a\" }}{tail}");
+            let point = ref_insert_point(&parse(&src).unwrap(), &NodePath::default()).unwrap();
+            assert_eq!(point.offset, src.find(tail).unwrap());
+            assert!(!point.after_line_comment);
+            assert_eq!(insertion_text(&point, &[("a", "1")]), insertion);
+        }
+    }
+
+    #[test]
+    fn insert_last_member_with_comment_unchanged() {
+        let src = "{\n  \"$ref\": { \"path\":\"def.a\" }  // note\n}";
+        let point = ref_insert_point(&parse(src).unwrap(), &NodePath::default()).unwrap();
+        assert_eq!(point.offset, src.find("  // note").unwrap());
+        assert!(!point.after_line_comment);
+        assert_eq!(insertion_text(&point, &[("a", "1")]), ",\n  \"a\": 1");
     }
 
     #[test]
@@ -152,6 +233,7 @@ mod tests {
         let point = InsertPoint {
             offset: 0,
             sep: "\n    ".into(),
+            after_line_comment: false,
         };
         assert_eq!(
             insertion_text(&point, &[("a", "1"), ("b", "\"t\"")]),
@@ -164,6 +246,7 @@ mod tests {
         let point = InsertPoint {
             offset: 0,
             sep: " ".into(),
+            after_line_comment: false,
         };
         assert_eq!(
             insertion_text(&point, &[("한\"\\\n\u{1}", "1")]),

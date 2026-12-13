@@ -41,18 +41,18 @@
 - Produces: `InsertPoint { offset: usize, sep: String, after_line_comment: bool }`
 - Produces: `Workspace::ref_provided(&self, at: &Location) -> Vec<Inherited>`. `$ref` 대상이 주는 실제 키 전체와 각 키의 원본 위치를 준다. `inherited`와 달리 로컬에 있는 키도 빼지 않는다. `$ref`가 없거나 해석에 실패하면 빈 Vec이다.
 
-- [ ] **Step 1: 실패하는 테스트 쓰기**(`insert.rs` tests)
+- [x] **Step 1: 실패하는 테스트 쓰기**(`insert.rs` tests)
   - 기존 `insert_after_ref_with_trailing_comment_preserves_bytes`를 새 동작으로 바꾼다. 입력은 `"{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"b\": 1\n}"`이고, 결과는 `"{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"a\": 1,\n  \"b\": 1\n}"`이어야 한다. `point.after_line_comment == true`이고 `point.offset == src.find(" // note").unwrap() + " // note".len()`이어야 한다(줄바꿈 바로 앞).
   - `insert_after_line_comment_multiple_keys`: 같은 입력에 `[("a","1"),("c","2")]`를 넣으면 결과가 `…// note\n  "a": 1,\n  "c": 2,\n  "b": 1\n}`이어야 한다.
   - `insert_after_line_comment_crlf`: CRLF 파일에서는 offset이 `\r` 앞이고, 텍스트는 `\r\n  "a": 1,`이어야 한다.
   - `insert_after_comma_block_comment_uses_old_rule`: `}, /* note */\n`이나 `}, // x`(주석 없이 같은 줄에 다른 멤버, 예 `}, "b": 1 // x`)이면 `after_line_comment == false`이고 결과는 기존과 같아야 한다.
   - `insert_last_member_with_comment_unchanged`: `}  // note\n}`(쉼표 없음)이면 기존 규칙(`after_line_comment == false`)을 따라야 한다.
-- [ ] **Step 2:** `cargo test -p xc-core insert` — 새 테스트가 실패하는지 확인한다.
-- [ ] **Step 3: 구현.** `ref_insert_point`는 `$ref` 값 `}` 뒤에서 같은 줄을 본다. `[ \t]*,[ \t]*//[^\n]*`가 그 줄의 끝(`\r?\n`)까지 이어지면 `offset`을 줄바꿈 바로 앞(`\r\n`이면 `\r` 앞)에 두고 `after_line_comment = true`로 한다. 이때 `sep`은 줄바꿈과 `$ref` 줄의 들여쓰기다. 여러 줄 규칙과 같다. `insertion_text`는 `after_line_comment`이면 각 항목을 `<sep>"key": value,` 꼴로 만들고, 아니면 기존 꼴로 만든다.
-- [ ] **Step 4: verify 테스트**(`verify.rs` tests). `verify_accepts_insert_after_line_comment`에서는 위 입력에 키 `a`를 끼운 결과를 `verify_with`가 받아들여야 한다. 같은 결과에서 주석 글자 하나를 바꾸면 거부해야 한다. 실패하면 `verify_with`의 위치·노드 비교를 고친다. 바깥 바이트 검사 규칙은 그대로 둔다.
-- [ ] **Step 5: `ref_provided` 테스트**(`semantic.rs` tests). `ref_provided_includes_local_keys`에서는 `T` fixture의 `x`(`{"$ref":{"path":"def.mid"}, "c":5}`)에 대해, 대상이 주는 키 전체가 원본 위치와 함께 나와야 한다. 로컬에도 있는 키(대상에 있다면)도 포함되어야 한다. `$ref`가 없는 객체는 빈 Vec이다.
-- [ ] **Step 6: 구현.** `inherited_in`의 키 목록을 거르지 않은 판을 공개한다. 내부 공통 함수로 나누어 `inherited`와 함께 쓴다.
-- [ ] **Step 7:** 확인 명령 3개를 통과시키고 커밋한다. `feat(xc-core): $ref 줄 끝 주석 뒤 삽입과 제공 키 조회`
+- [x] **Step 2:** `cargo test -p xc-core insert` — 새 테스트가 실패하는지 확인한다.
+- [x] **Step 3: 구현.** `ref_insert_point`는 `$ref` 값 `}` 뒤에서 같은 줄을 본다. `[ \t]*,[ \t]*//[^\n]*`가 그 줄의 끝(`\r?\n`)까지 이어지면 `offset`을 줄바꿈 바로 앞(`\r\n`이면 `\r` 앞)에 두고 `after_line_comment = true`로 한다. 이때 `sep`은 줄바꿈과 `$ref` 줄의 들여쓰기다. 여러 줄 규칙과 같다. `insertion_text`는 `after_line_comment`이면 각 항목을 `<sep>"key": value,` 꼴로 만들고, 아니면 기존 꼴로 만든다.
+- [x] **Step 4: verify 테스트**(`verify.rs` tests). `verify_accepts_insert_after_line_comment`에서는 위 입력에 키 `a`를 끼운 결과를 `verify_with`가 받아들여야 한다. 같은 결과에서 주석 글자 하나를 바꾸면 거부해야 한다. 실패하면 `verify_with`의 위치·노드 비교를 고친다. 바깥 바이트 검사 규칙은 그대로 둔다.
+- [x] **Step 5: `ref_provided` 테스트**(`semantic.rs` tests). `ref_provided_includes_local_keys`에서는 `T` fixture의 `x`(`{"$ref":{"path":"def.mid"}, "c":5}`)에 대해, 대상이 주는 키 전체가 원본 위치와 함께 나와야 한다. 로컬에도 있는 키(대상에 있다면)도 포함되어야 한다. `$ref`가 없는 객체는 빈 Vec이다.
+- [x] **Step 6: 구현.** `inherited_in`의 키 목록을 거르지 않은 판을 공개한다. 내부 공통 함수로 나누어 `inherited`와 함께 쓴다.
+- [x] **Step 7:** 확인 명령 3개를 통과시키고 커밋한다. `feat(xc-core): $ref 줄 끝 주석 뒤 삽입과 제공 키 조회`
 
 ### Task 2: 앱 — 검색, 설명 대체, 덮어쓴 행 원본 정보, 입력 칸 동기화
 

@@ -196,10 +196,14 @@ impl Workspace {
     /// `at` 객체가 `$ref`로 상속받는 키 중 로컬에 없는 키.
     /// 순서는 병합된 대상 객체의 순서를 따른다. `$ref`가 없거나 해석에 실패하면 빈 Vec이다.
     pub fn inherited(&self, at: &Location) -> Vec<Inherited> {
-        let Ok((loc, node)) = self.resolve(at) else {
-            return Vec::new();
-        };
-        let Value::Object(ms) = &node.value else {
+        let Ok((
+            loc,
+            Node {
+                value: Value::Object(ms),
+                ..
+            },
+        )) = self.resolve(at)
+        else {
             return Vec::new();
         };
         match self.inherited_in(&loc, ms) {
@@ -208,8 +212,38 @@ impl Workspace {
         }
     }
 
+    /// `at` 객체의 `$ref` 대상이 제공하는 키와 원본 객체의 위치.
+    /// 로컬 키와 겹쳐도 포함한다. `$ref`가 없거나 해석에 실패하면 빈 Vec이다.
+    pub fn ref_provided(&self, at: &Location) -> Vec<Inherited> {
+        let Ok((
+            loc,
+            Node {
+                value: Value::Object(ms),
+                ..
+            },
+        )) = self.resolve(at)
+        else {
+            return Vec::new();
+        };
+        match self.ref_provided_in(&loc, ms) {
+            Some(Ok(keys)) => keys,
+            _ => Vec::new(),
+        }
+    }
+
     /// `inherited`의 본체. `$ref`가 없으면 `None`, 대상 해석이나 사슬이 실패하면 오류다.
     fn inherited_in(
+        &self,
+        loc: &Location,
+        ms: &[Member],
+    ) -> Option<Result<Vec<Inherited>, ResolveError>> {
+        Some(self.ref_provided_in(loc, ms)?.map(|mut keys| {
+            keys.retain(|key| !ms.iter().any(|member| member.key == key.key));
+            keys
+        }))
+    }
+
+    fn ref_provided_in(
         &self,
         loc: &Location,
         ms: &[Member],
@@ -221,7 +255,6 @@ impl Workspace {
             .and_then(|(tl, tn)| self.effective_keys(&tl, tn, &mut ctx))
             .map(|keys| {
                 keys.into_iter()
-                    .filter(|(k, _)| !ms.iter().any(|m| &m.key == k))
                     .map(|(key, source)| Inherited { key, source })
                     .collect()
             });
@@ -547,6 +580,36 @@ mod tests {
             ]
         );
         assert!(w.inherited(&loc("t.xc", "def.base")).is_empty());
+    }
+
+    #[test]
+    fn ref_provided_includes_local_keys() {
+        let w = ws(&[
+            ("t.xc", T),
+            (
+                "broken.xc",
+                r#"{"x": {"$ref": {"path": "missing"}, "c": 5}}"#,
+            ),
+        ]);
+        assert_eq!(
+            w.ref_provided(&loc("t.xc", "x")),
+            vec![
+                Inherited {
+                    key: "a".into(),
+                    source: loc("t.xc", "def.base")
+                },
+                Inherited {
+                    key: "b".into(),
+                    source: loc("t.xc", "def.mid")
+                },
+                Inherited {
+                    key: "c".into(),
+                    source: loc("t.xc", "def.mid")
+                },
+            ]
+        );
+        assert!(w.ref_provided(&loc("t.xc", "def.base")).is_empty());
+        assert!(w.ref_provided(&loc("broken.xc", "x")).is_empty());
     }
 
     #[test]
