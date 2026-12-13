@@ -98,7 +98,7 @@
   - `detached`에 없는 편집의 규칙은 지금과 같다. 원본이 스칼라이고, 같은 스칼라 종류여야 한다.
   - `detached`에 있는데 편집이 없는 경로, 또는 원본이 매크로가 아닌 경로는 `EditTargetMismatch(path)`다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
 
 ```rust
 // src: "{\n  \"def\": { \"en\": \"0xF50800\" },\n  \"a\": ${\"def.en\"}, // c\n  \"b\": 1\n}\n"
@@ -117,10 +117,10 @@
 // a 풀기 + b를 "2"로 → Ok. 다른 값(def.en)은 그대로.
 ```
 
-- [ ] **Step 2:** `cargo test -p xc-core verify` → 새 테스트가 컴파일 오류나 FAIL이다.
-- [ ] **Step 3:** `verify_with_detached`를 구현하고, `verify`를 위임으로 바꾼다. `lib.rs`의 `pub use verify::{…}`에 더한다.
-- [ ] **Step 4:** `cargo test -p xc-core` → 모두 PASS(기존 테스트 포함). clippy, fmt도 통과한다.
-- [ ] **Step 5: 커밋** `feat(xc-core): 매크로를 값으로 푸는 편집 검사`
+- [x] **Step 2:** `cargo test -p xc-core verify` → 새 테스트가 컴파일 오류나 FAIL이다.
+- [x] **Step 3:** `verify_with_detached`를 구현하고, `verify`를 위임으로 바꾼다. `lib.rs`의 `pub use verify::{…}`에 더한다.
+- [x] **Step 4:** `cargo test -p xc-core` → 모두 PASS(기존 테스트 포함). clippy, fmt도 통과한다.
+- [x] **Step 5: 커밋** `feat(xc-core): 매크로를 값으로 푸는 편집 검사`
 
 ### Task 2: 세션 — 매크로 풀기
 

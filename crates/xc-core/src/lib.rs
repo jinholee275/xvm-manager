@@ -13,7 +13,7 @@ pub use cst::{
 };
 pub use encode::{EncodeError, NewValue, ValueType, classify, encode_value};
 pub use semantic::{Inherited, Location, RefEdge, ResolveError, Semantic, Workspace};
-pub use verify::{Edit, VerifyError, apply_edits, verify};
+pub use verify::{Edit, VerifyError, apply_edits, verify, verify_with_detached};
 
 pub use lexer::{LexError, LexErrorKind, MacroRef, Token, TokenKind, lex, parse_macro, unescape};
 
