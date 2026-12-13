@@ -295,7 +295,9 @@ impl Session {
         }
         let mut workspace = Cow::Borrowed(&self.workspace);
         for (file, mut edits) in edits {
-            let original = &self.workspace.docs[file];
+            let Some(original) = self.workspace.docs.get(file) else {
+                continue;
+            };
             // 보류 토큰을 적용하거나 파싱할 수 없으면 해당 파일은 원본으로 계속 탐색한다.
             if self.append_insert_edits(file, original, &mut edits).is_ok()
                 && let Ok(text) = apply_edits(&original.src, &edits)
