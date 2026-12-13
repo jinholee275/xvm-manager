@@ -414,6 +414,59 @@ mod tests {
     }
 
     #[test]
+    fn grouped_insert_with_unflagged_key_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.a", offset, r#", "a": 1, "z": 2"#);
+        assert!(matches!(
+            verify_insert_edits(&doc, std::slice::from_ref(&edit), std::slice::from_ref(&edit.path)),
+            Err(VerifyError::EditTargetMismatch(path)) if path == NodePath::from_dotted("x.z")
+        ));
+    }
+
+    #[test]
+    fn grouped_insert_with_edit_path_other_than_first_key_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.z", offset, r#", "a": 1, "z": 2"#);
+        let inserted = [NodePath::from_dotted("x.a"), edit.path.clone()];
+        assert!(matches!(
+            verify_insert_edits(&doc, std::slice::from_ref(&edit), &inserted),
+            Err(VerifyError::EditTargetMismatch(path)) if path == edit.path
+        ));
+    }
+
+    #[test]
+    fn insert_text_that_closes_object_and_opens_another_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.a", offset, r#", "a": 1}, "y": {"z": 2"#);
+        let edits = std::slice::from_ref(&edit);
+        let new_src = apply_edits(INSERT_SRC, edits).unwrap();
+        assert!(parse(&new_src).is_ok());
+        let allow = VerifyAllow {
+            detached: &[],
+            inserted: std::slice::from_ref(&edit.path),
+        };
+        assert!(matches!(
+            verify_with(&doc, edits, &allow, &new_src),
+            Err(VerifyError::Parse(_))
+        ));
+    }
+
+    #[test]
+    fn duplicate_insert_path_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.a", offset, r#", "a": 1"#);
+        let inserted = [edit.path.clone(), edit.path.clone()];
+        assert!(matches!(
+            verify_insert_edits(&doc, &[edit], &inserted),
+            Err(VerifyError::StructureChanged)
+        ));
+    }
+
+    #[test]
     fn insert_not_after_ref_rejected() {
         let doc = parse(INSERT_SRC).unwrap();
         let offset = INSERT_SRC.find("},\"n\"").unwrap();
@@ -428,16 +481,16 @@ mod tests {
     fn inserted_non_scalar_rejected() {
         let doc = parse(INSERT_SRC).unwrap();
         let offset = INSERT_SRC.find("},").unwrap() + 1;
-        for text in [r#", "alpha": {}"#, r#", "alpha": def.a"#] {
+        for text in [r#", "alpha": {}"#, r#", "alpha": ${"def.a"}"#] {
             let edit = insert_edit("x.alpha", offset, text);
-            assert!(
+            assert!(matches!(
                 verify_insert_edits(
                     &doc,
                     std::slice::from_ref(&edit),
                     std::slice::from_ref(&edit.path)
-                )
-                .is_err()
-            );
+                ),
+                Err(VerifyError::StructureChanged)
+            ));
         }
     }
 

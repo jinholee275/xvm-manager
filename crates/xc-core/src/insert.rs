@@ -92,6 +92,27 @@ mod tests {
     }
 
     #[test]
+    fn insert_after_ref_with_trailing_comment_preserves_bytes() {
+        let src = "{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"b\": 1\n}";
+        let doc = parse(src).unwrap();
+        let point = ref_insert_point(&doc, &NodePath::default()).unwrap();
+        let edit = Edit {
+            path: NodePath::from_dotted("a"),
+            span: Span {
+                start: point.offset,
+                end: point.offset,
+            },
+            new_text: insertion_text(&point, &[("a", "1")]),
+        };
+        let new_src = apply_edits(src, &[edit]).unwrap();
+        // 알려진 한계: 기존 쉼표와 주석을 그대로 두면 주석은 새 키의 줄에 남는다.
+        assert_eq!(
+            new_src,
+            "{\n  \"$ref\": { \"path\":\"def.a\" },\n  \"a\": 1, // note\n  \"b\": 1\n}"
+        );
+    }
+
+    #[test]
     fn insert_point_single_line_object() {
         let src = "{ \"$ref\": { \"path\":\"def.a\" }, \"from\": 99 }";
         let point = ref_insert_point(&parse(src).unwrap(), &NodePath::default()).unwrap();
