@@ -80,6 +80,47 @@ struct InputEditor {
     _subscription: Subscription,
 }
 
+pub(crate) fn should_sync_input(
+    model_changed: bool,
+    focused: bool,
+    composing: bool,
+    force: bool,
+) -> bool {
+    model_changed && !composing && (!focused || force)
+}
+
+/// 조합 중이라 모델 값으로 맞추지 못한 입력창이 있으면 강제 동기화를 다음 렌더로 미룬다.
+pub(crate) fn keep_force_sync(model_changed: bool, composing: bool) -> bool {
+    model_changed && composing
+}
+
+impl InputEditor {
+    /// 모델 값으로 맞춘다. 조합 중이라 맞추지 못했으면 true를 돌려준다.
+    fn sync_model(
+        &mut self,
+        display: &str,
+        force: bool,
+        window: &mut Window,
+        cx: &mut Context<MainView>,
+    ) -> bool {
+        let model_changed = self.model != display;
+        let composing = self.state.read(cx).is_composing();
+        if should_sync_input(
+            model_changed,
+            self.state.focus_handle(cx).is_focused(window),
+            composing,
+            force,
+        ) {
+            let value = display.to_string();
+            self.state
+                .update(cx, |s, cx| s.set_value(value, window, cx));
+            self.model = display.to_string();
+            self.buffer = self.state.read(cx).value();
+        }
+        keep_force_sync(model_changed, composing)
+    }
+}
+
 struct ColorEditor {
     state: Entity<ColorPickerState>,
     /// 마지막으로 선택기에 넣은 모델 값(표시 글자).
@@ -98,6 +139,24 @@ pub struct Editors {
 }
 
 impl MainView {
+    /// 가상 목록이 행을 측정하기 전에 이미 만들어진 입력창을 한 번 맞춘다.
+    /// 조합 중이라 맞추지 못한 입력창이 남았으면 true를 돌려준다.
+    pub(super) fn sync_inputs_after_history(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let mut pending = false;
+        for ((file, path), editor) in &mut self.editors.map {
+            if let Editor::Input(input) = editor
+                && let Some(display) = self.state.current_display(file, path)
+            {
+                pending |= input.sync_model(&display, true, window, cx);
+            }
+        }
+        pending
+    }
+
     /// Editable 행의 편집기를 그린다.
     pub(super) fn render_editor(
         &mut self,
@@ -290,8 +349,7 @@ impl MainView {
         self.state.commit_choice_at(&key.0, &key.1, value);
     }
 
-    /// 입력창 상태를 꺼내거나 처음 보일 때 만든다. 모델 값이 바뀌었으면(되돌리기 등)
-    /// 포커스가 없을 때 입력창을 모델 값으로 맞춘다.
+    /// 입력창 상태를 꺼내거나 처음 보일 때 만든다.
     fn input_editor(
         &mut self,
         key: &EditorKey,
@@ -301,12 +359,7 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
         if let Some(Editor::Input(ed)) = self.editors.map.get_mut(key) {
-            if ed.model != display && !ed.state.focus_handle(cx).is_focused(window) {
-                let value = display.to_string();
-                ed.state.update(cx, |s, cx| s.set_value(value, window, cx));
-                ed.model = display.to_string();
-                ed.buffer = ed.state.read(cx).value();
-            }
+            let _ = ed.sync_model(display, false, window, cx);
             return ed.state.clone();
         }
         let initial = display.to_string();
@@ -708,5 +761,32 @@ impl MainView {
                     Editor::Choice(c) => c.state.focus_handle(cx).contains_focused(window, cx),
                 }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_sync_input;
+
+    #[test]
+    fn force_sync_when_focused() {
+        assert!(should_sync_input(true, true, false, true));
+    }
+
+    #[test]
+    fn force_sync_kept_while_composing_changed_input() {
+        assert!(super::keep_force_sync(true, true));
+        assert!(!super::keep_force_sync(true, false));
+        assert!(!super::keep_force_sync(false, true));
+    }
+
+    #[test]
+    fn force_sync_skips_composing() {
+        assert!(!should_sync_input(true, true, true, true));
+    }
+
+    #[test]
+    fn no_sync_when_focused_without_force() {
+        assert!(!should_sync_input(true, true, false, false));
     }
 }

@@ -167,7 +167,10 @@ fn overridden_row_becomes_editable_in_place() {
         .iter()
         .position(|row| row.path == p("direct.width"))
         .unwrap();
-    let RowKind::Inherited { preview, .. } = &before[index].kind else {
+    let RowKind::Inherited {
+        preview, source, ..
+    } = &before[index].kind
+    else {
         panic!("상속 행이 아닙니다");
     };
     session
@@ -183,7 +186,7 @@ fn overridden_row_becomes_editable_in_place() {
             text: preview.clone(),
             dirty: true,
             detached_from: None,
-            overridden: true,
+            overridden: Some(source.clone()),
         }
     );
     assert_eq!(preview, "480");
@@ -210,7 +213,7 @@ fn override_string_retains_token_and_matches_inherited_display() {
     let RowKind::Editable {
         ty: ValueType::Text,
         text,
-        overridden: true,
+        overridden: Some(_),
         ..
     } = &find(&after, &path).kind
     else {
@@ -229,7 +232,7 @@ fn override_string_retains_token_and_matches_inherited_display() {
     let edited = rows_of(&session, OVERRIDE_FILE, &state, None);
     assert!(matches!(
         &find(&edited, &path).kind,
-        RowKind::Editable { text, overridden: true, .. } if display_value(text) == "a\"b"
+        RowKind::Editable { text, overridden: Some(_), .. } if display_value(text) == "a\"b"
     ));
 }
 
@@ -261,7 +264,7 @@ fn override_filter_matches_current_path_and_value() {
         assert!(matches!(
             find(&rows, &path).kind,
             RowKind::Editable {
-                overridden: true,
+                overridden: Some(_),
                 ..
             }
         ));
@@ -287,6 +290,107 @@ fn override_ui_keys_exist_in_all_languages() {
             assert!(!catalog.ui(key).is_empty(), "{lang:?}");
         }
     }
+}
+
+#[test]
+fn filter_matches_inherited_row_by_full_path() {
+    let (_tmp, session) = open();
+    let rows = rows_of(
+        &session,
+        "markersAliveExtended.xc",
+        &TreeState::default(),
+        Some("damageText.enabled"),
+    );
+    assert!(matches!(
+        find(&rows, &p("ally.damageText.enabled")).kind,
+        RowKind::Inherited { .. }
+    ));
+}
+
+#[test]
+fn filter_by_parent_name_shows_inherited_children() {
+    let (_tmp, session) = open();
+    let rows = rows_of(
+        &session,
+        "markersAliveExtended.xc",
+        &TreeState::default(),
+        Some("damageText"),
+    );
+    assert!(matches!(
+        find(&rows, &p("ally.damageText.enabled")).kind,
+        RowKind::Inherited { .. }
+    ));
+}
+
+#[test]
+fn saved_direct_key_uses_ref_source_help() {
+    let (_tmp, mut session) = open();
+    let file = "minimapLines.xc";
+    let parent = p("lines.vehicle").child(Seg::Index(0));
+    let path = parent.child(Seg::Key("inmeters".into()));
+    let mut state = TreeState::default();
+    state.reveal(&path);
+    let before = rows_of(&session, file, &state, None);
+    let inherited = find(&before, &path);
+    assert!(matches!(inherited.kind, RowKind::Inherited { .. }));
+    assert!(inherited.help.is_some());
+
+    session
+        .override_inherited(file, &parent, "inmeters")
+        .unwrap();
+    assert!(matches!(
+        session.save().results.as_slice(),
+        [(_, xvm_session::FileSaveResult::Saved)]
+    ));
+    let after = rows_of(&session, file, &state, None);
+    let saved = find(&after, &path);
+    assert!(matches!(saved.kind, RowKind::Editable { dirty: false, .. }));
+    assert_eq!(saved.help, inherited.help);
+}
+
+#[test]
+fn own_help_wins_over_ref_source_help() {
+    let (_tmp, session) = open();
+    for (file, path, expected) in [
+        (
+            "minimapLines.xc",
+            p("lines.vehicle")
+                .child(Seg::Index(0))
+                .child(Seg::Key("from".into())),
+            "차량에서 선분 시작점까지의 거리를 지정합니다.",
+        ),
+        (
+            "battleLabelsTemplates.xc",
+            p("def.hitLogBackground.format"),
+            "준 피해 기록의 배경 서식을 지정합니다.",
+        ),
+    ] {
+        let mut state = TreeState::default();
+        state.reveal(&path);
+        let rows = rows_of(&session, file, &state, None);
+        assert_eq!(find(&rows, &path).help.as_deref(), Some(expected));
+    }
+}
+
+#[test]
+fn overridden_row_keeps_source_location() {
+    let (_tmp, mut session) = open();
+    let file = "battleLabelsTemplates.xc";
+    let parent = p("def.hitLogBackground");
+    let path = p("def.hitLogBackground.width");
+    let mut state = TreeState::default();
+    state.reveal(&path);
+    let before = rows_of(&session, file, &state, None);
+    let RowKind::Inherited { source, .. } = &find(&before, &path).kind else {
+        panic!("상속 행이 아닙니다");
+    };
+
+    session.override_inherited(file, &parent, "width").unwrap();
+    let after = rows_of(&session, file, &state, None);
+    assert!(matches!(
+        &find(&after, &path).kind,
+        RowKind::Editable { overridden: Some(location), .. } if location == source
+    ));
 }
 
 #[test]
@@ -443,7 +547,7 @@ fn hangar_bool_row_is_editable_with_description() {
             text: "true".to_string(),
             dirty: false,
             detached_from: None,
-            overridden: false,
+            overridden: None,
         }
     );
     assert!(row.description.is_some());
@@ -482,7 +586,7 @@ fn pending_edit_marks_row_dirty() {
             text: "false".to_string(),
             dirty: true,
             detached_from: None,
-            overridden: false,
+            overridden: None,
         }
     );
 }

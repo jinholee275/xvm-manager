@@ -95,7 +95,7 @@ pub struct VerifyAllow<'a> {
 
 /// 표시한 매크로 풀기와 $ref 뒤 직접 키 삽입을 포함해 편집 결과를 검증한다.
 ///
-/// 같은 객체의 모든 삽입 키는 $ref 값 끝에 있는 빈 span의 편집 하나로 묶는다.
+/// 같은 객체의 모든 삽입 키는 $ref 삽입 지점의 빈 span을 쓰는 편집 하나로 묶는다.
 /// 그 편집의 경로는 처음 삽입하는 키의 경로이며, 모든 키 경로를 inserted에 표시한다.
 pub fn verify_with(
     original: &Document,
@@ -233,8 +233,16 @@ fn check_insertions(
             return Err(VerifyError::UnexpectedChange(edit.path.clone()));
         }
 
-        // 첫 쉼표를 여는 중괄호로 바꾸면 삽입 텍스트 안의 바이트 위치가 유지된다.
-        let members_text = edit.new_text.strip_prefix(',').ok_or_else(mismatch)?;
+        // 중괄호를 붙여 삽입한 멤버를 파싱하고 여는 중괄호로 인해 밀린 위치를 보정한다.
+        let (members_text, fragment_offset) = if point.after_line_comment {
+            // 주석 뒤 삽입은 원본 줄의 줄바꿈과 들여쓰기로 시작해야 한다.
+            if !edit.new_text.starts_with(point.sep.as_str()) {
+                return Err(mismatch());
+            }
+            (edit.new_text.strip_suffix(',').ok_or_else(mismatch)?, 1)
+        } else {
+            (edit.new_text.strip_prefix(',').ok_or_else(mismatch)?, 0)
+        };
         let fragment = parse(&format!("{{{members_text}}}"))?;
         let Value::Object(members) = fragment.root.value else {
             return Err(mismatch());
@@ -257,8 +265,8 @@ fn check_insertions(
             inserted.insert(
                 path,
                 Span {
-                    start: start + span.start,
-                    end: start + span.end,
+                    start: start + span.start - fragment_offset,
+                    end: start + span.end - fragment_offset,
                 },
             );
         }
@@ -374,6 +382,40 @@ mod tests {
             new_doc.src,
             r#"{"x":{"$ref":{"path":"def.a"}, "alpha": 50,"b":1},"n":42}"#
         );
+    }
+
+    #[test]
+    fn verify_rejects_insert_after_line_comment_with_other_line_ending() {
+        let src = "{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"b\": 1\n}";
+        let doc = parse(src).unwrap();
+        let offset = src.find(" // note").unwrap() + " // note".len();
+        let edits = [insert_edit("a", offset, "\r  \"a\": 1,")];
+        let allow = VerifyAllow {
+            detached: &[],
+            inserted: std::slice::from_ref(&edits[0].path),
+        };
+        let new_src = apply_edits(src, &edits).unwrap();
+        assert!(verify_with(&doc, &edits, &allow, &new_src).is_err());
+    }
+
+    #[test]
+    fn verify_accepts_insert_after_line_comment() {
+        let src = "{\n  \"$ref\": { \"path\":\"def.a\" }, // note\n  \"b\": 1\n}";
+        let doc = parse(src).unwrap();
+        let offset = src.find(" // note").unwrap() + " // note".len();
+        let edits = [insert_edit("a", offset, "\n  \"a\": 1,")];
+        let allow = VerifyAllow {
+            detached: &[],
+            inserted: std::slice::from_ref(&edits[0].path),
+        };
+        let new_src = apply_edits(src, &edits).unwrap();
+        verify_with(&doc, &edits, &allow, &new_src).unwrap();
+
+        let tampered = new_src.replace("// note", "// mote");
+        assert!(matches!(
+            verify_with(&doc, &edits, &allow, &tampered),
+            Err(VerifyError::OutsideBytesChanged { .. })
+        ));
     }
 
     #[test]

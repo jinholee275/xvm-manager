@@ -38,7 +38,7 @@ pub enum RowKind {
         text: String,
         dirty: bool,
         detached_from: Option<String>,
-        overridden: bool,
+        overridden: Option<Location>,
     },
     Null,
     /// `target`은 매크로를 끝까지 따라간 위치다. 해석에 실패하면 `None`이고 `error`에 이유가 있다.
@@ -220,9 +220,20 @@ impl FileHelp {
         };
         if let Ok(doc) = &file.doc {
             for (path, node) in doc.walk() {
-                if has_ref(node) {
-                    for (key, source) in inherited_sources(session.workspace(), &file.name, &path) {
-                        add(path.child(Seg::Key(key)), &source.file, &source.path);
+                if let Value::Object(members) = &node.value
+                    && has_ref(node)
+                {
+                    let object = Location {
+                        file: file.name.clone(),
+                        path: path.clone(),
+                    };
+                    for inherited in session.workspace().ref_provided(&object) {
+                        let is_local = members.iter().any(|member| member.key == inherited.key);
+                        let (key, source) = inherited_source(inherited);
+                        let child = path.child(Seg::Key(key));
+                        if !is_local || desc.describe(&file.name, &child).is_none() {
+                            add(child, &source.file, &source.path);
+                        }
                     }
                 }
                 if !path.0.is_empty() {
@@ -279,13 +290,8 @@ impl Filter {
         for (path, node) in doc.walk() {
             if has_ref(node) {
                 for (key, source) in inherited_sources(workspace, &file.name, &path) {
-                    let inherited_path = path.child(Seg::Key(key.clone()));
+                    let inherited_path = path.child(Seg::Key(key));
                     let overridden = session.is_overridden(&file.name, &inherited_path);
-                    let matches_name = if overridden {
-                        matches(&inherited_path.to_string())
-                    } else {
-                        matches(&key)
-                    };
                     let matches_value = || {
                         if overridden {
                             session
@@ -295,7 +301,7 @@ impl Filter {
                             value_matches(&inherited_value(cat, session, workspace, &source))
                         }
                     };
-                    if matches_name
+                    if matches(&inherited_path.to_string())
                         || source_comment(files, &source).is_some_and(matches)
                         || help.matches(&inherited_path, &query)
                         || matches_value()
@@ -454,7 +460,7 @@ impl Builder<'_> {
                         .to_string(),
                     dirty: pending.is_some(),
                     detached_from: None,
-                    overridden: false,
+                    overridden: None,
                 }
             }
         };
@@ -493,7 +499,7 @@ impl Builder<'_> {
                         text: text.to_owned(),
                         dirty: true,
                         detached_from: Some(self.doc.text(original.span).to_owned()),
-                        overridden: false,
+                        overridden: None,
                     };
                 }
                 RowKind::Macro {
@@ -577,7 +583,7 @@ impl Builder<'_> {
                     text: text.to_owned(),
                     dirty: true,
                     detached_from: None,
-                    overridden: true,
+                    overridden: Some(source.clone()),
                 }
             } else {
                 let value = inherited_value(self.cat, self.session, self.workspace, &source);
@@ -673,11 +679,13 @@ fn inherited_sources(
             path: object.clone(),
         })
         .into_iter()
-        .map(|inherited| {
-            let mut source = inherited.source;
-            source.path = source.path.child(Seg::Key(inherited.key.clone()));
-            (inherited.key, source)
-        })
+        .map(inherited_source)
+}
+
+fn inherited_source(inherited: xc_core::Inherited) -> (String, Location) {
+    let mut source = inherited.source;
+    source.path = source.path.child(Seg::Key(inherited.key.clone()));
+    (inherited.key, source)
 }
 
 /// 해석된(매크로가 아닌) 노드의 한 줄 미리보기.

@@ -31,19 +31,13 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
             Button::new("undo")
                 .label(cat.ui("button_undo"))
                 .disabled(!state.can_undo())
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.state.undo();
-                    this.after_change(window, cx);
-                })),
+                .on_click(cx.listener(|this, _, window, cx| this.undo(window, cx))),
         )
         .child(
             Button::new("redo")
                 .label(cat.ui("button_redo"))
                 .disabled(!state.can_redo())
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.state.redo();
-                    this.after_change(window, cx);
-                })),
+                .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
         )
         .child(
             Button::new("show-changes")

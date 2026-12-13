@@ -80,6 +80,7 @@ pub struct MainView {
     file_comment_expanded: bool,
     tree_scroll: UniformListScrollHandle,
     editors: editors::Editors,
+    force_sync_inputs: bool,
     _subscriptions: Vec<Subscription>,
     _game_poll: Task<()>,
 }
@@ -170,6 +171,7 @@ impl MainView {
             file_comment_expanded: false,
             tree_scroll: UniformListScrollHandle::new(),
             editors: editors::Editors::default(),
+            force_sync_inputs: false,
             _subscriptions: subscriptions,
             _game_poll: game_poll,
         }
@@ -384,12 +386,20 @@ impl MainView {
     }
 
     fn on_undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.undo();
+        self.undo(window, cx);
+    }
+
+    fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.force_sync_inputs |= self.state.undo();
         self.after_change(window, cx);
     }
 
     fn on_redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.redo();
+        self.redo(window, cx);
+    }
+
+    fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.force_sync_inputs |= self.state.redo();
         self.after_change(window, cx);
     }
 
@@ -473,9 +483,13 @@ impl MainView {
 }
 
 impl Render for MainView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.state.session.is_none() {
             return self.render_error(cx);
+        }
+        if self.force_sync_inputs {
+            // 조합 중이던 입력창은 조합이 끝난 뒤 렌더에서 다시 맞춘다.
+            self.force_sync_inputs = self.sync_inputs_after_history(window, cx);
         }
         self.refresh_tree();
         let tree = self.render_tree(cx);

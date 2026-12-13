@@ -236,6 +236,20 @@ impl MainView {
             RowKind::Inherited { source, .. } => Some(inherited_text(self.state.cat(), source)),
             _ => None,
         };
+        let overridden = match &row.kind {
+            RowKind::Editable {
+                overridden: Some(source),
+                ..
+            } => {
+                let cat = self.state.cat();
+                Some(format!(
+                    "{} · {}",
+                    cat.ui("overridden_pending"),
+                    inherited_text(cat, source)
+                ))
+            }
+            _ => None,
+        };
         let detached_from = match &row.kind {
             RowKind::Editable {
                 detached_from: Some(source),
@@ -243,19 +257,11 @@ impl MainView {
             } => Some(self.state.cat().fmt("detached_from", &[("macro", source)])),
             _ => None,
         };
-        let overridden = matches!(
-            row.kind,
-            RowKind::Editable {
-                overridden: true,
-                ..
-            }
-        )
-        .then(|| self.state.cat().ui("overridden_pending"));
         let help = row.help.as_deref();
         let original = row.description.as_deref();
         let second_line = detached_from
             .as_deref()
-            .or(overridden)
+            .or(overridden.as_deref())
             .or(help)
             .or(inherited_from.as_deref())
             .or(original);
@@ -274,7 +280,7 @@ impl MainView {
         if second_line.is_some() {
             let tooltip = [
                 detached_from.as_deref(),
-                overridden,
+                overridden.as_deref(),
                 help,
                 inherited_from.as_deref(),
                 original,
@@ -332,7 +338,11 @@ impl MainView {
                 )
             }
             RowKind::Editable {
-                ty, text, dirty, ..
+                ty,
+                text,
+                dirty,
+                overridden,
+                ..
             } => {
                 let editor = self.render_editor(file, row, *ty, text, window, cx);
                 let usages = (row.usages > 0).then(|| {
@@ -342,8 +352,17 @@ impl MainView {
                         .text_color(muted)
                         .child(usages_text(self.state.cat(), row.usages))
                 });
+                let go_to = overridden.as_ref().map(|source| {
+                    go_to_button(
+                        ix,
+                        source.clone(),
+                        self.state.cat().ui("button_go_to_source"),
+                        cx,
+                    )
+                });
                 line.child(label(row_label(&row.label, *dirty)))
                     .child(div().w(px(EDITOR_WIDTH)).flex_none().child(editor))
+                    .children(go_to)
                     .children(usages)
             }
             RowKind::Null => line.child(label(row.label.clone())).child(
