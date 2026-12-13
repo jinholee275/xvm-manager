@@ -214,7 +214,7 @@
   - ui 키(5개 언어): `button_edit_multiline`(ko "편집"), `multiline_title`(ko "{key} 편집"), `multiline_cr_readonly`(ko "읽기 전용 — \r이 든 값"). 기존 `multiline_readonly`를 더 쓰지 않으면 5개 언어에서 지운다.
 - 창: 여러 줄 입력(`InputState::new(window, cx).multi_line()`)이고, 스크롤된다. Enter는 줄바꿈, [확인]과 [취소], Esc는 취소다. 크기와 단축키는 구현자가 정한다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn multiline_editable_rules()
@@ -230,10 +230,10 @@
 #[test] fn multiline_open_refused_while_composing()
 ```
 
-- [ ] **Step 2:** FAIL 확인
-- [ ] **Step 3:** 구현한다. 여러 줄 행은 첫 줄(`multiline_first_line`, pending 반영) 옆에 [편집]을 둔다.
-- [ ] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t4`에서 창이 열린 화면을 `target/v13-task-4-{light,dark}.png`로 남기고, 한글을 조합하며 입력해 본 뒤 앱을 종료한다.
-- [ ] **Step 5: 커밋** `feat(xvm-app): 여러 줄 문자열 편집`
+- [x] **Step 2:** FAIL 확인
+- [x] **Step 3:** 구현한다. 여러 줄 행은 첫 줄(`multiline_first_line`, pending 반영) 옆에 [편집]을 둔다.
+- [x] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t4`에서 창이 열린 화면을 `target/v13-task-4-{light,dark}.png`로 남기고, 한글을 조합하며 입력해 본 뒤 앱을 종료한다.
+- [x] **Step 5: 커밋** `feat(xvm-app): 여러 줄 문자열 편집`
 
 ### Task 5: 미룬 결함 5건
 

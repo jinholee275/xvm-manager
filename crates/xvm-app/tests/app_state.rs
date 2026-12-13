@@ -1041,6 +1041,104 @@ fn snap(composing: bool, commit_ok: bool, uncommitted: bool) -> EditorSnapshot {
     }
 }
 
+const MULTILINE_FILE: &str = "markersAliveNormal.xc";
+const MULTILINE_KEY: &str = "def.damageText.blowupMessage";
+
+#[test]
+fn multiline_confirm_records_one_change() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert_eq!(
+        app.dialog,
+        Some(Dialog::MultiLine {
+            file: MULTILINE_FILE.into(),
+            path: path.clone(),
+        })
+    );
+    app.confirm_multiline("{{dmg}}\n{{l10n:blownUp}}");
+    assert_eq!(app.pending_count(), 1);
+    let session = app.session.as_ref().unwrap();
+    let raw = session.pending_text(MULTILINE_FILE, &path).unwrap();
+    assert!(raw.contains("\\n"));
+    assert!(!raw.contains('\n'));
+    assert_eq!(app.dialog, None);
+    app.undo();
+    assert_eq!(app.pending_count(), 0);
+    app.redo();
+    assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn multiline_confirm_normalizes_crlf() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    app.confirm_multiline("x\r\ny");
+    let session = app.session.as_ref().unwrap();
+    assert_eq!(
+        session.pending_text(MULTILINE_FILE, &path),
+        Some("\"x\\ny\"")
+    );
+}
+
+#[test]
+fn multiline_cancel_records_nothing() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert_eq!(
+        app.set_value_at(MULTILINE_FILE, &path, NewValue::Text("ignored".into())),
+        EditOutcome::BlockedByDialog
+    );
+    app.cancel_multiline();
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 0);
+    assert!(!app.can_undo());
+}
+
+#[test]
+fn multiline_same_value_records_nothing() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
+    app.confirm_multiline("{{l10n:blownUp}}\n{{dmg}}");
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 0);
+    assert!(!app.can_undo());
+}
+
+#[test]
+fn value_with_cr_stays_read_only() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        let file = src.join("default").join(MULTILINE_FILE);
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\"{{l10n:blownUp}}\\n{{dmg}}\""));
+        fs::write(
+            file,
+            text.replace("\"{{l10n:blownUp}}\\n{{dmg}}\"", "\"a\\rb\""),
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let path = p(MULTILINE_KEY);
+    assert_eq!(
+        app.current_display(MULTILINE_FILE, &path).as_deref(),
+        Some("a\rb")
+    );
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert_eq!(app.dialog, None);
+}
+
+#[test]
+fn multiline_open_refused_while_composing() {
+    let (_tmp, _src, mut app) = open_app();
+    app.open_multiline(MULTILINE_FILE, &p(MULTILINE_KEY), snap(true, true, false));
+    assert_eq!(app.dialog, None);
+    assert!(app.take_toast().is_some());
+}
+
 #[test]
 fn prefs_not_written_when_base_inside_root() {
     let tmp = TempDir::new().unwrap();

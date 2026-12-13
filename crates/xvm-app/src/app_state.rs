@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{Local, NaiveDateTime};
 use similar::{ChangeTag, TextDiff};
-use xc_core::{Location, NewValue, NodePath, ValueType};
+use xc_core::{Location, NewValue, NodePath, ValueType, classify};
 use xvm_session::{RestoreCandidate, Session, SessionError};
 use xvm_store::{BackupInfo, BackupKind, BackupStore, XvmRoot, list_profiles};
 
@@ -19,7 +19,7 @@ use crate::i18n::{Catalog, Lang, detect_system_lang};
 use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
-use crate::row_text::{display_value, same_color};
+use crate::row_text::{display_value, multiline_editable, same_color};
 use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help};
 
 /// 창 제목의 앱 이름.
@@ -39,6 +39,7 @@ pub enum Dialog {
     SwitchProfile(String),
     CloseConfirm,
     Settings,
+    MultiLine { file: String, path: NodePath },
 }
 
 #[derive(Default)]
@@ -394,6 +395,51 @@ impl AppState {
             && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
         {
             self.dialog = Some(Dialog::Settings);
+        }
+    }
+
+    pub fn open_multiline(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
+        if self.dialog.is_some()
+            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
+        {
+            return;
+        }
+        let Some(doc) = self
+            .session
+            .as_ref()
+            .and_then(|session| session.files().find(|loaded| loaded.name == file))
+            .and_then(|loaded| loaded.doc.as_ref().ok())
+        else {
+            return;
+        };
+        if doc
+            .get(path)
+            .is_some_and(|node| classify(doc, node) == ValueType::Text)
+            && self
+                .current_display(file, path)
+                .is_some_and(|display| multiline_editable(&display))
+        {
+            self.dialog = Some(Dialog::MultiLine {
+                file: file.to_string(),
+                path: path.clone(),
+            });
+        }
+    }
+
+    pub fn confirm_multiline(&mut self, text: &str) {
+        let Some(Dialog::MultiLine { file, path }) = self.dialog.clone() else {
+            return;
+        };
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        self.cancel_multiline();
+        if self.current_display(&file, &path).as_deref() != Some(text.as_str()) {
+            let _ = self.set_value_at(&file, &path, NewValue::Text(text));
+        }
+    }
+
+    pub fn cancel_multiline(&mut self) {
+        if matches!(self.dialog, Some(Dialog::MultiLine { .. })) {
+            self.cancel_dialog();
         }
     }
 

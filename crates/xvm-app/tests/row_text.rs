@@ -71,6 +71,15 @@ fn single_line_check() {
 }
 
 #[test]
+fn multiline_editable_rules() {
+    use xvm_app::row_text::multiline_editable;
+    assert!(multiline_editable("a\nb"));
+    assert!(multiline_editable("a\tb"));
+    assert!(!multiline_editable("a\r\nb"));
+    assert!(!multiline_editable("ab"));
+}
+
+#[test]
 fn multiline_first_line_skips_quote_only_line() {
     assert_eq!(
         multiline_first_line("\"\r\n  first\r\n  second\""),

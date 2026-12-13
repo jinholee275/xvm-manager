@@ -9,17 +9,20 @@ use gpui::{
     AnyElement, AppContext, Context, ElementId, Entity, Focusable, Hsla, IntoElement,
     ParentElement, SharedString, Styled, Subscription, Window, div, rgb,
 };
+use gpui_component::button::Button;
 use gpui_component::checkbox::Checkbox;
 use gpui_component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
 use gpui_component::select::{Select, SelectEvent, SelectState};
-use gpui_component::{ActiveTheme, IndexPath, Sizable, h_flex, v_flex};
+use gpui_component::{ActiveTheme, Disableable, IndexPath, Sizable, h_flex, v_flex};
 use xc_core::{NewValue, NodePath, ValueType};
 use xvm_app::app_state::{CommitOutcome, EditorSnapshot};
 use xvm_app::choices::choice_items;
 use xvm_app::input_rules::{EditorEvent, commit_decision};
-use xvm_app::row_text::{color_rgb, display_value, is_single_line, multiline_first_line, rgb_hex};
+use xvm_app::row_text::{
+    color_rgb, display_value, is_single_line, multiline_editable, multiline_first_line, rgb_hex,
+};
 use xvm_app::tree_model::Row;
 
 use super::MainView;
@@ -116,7 +119,7 @@ impl MainView {
                 .text_color(cx.theme().danger)
                 .child(error.message(cat))
         });
-        if let Some(values) = row.choices {
+        if let Some(values) = row.choices.filter(|_| is_single_line(&display)) {
             let state = self.choice_editor(&key, values, &display, window, cx);
             return Select::new(&state)
                 .small()
@@ -143,7 +146,25 @@ impl MainView {
             }
             ValueType::Number { .. } | ValueType::Text => {
                 if !is_single_line(&display) {
-                    // 한 줄 입력창은 줄바꿈과 탭을 지우므로 원문을 읽기 전용으로 표시한다.
+                    let action = if ty == ValueType::Text && multiline_editable(&display) {
+                        Button::new(ElementId::Name(SharedString::from(format!(
+                            "multiline:{file}:{}",
+                            row.path
+                        ))))
+                        .small()
+                        .label(cat.ui("button_edit_multiline"))
+                        .disabled(self.state.dialog.is_some())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.show_multiline(&key.0, &key.1, window, cx);
+                        }))
+                        .into_any_element()
+                    } else {
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .child(cat.ui("multiline_cr_readonly"))
+                            .into_any_element()
+                    };
                     return h_flex()
                         .w_full()
                         .gap_2()
@@ -155,12 +176,7 @@ impl MainView {
                                 .truncate()
                                 .child(multiline_first_line(token)),
                         )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_xs()
-                                .child(cat.ui("multiline_readonly")),
-                        )
+                        .child(action)
                         .into_any_element();
                 }
                 let state = self.input_editor(&key, ty, &display, window, cx);

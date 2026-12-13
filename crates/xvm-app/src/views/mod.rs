@@ -16,7 +16,7 @@ use gpui::{
     Window, actions, div, px,
 };
 use gpui_component::button::Button;
-use gpui_component::input::{InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_component::notification::Notification;
 use gpui_component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{ActiveTheme, IndexPath, WindowExt, h_flex, v_flex};
@@ -61,6 +61,7 @@ pub struct MainView {
     focus: FocusHandle,
     /// 대화상자 층의 포커스. 대화상자가 열려 있는 동안 Esc를 받는다.
     dialog_focus: FocusHandle,
+    multiline_input: Option<(Entity<TextareaState>, Subscription)>,
     /// 마지막으로 반영한 `AppState::view_generation`. 바뀌면 편집기 상태를 버린다.
     seen_generation: u64,
     /// 닫기 확인에서 [저장하지 않고 닫기]를 눌렀다. 이때는 다시 묻지 않는다.
@@ -158,6 +159,7 @@ impl MainView {
             language_select,
             focus,
             dialog_focus,
+            multiline_input: None,
             close_confirmed: false,
             dialog_was_open: false,
             tree: None,
@@ -188,6 +190,9 @@ impl MainView {
         }
         self.dialog_was_open = dialog_open;
         self.sync_dialog_focus(window, cx);
+        if !matches!(self.state.dialog, Some(Dialog::MultiLine { .. })) {
+            self.multiline_input = None;
+        }
         if let Some(msg) = self.state.take_toast() {
             window.push_notification(Notification::warning(msg), cx);
         }

@@ -75,6 +75,11 @@ pub fn is_single_line(s: &str) -> bool {
     !s.contains(['\n', '\r', '\t'])
 }
 
+/// 여러 줄 입력창에서 표시값을 손실 없이 편집할 수 있는지 확인한다.
+pub fn multiline_editable(display: &str) -> bool {
+    display.contains(['\n', '\t']) && !display.contains('\r')
+}
+
 /// 따옴표를 벗긴 값에서 첫 번째 비지 않은 줄을 보여 준다.
 /// 그 뒤에 비지 않은 줄이 더 있을 때만 "…"를 붙인다.
 pub fn multiline_first_line(token: &str) -> String {
