@@ -259,7 +259,7 @@ fn open_bad_config_shows_error_and_writes_nothing() {
     fs::write(&paths.config_file, "root = ").unwrap();
     let app = AppState::open(paths.clone(), &[], true);
     assert!(app.session.is_none());
-    let msg = app.open_error.clone().unwrap();
+    let msg = app.open_error_message().unwrap();
     assert!(
         msg.starts_with(app.cat().ui("env_bad_config").split('{').next().unwrap()),
         "{msg}"
@@ -285,7 +285,7 @@ fn open_missing_root_shows_error() {
     let app = AppState::open(paths.clone(), &[], true);
     assert!(app.session.is_none());
     assert!(
-        app.open_error
+        app.open_error_message()
             .unwrap()
             .contains("xvm.xc를 찾을 수 없습니다")
     );
@@ -523,13 +523,13 @@ fn take_toast_clears() {
 #[test]
 fn failed_state_has_no_session() {
     let app = AppState::failed(
-        &EnvError::NoAppData,
+        EnvError::NoAppData,
         AppPaths::new(PathBuf::from("h")),
         RunMode::Sandbox,
     );
     assert!(app.session.is_none());
     assert_eq!(
-        app.open_error.as_deref(),
+        app.open_error_message().as_deref(),
         Some(app.cat().ui("env_no_app_data"))
     );
     assert_eq!(app.title(), window_title(app.cat(), None, RunMode::Sandbox));
@@ -1236,7 +1236,7 @@ fn prefs_not_written_when_base_inside_root() {
     let base = root.join("home");
     let paths = AppPaths::new(base.clone());
     let error = EnvError::BaseInsideRoot { base, root };
-    let mut app = AppState::failed(&error, paths.clone(), RunMode::Sandbox);
+    let mut app = AppState::failed(error, paths.clone(), RunMode::Sandbox);
 
     app.set_language(Lang::En);
     assert_eq!(app.lang, Lang::En);
@@ -1564,7 +1564,7 @@ fn backup_folder_target_existing_and_missing() {
 
     let tmp = TempDir::new().unwrap();
     let paths = AppPaths::new(tmp.path().join("home"));
-    let failed = AppState::failed(&EnvError::NoAppData, paths.clone(), RunMode::Sandbox);
+    let failed = AppState::failed(EnvError::NoAppData, paths.clone(), RunMode::Sandbox);
     let msg = failed.backup_folder_target().unwrap_err();
     assert!(msg.contains("백업 폴더가 아직 없습니다"), "{msg}");
     assert!(!paths.base.exists());
@@ -1884,4 +1884,152 @@ fn confirm_restore_reports_reload_failure() {
     );
     assert_eq!(fs::read(other).unwrap(), other_before);
     assert_eq!(fs::read(sandbox_file(&app, HANGAR_REL)).unwrap(), restored);
+}
+
+const CHOICE_FILE: &str = "carousel.xc";
+const CHOICE_KEY: &str = "carousel.cellType";
+
+#[test]
+fn error_screen_message_follows_language() {
+    let tmp = TempDir::new().unwrap();
+    let paths = AppPaths::new(tmp.path().join("home"));
+    fs::create_dir_all(&paths.base).unwrap();
+    let empty = tmp.path().join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    fs::write(
+        &paths.config_file,
+        format!("root = '{}'\nlanguage = 'ko'\n", empty.display()),
+    )
+    .unwrap();
+    let mut app = AppState::open(paths, &[], true);
+    assert!(app.open_error.is_some());
+    let ko = app.open_error_message().unwrap();
+    assert!(ko.contains("xvm.xc를 찾을 수 없습니다"), "{ko}");
+
+    app.set_language(Lang::En);
+    let en = app.open_error_message().unwrap();
+    assert_ne!(en, ko);
+    let expected = Catalog::get(Lang::En)
+        .ui("env_missing_root")
+        .split('{')
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(en.starts_with(&expected), "{en}");
+}
+
+#[test]
+fn blocked_choice_shows_deferred_value() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(CHOICE_KEY);
+    assert_eq!(
+        app.choice_display(CHOICE_FILE, &path).as_deref(),
+        Some("default")
+    );
+    app.request_settings(EditorSnapshot {
+        composing: false,
+        commit_ok: true,
+        uncommitted: false,
+    });
+    assert!(app.dialog.is_some());
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
+        CommitOutcome::Blocked
+    );
+    assert_eq!(
+        app.current_display(CHOICE_FILE, &path).as_deref(),
+        Some("default")
+    );
+    assert_eq!(
+        app.choice_display(CHOICE_FILE, &path).as_deref(),
+        Some("small")
+    );
+    assert!(app.has_deferred_choices());
+}
+
+#[test]
+fn commit_before_dialog_commits_deferred_choice() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(CHOICE_KEY);
+    app.request_settings(EditorSnapshot {
+        composing: false,
+        commit_ok: true,
+        uncommitted: false,
+    });
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
+        CommitOutcome::Blocked
+    );
+    // 대화상자가 열린 동안에는 다시 막힌다.
+    assert!(!app.commit_deferred_choices());
+    assert!(app.has_deferred_choices());
+    assert_eq!(app.pending_count(), 0);
+
+    app.cancel_dialog();
+    assert!(app.commit_deferred_choices());
+    assert!(!app.has_deferred_choices());
+    assert_eq!(app.pending_count(), 1);
+    assert_eq!(
+        app.current_display(CHOICE_FILE, &path).as_deref(),
+        Some("small")
+    );
+    assert_eq!(
+        app.choice_display(CHOICE_FILE, &path).as_deref(),
+        Some("small")
+    );
+}
+
+#[test]
+fn choosing_same_or_unknown_value_keeps_bytes() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        let file = src.join("default").join(CHOICE_FILE);
+        let text = fs::read(&file).unwrap();
+        let from = b"\"cellType\": \"default\"";
+        let at = text.windows(from.len()).position(|w| w == from).unwrap();
+        let mut patched = text[..at].to_vec();
+        patched.extend_from_slice(b"\"cellType\": \"weird\"");
+        patched.extend_from_slice(&text[at + from.len()..]);
+        fs::write(&file, patched).unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    assert!(app.open_error.is_none(), "{:?}", app.open_error);
+    let disk = app.paths.sandbox_root.join("default").join(CHOICE_FILE);
+    let before = fs::read(&disk).unwrap();
+    let path = p(CHOICE_KEY);
+
+    // 목록에 없는 지금 값을 다시 고른다.
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        CommitOutcome::Unchanged
+    );
+    // 목록의 값을 골랐다가 원래 값으로 돌아오면 변경이 남지 않아야 한다.
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
+        CommitOutcome::Applied
+    );
+    app.undo();
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        CommitOutcome::Unchanged
+    );
+    assert_eq!(app.pending_count(), 0);
+    app.open_diff_preview();
+    assert_eq!(app.dialog, None);
+    assert_eq!(fs::read(&disk).unwrap(), before);
+
+    // 다른 파일을 저장해도 이 파일 바이트는 그대로다.
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let num = ValueType::Number { quoted: false };
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "55"),
+        CommitOutcome::Applied
+    );
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        CommitOutcome::Unchanged
+    );
+    app.open_diff_preview();
+    app.confirm_save();
+    assert!(matches!(app.dialog, Some(Dialog::SaveResult(_))));
+    assert_eq!(fs::read(&disk).unwrap(), before);
 }

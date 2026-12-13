@@ -54,7 +54,7 @@ fn start(
         Ok(config) => config,
         Err(error) => {
             return (
-                AppState::failed(&error, paths, expected_mode(args, debug_build)),
+                AppState::failed(error, paths, expected_mode(args, debug_build)),
                 None,
             );
         }
@@ -85,7 +85,7 @@ fn main() {
         Ok(paths) => start(paths, &args, debug_build),
         Err(e) => (
             AppState::failed(
-                &e,
+                e,
                 AppPaths::new(std::path::PathBuf::new()),
                 expected_mode(&args, debug_build),
             ),
@@ -158,7 +158,7 @@ mod tests {
             let (mut state, guard) = start(paths.clone(), &[], true);
 
             assert_eq!(
-                state.open_error,
+                state.open_error_message(),
                 Some(messages::env_error(state.cat(), &error))
             );
             assert!(guard.is_none());

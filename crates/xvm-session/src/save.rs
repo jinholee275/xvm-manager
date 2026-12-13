@@ -27,9 +27,20 @@ pub struct SaveReport {
 #[derive(Debug)]
 pub enum SaveFailReason {
     NotLoaded,
-    Locked { rel: String },
-    Io { rel: String, os: String },
-    Store { source: Arc<StoreError> },
+    Locked {
+        rel: String,
+    },
+    Io {
+        rel: String,
+        os: String,
+    },
+    Store {
+        source: Arc<StoreError>,
+    },
+    /// 복원에서 고를 수 없는 파일을 골랐다(같은 내용, 없는 파일, 복원 대상이 아닌 파일 등).
+    NotRestorable {
+        rel: String,
+    },
 }
 
 /// 파일 하나의 저장 결과.

@@ -207,8 +207,9 @@ pub fn file_label(name: &str, dirty: bool, parse_failed: bool) -> String {
 
 pub struct AppState {
     pub session: Option<Session>,
-    /// 세션을 열지 못했을 때의 메시지. 이때 `session`은 `None`이다.
-    pub open_error: Option<String>,
+    /// 세션을 열지 못한 원인. 이때 `session`은 `None`이다. 문구는 `open_error_message`가
+    /// 지금 언어로 만든다.
+    pub open_error: Option<OpenError>,
     pub mode: RunMode,
     pub paths: AppPaths,
     pub config_path: PathBuf,
@@ -244,6 +245,8 @@ pub struct AppState {
     file_help: HashMap<String, FileHelp>,
     /// 닫기 확인을 띄울 때 아직 반영하지 않은 입력이 있었다.
     pub close_uncommitted: bool,
+    /// 대화상자에 막혀 미룬 드롭다운 선택(파일, 경로별). 대화상자가 닫히면 확정한다.
+    deferred_choices: HashMap<(String, NodePath), String>,
 }
 
 impl AppState {
@@ -253,7 +256,7 @@ impl AppState {
         if let Ok(config) = &config
             && let Err(error) = check_base_outside_root(&paths.base, &config.root)
         {
-            return AppState::failed(&error, paths, expected_mode(args, debug_build));
+            return AppState::failed(error, paths, expected_mode(args, debug_build));
         }
         Self::open_with_config(paths, config, args, debug_build)
     }
@@ -282,23 +285,30 @@ impl AppState {
                 app.root = Some(root);
                 app.session = Some(session);
             }
-            Err(OpenError::Env(e)) => {
-                app.prefs_writable =
-                    !matches!(e, EnvError::BadConfig { .. } | EnvError::BadRoot { .. });
-                app.open_error = Some(messages::env_error(app.cat(), &e));
-            }
-            Err(OpenError::Session(e)) => {
-                app.open_error = Some(messages::session_error(app.cat(), &e))
+            Err(error) => {
+                if let OpenError::Env(e) = &error {
+                    app.prefs_writable =
+                        !matches!(e, EnvError::BadConfig { .. } | EnvError::BadRoot { .. });
+                }
+                app.open_error = Some(error);
             }
         }
-        if let Some(e) = &app.open_error {
+        if let Some(e) = app.open_error_message() {
             tracing::error!("Could not open session: {e}");
         }
         app
     }
 
+    /// 세션을 열지 못한 원인을 지금 언어로 만든다. 오류 화면은 그릴 때마다 부른다.
+    pub fn open_error_message(&self) -> Option<String> {
+        Some(match self.open_error.as_ref()? {
+            OpenError::Env(e) => messages::env_error(self.cat(), e),
+            OpenError::Session(e) => messages::session_error(self.cat(), e),
+        })
+    }
+
     /// 세션을 열기 전 단계(경로 계산 등)에서 실패했을 때의 상태. 오류 창만 보여 준다.
-    pub fn failed(error: &EnvError, paths: AppPaths, mode: RunMode) -> AppState {
+    pub fn failed(error: EnvError, paths: AppPaths, mode: RunMode) -> AppState {
         let lang = detect_system_lang(sys_locale::get_locale().as_deref());
         let mut app = AppState::empty(paths, mode, lang);
         app.prefs_writable = !matches!(
@@ -309,7 +319,7 @@ impl AppState {
                 | EnvError::NoAppData
                 | EnvError::Io { .. }
         );
-        app.open_error = Some(messages::env_error(app.cat(), error));
+        app.open_error = Some(OpenError::Env(error));
         app
     }
 
@@ -341,6 +351,7 @@ impl AppState {
             help_scope: (lang, 0),
             file_help: HashMap::new(),
             close_uncommitted: false,
+            deferred_choices: HashMap::new(),
         }
     }
 
@@ -703,6 +714,42 @@ impl AppState {
                 CommitOutcome::Invalid
             }
         }
+    }
+
+    /// 드롭다운 선택을 확정한다. 대화상자에 막히면 고른 값을 보류해 두고,
+    /// 보류 중에는 `choice_display`가 그 값을 보인다.
+    pub fn commit_choice_at(&mut self, file: &str, path: &NodePath, value: &str) -> CommitOutcome {
+        let outcome = self.commit_input_at(file, path, ValueType::Text, value);
+        let key = (file.to_string(), path.clone());
+        if outcome == CommitOutcome::Blocked {
+            self.deferred_choices.insert(key, value.to_string());
+        } else {
+            self.deferred_choices.remove(&key);
+        }
+        outcome
+    }
+
+    /// 드롭다운에 보일 값. 보류한 선택이 있으면 그 값, 없으면 `current_display`다.
+    pub fn choice_display(&self, file: &str, path: &NodePath) -> Option<String> {
+        self.deferred_choices
+            .get(&(file.to_string(), path.clone()))
+            .cloned()
+            .or_else(|| self.current_display(file, path))
+    }
+
+    pub fn has_deferred_choices(&self) -> bool {
+        !self.deferred_choices.is_empty()
+    }
+
+    /// 보류한 드롭다운 선택을 모두 확정한다. 모두 반영했으면(또는 반영할 것이 없으면) true.
+    /// 여전히 막힌 선택은 보류로 남는다.
+    pub fn commit_deferred_choices(&mut self) -> bool {
+        let pending: Vec<_> = self.deferred_choices.drain().collect();
+        let mut ok = true;
+        for ((file, path), value) in pending {
+            ok &= self.commit_choice_at(&file, &path, &value).ok();
+        }
+        ok
     }
 
     /// 선택한 파일 `path`의 입력 오류 문구.
@@ -1189,6 +1236,7 @@ impl AppState {
         self.trees.clear();
         self.scroll_to = None;
         self.input_errors.clear();
+        self.deferred_choices.clear();
         self.view_generation += 1;
     }
 
@@ -1235,7 +1283,9 @@ pub fn expected_mode(args: &[String], debug_build: bool) -> RunMode {
     }
 }
 
-enum OpenError {
+/// 세션을 열지 못한 원인. 문구로 바꾸지 않고 구조로 보관해 언어가 바뀌어도 다시 만든다.
+#[derive(Debug)]
+pub enum OpenError {
     Env(EnvError),
     Session(SessionError),
 }

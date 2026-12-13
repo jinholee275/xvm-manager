@@ -248,7 +248,7 @@
   - 드롭다운 보류 선택: 보류 값이 있으면 렌더가 표시를 보류 값으로 둔다. `commit_before_dialog`가 드롭다운 보류 선택도 확정한다.
   - `justify`: XVM 주석이나 공식 문서에서 `align`의 `justify` 근거를 찾는다. 있으면 `[keys] align`에 넣고 근거 주석을 단다. 없으면 바꾸지 않는다. 어느 쪽이든 찾은 곳을 계획서 결과 절에 적는다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn unselectable_pick_reports_not_restorable()          // restoring.rs: reason==NotRestorable{rel}, original_untouched
@@ -258,10 +258,19 @@
 #[test] fn choosing_same_or_unknown_value_keeps_bytes()        // 샌드박스 사본: 같은 값/목록 밖 값 재선택 → 저장 → 파일 바이트 동일(pending 0이라 저장할 것이 없으면 디스크 바이트 비교로 확인)
 ```
 
-- [ ] **Step 2:** FAIL 확인
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** 확인 명령 3개가 통과한다.
-- [ ] **Step 5: 커밋** `fix: v1.2에서 미룬 결함 반영`
+- [x] **Step 2:** FAIL 확인
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** 확인 명령 3개가 통과한다.
+- [x] **Step 5: 커밋** `fix: v1.2에서 미룬 결함 반영`
+
+**결과**
+- `justify` 근거: 찾지 못해 `choices.toml`을 바꾸지 않았다.
+  - `tests/fixtures/xvm`의 `.xc` 전체에 `justify`가 없다. `align` 주석은 `(left, center, right)`만 적는다(예: `default/markersAliveNormal.xc:94`, `markersAliveExtended.xc:67`).
+  - 웹 검색(`XVM modxvm textFormat align justify`)에서도 XVM 공식 문서의 근거는 나오지 않았다.
+- 계획과 달라진 점
+  - `EnvError`는 복제할 수 없다. 그래서 `OpenError`에 담으려고 `AppState::failed`가 `&EnvError` 대신 `EnvError`를 받는다.
+  - 드롭다운 보류 선택은 `AppState`가 보관한다(`commit_choice_at`, `choice_display`, `has_deferred_choices`, `commit_deferred_choices`). 뷰의 `ChoiceEditor.deferred`는 없앴다.
+  - 복원의 `invalid` 경우(고를 수 없음, 지문·현재 바이트 없음, `.xc`가 아님, 같은 내용, 전환 대상 프로필을 열 수 없음)는 모두 `NotRestorable`로 알린다.
 
 ### Task 6: 수동 체크리스트와 문서
 

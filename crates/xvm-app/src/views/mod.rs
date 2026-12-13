@@ -404,7 +404,8 @@ impl MainView {
 
     fn render_error(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let theme = cx.theme();
-        let message = self.state.open_error.clone().unwrap_or_default();
+        // 언어를 바꾸면 본문도 바뀌도록 그릴 때마다 만든다.
+        let message = self.state.open_error_message().unwrap_or_default();
         v_flex()
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_cancel_dialog))

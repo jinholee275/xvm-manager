@@ -63,8 +63,6 @@ struct ChoiceEditor {
     state: Entity<ChoiceSelect>,
     model: String,
     unknown_label: &'static str,
-    /// 대화상자가 닫힌 뒤 확정할 값.
-    deferred: Option<String>,
     _subscription: Subscription,
 }
 
@@ -120,7 +118,12 @@ impl MainView {
                 .child(error.message(cat))
         });
         if let Some(values) = row.choices.filter(|_| is_single_line(&display)) {
-            let state = self.choice_editor(&key, values, &display, window, cx);
+            // 대화상자에 막혀 보류한 선택이 있으면 그 값을 보인다.
+            let shown = self
+                .state
+                .choice_display(&key.0, &key.1)
+                .unwrap_or_else(|| display.clone());
+            let state = self.choice_editor(&key, values, &display, &shown, window, cx);
             return Select::new(&state)
                 .small()
                 .w_full()
@@ -212,6 +215,7 @@ impl MainView {
         key: &EditorKey,
         values: &[String],
         display: &str,
+        shown: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<ChoiceSelect> {
@@ -238,7 +242,7 @@ impl MainView {
             if ed.model != display || ed.unknown_label != unknown_label {
                 ed.state.update(cx, |state, cx| {
                     state.set_items(items(), window, cx);
-                    state.set_selected_value(&display.to_string(), window, cx);
+                    state.set_selected_value(&shown.to_string(), window, cx);
                 });
                 ed.model = display.to_string();
                 ed.unknown_label = unknown_label;
@@ -246,19 +250,16 @@ impl MainView {
                 .state
                 .read(cx)
                 .selected_value()
-                .is_some_and(|value| value != display)
+                .is_some_and(|value| value != shown)
             {
                 ed.state.update(cx, |state, cx| {
-                    state.set_selected_value(&ed.model, window, cx);
+                    state.set_selected_value(&shown.to_string(), window, cx);
                 });
             }
             return ed.state.clone();
         }
 
-        let index = values
-            .iter()
-            .position(|value| value == display)
-            .unwrap_or(0);
+        let index = values.iter().position(|value| value == shown).unwrap_or(0);
         let state = cx
             .new(|cx| SelectState::new(items(), Some(IndexPath::default().row(index)), window, cx));
         let k = key.clone();
@@ -278,20 +279,15 @@ impl MainView {
                 state: state.clone(),
                 model: display.to_string(),
                 unknown_label,
-                deferred: None,
                 _subscription: subscription,
             }),
         );
         state
     }
 
+    /// 드롭다운 선택을 확정한다. 대화상자에 막히면 `AppState`가 보류해 두고 보인다.
     fn commit_choice(&mut self, key: &EditorKey, value: &str) {
-        let outcome = self
-            .state
-            .commit_input_at(&key.0, &key.1, ValueType::Text, value);
-        if let Some(Editor::Choice(ed)) = self.editors.map.get_mut(key) {
-            ed.deferred = (outcome == CommitOutcome::Blocked).then(|| value.to_string());
-        }
+        self.state.commit_choice_at(&key.0, &key.1, value);
     }
 
     /// 입력창 상태를 꺼내거나 처음 보일 때 만든다. 모델 값이 바뀌었으면(되돌리기 등)
@@ -626,6 +622,8 @@ impl MainView {
         for (key, color) in pending_colors {
             commit_ok &= self.commit_color_value(&key, color).ok();
         }
+        // 대화상자에 막혀 보류한 드롭다운 선택도 확정한다.
+        commit_ok &= self.state.commit_deferred_choices();
 
         EditorSnapshot {
             composing,
@@ -636,11 +634,12 @@ impl MainView {
 
     /// 모델에 아직 반영하지 않은 입력(사용자가 고친 글자, 고른 값, 막힌 확정)이 남아 있으면 true.
     pub(super) fn has_uncommitted(&self, cx: &Context<Self>) -> bool {
-        self.editors.map.values().any(|ed| match ed {
-            Editor::Input(i) => i.deferred || i.state.read(cx).value() != i.buffer,
-            Editor::Color(c) => c.deferred || c.pending.is_some(),
-            Editor::Choice(c) => c.deferred.is_some(),
-        })
+        self.state.has_deferred_choices()
+            || self.editors.map.values().any(|ed| match ed {
+                Editor::Input(i) => i.deferred || i.state.read(cx).value() != i.buffer,
+                Editor::Color(c) => c.deferred || c.pending.is_some(),
+                Editor::Choice(_) => false,
+            })
     }
 
     /// 대화상자가 닫힌 뒤 막혔던 값 확정을 처리한다. 화면 갱신은 부른 쪽이 한다.
@@ -676,18 +675,7 @@ impl MainView {
         for (key, color) in colors {
             self.commit_color_value(&key, color);
         }
-        let choices: Vec<_> = self
-            .editors
-            .map
-            .iter_mut()
-            .filter_map(|(key, editor)| match editor {
-                Editor::Choice(choice) => choice.deferred.take().map(|value| (key.clone(), value)),
-                _ => None,
-            })
-            .collect();
-        for (key, value) in choices {
-            self.commit_choice(&key, &value);
-        }
+        self.state.commit_deferred_choices();
     }
 
     /// 세션 내용이 통째로 바뀌었을 때(다시 불러오기, 프로필 전환) 편집기 상태를 모두 버린다.
@@ -717,10 +705,7 @@ impl MainView {
                     Editor::Color(c) => {
                         c.state.read(cx).is_open() || c.pending.is_some() || c.deferred
                     }
-                    Editor::Choice(c) => {
-                        c.deferred.is_some()
-                            || c.state.focus_handle(cx).contains_focused(window, cx)
-                    }
+                    Editor::Choice(c) => c.state.focus_handle(cx).contains_focused(window, cx),
                 }
         });
     }
