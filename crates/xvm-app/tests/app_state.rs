@@ -16,7 +16,7 @@ use xvm_app::i18n::{Catalog, Lang, detect_system_lang};
 use xvm_app::input_rules::parse_number_input;
 use xvm_app::messages;
 use xvm_app::prefs::ThemePref;
-use xvm_app::tree_model::FileView;
+use xvm_app::tree_model::{FileView, RowKind};
 use xvm_session::SessionError;
 
 fn fixtures() -> PathBuf {
@@ -1043,6 +1043,96 @@ fn snap(composing: bool, commit_ok: bool, uncommitted: bool) -> EditorSnapshot {
 
 const MULTILINE_FILE: &str = "markersAliveNormal.xc";
 const MULTILINE_KEY: &str = "def.damageText.blowupMessage";
+
+const DETACH_FILE: &str = "colors.xc";
+const DETACH_KEY: &str = "colors.system.enemy_alive";
+
+fn detach_row(app: &mut AppState) -> RowKind {
+    let Some(FileView::Rows(rows)) = app.file_view() else {
+        panic!("색상 행을 읽지 못했습니다");
+    };
+    rows.into_iter()
+        .find(|row| row.path == p(DETACH_KEY))
+        .unwrap()
+        .kind
+}
+
+#[test]
+fn detach_turns_row_into_editable_with_origin() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(DETACH_KEY);
+    app.go_to(&Location {
+        file: DETACH_FILE.into(),
+        path: path.clone(),
+    });
+    app.set_value_at(DETACH_FILE, &p("def.en"), NewValue::Color("123456".into()));
+    let RowKind::Macro { preview, .. } = detach_row(&mut app) else {
+        panic!("매크로 행이 아닙니다");
+    };
+    app.detach_macro_at(DETACH_FILE, &path);
+    assert_eq!(
+        detach_row(&mut app),
+        RowKind::Editable {
+            ty: ValueType::Color,
+            text: "\"0x123456\"".into(),
+            dirty: true,
+            detached_from: Some("${\"def.en\"}".into()),
+        },
+    );
+    assert_eq!(preview, "\"0x123456\"");
+    assert_eq!(app.pending_count(), 2);
+}
+
+#[test]
+fn detach_refused_while_dialog_open_or_composing() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(DETACH_KEY);
+    app.dialog = Some(Dialog::Settings);
+    app.detach_macro_at(DETACH_FILE, &path);
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+    assert_eq!(app.pending_count(), 0);
+    app.cancel_dialog();
+    app.request_detach_macro(DETACH_FILE, &path, snap(true, true, false));
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.take_toast().as_deref(),
+        Some(app.cat().ui("finish_input_first"))
+    );
+}
+
+#[test]
+fn undo_after_detach_returns_macro_row() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(DETACH_KEY);
+    app.go_to(&Location {
+        file: DETACH_FILE.into(),
+        path: path.clone(),
+    });
+    let original = detach_row(&mut app);
+    app.detach_macro_at(DETACH_FILE, &path);
+    assert_eq!(app.pending_count(), 1);
+    app.undo();
+    assert_eq!(detach_row(&mut app), original);
+    assert_eq!(app.pending_count(), 0);
+}
+
+#[test]
+fn detached_multiline_value_opens_editor() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        let file = src.join("default").join("extra.xc");
+        fs::write(file, r#"{ "text": "a\nb", "copy": ${"text"} }"#).unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let path = p("copy");
+    app.detach_macro_at("extra.xc", &path);
+    app.open_multiline("extra.xc", &path, snap(false, true, false));
+    assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
+    app.confirm_multiline("c\nd");
+    assert_eq!(
+        app.current_display("extra.xc", &path).as_deref(),
+        Some("c\nd")
+    );
+}
 
 #[test]
 fn multiline_confirm_records_one_change() {

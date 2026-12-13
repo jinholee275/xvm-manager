@@ -214,7 +214,8 @@ fn hangar_bool_row_is_editable_with_description() {
         RowKind::Editable {
             ty: ValueType::Bool,
             text: "true".to_string(),
-            dirty: false
+            dirty: false,
+            detached_from: None,
         }
     );
     assert!(row.description.is_some());
@@ -251,7 +252,8 @@ fn pending_edit_marks_row_dirty() {
         RowKind::Editable {
             ty: ValueType::Bool,
             text: "false".to_string(),
-            dirty: true
+            dirty: true,
+            detached_from: None,
         }
     );
 }
@@ -268,6 +270,7 @@ fn xvm_root_macro_row_previews_target() {
             target,
             preview,
             error,
+            ..
         } => {
             assert_eq!(
                 target,
@@ -282,6 +285,57 @@ fn xvm_root_macro_row_previews_target() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn macro_row_detachable_only_for_scalar_targets() {
+    let (_tmp, s) = open_with(|root| {
+        fs::write(
+            root.join("default/extra.xc"),
+            r#"{ "missing": ${"doesNotExist"}, "null": null, "nullMacro": ${"null"} }"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("default/rootMacro.xc"),
+            r#"${"colors.xc":"def.en"}"#,
+        )
+        .unwrap();
+    });
+    let color = p("colors.system.enemy_alive");
+    let mut state = TreeState::default();
+    state.reveal(&color);
+    assert!(matches!(
+        find(&rows_of(&s, "colors.xc", &state, None), &color).kind,
+        RowKind::Macro {
+            detachable: true,
+            ..
+        },
+    ));
+    for (file, path) in [
+        ("@xvm.xc", p("hangar")),
+        ("extra.xc", p("missing")),
+        ("extra.xc", p("nullMacro")),
+    ] {
+        let rows = rows_of(&s, file, &TreeState::default(), None);
+        assert!(
+            matches!(
+                find(&rows, &path).kind,
+                RowKind::Macro {
+                    detachable: false,
+                    ..
+                }
+            ),
+            "{file}:{path}"
+        );
+    }
+    let root = rows_of(&s, "rootMacro.xc", &TreeState::default(), None);
+    assert!(root.iter().all(|row| !matches!(
+        row.kind,
+        RowKind::Macro {
+            detachable: true,
+            ..
+        }
+    )));
 }
 
 #[test]

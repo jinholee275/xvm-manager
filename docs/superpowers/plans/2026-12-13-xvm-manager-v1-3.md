@@ -182,7 +182,7 @@
   - ui 키(5개 언어): `button_detach_macro`(ko "고정값으로"), `detached_from`(ko "원래: {macro}")
 - 풀린 행의 편집기는 `ty`에 따른 기존 편집기(색상, 입력, 드롭다운, 불리언)를 그대로 쓴다. 드롭다운 규칙은 그 행의 경로로 찾는다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn macro_row_detachable_only_for_scalar_targets()
@@ -193,10 +193,10 @@
 #[test] fn undo_after_detach_returns_macro_row()
 ```
 
-- [ ] **Step 2:** FAIL 확인
-- [ ] **Step 3:** 구현한다. 행에는 [원본으로 이동] 옆에 [고정값으로]를 둔다. 풀린 행의 라벨 아래 설명 자리에 `detached_from`을 흐린 글자로 보인다. 행 높이(`ROW_HEIGHT`)는 바꾸지 않는다.
-- [ ] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t3`에서 풀기 전과 후를 `target/v13-task-3-{before,after}.png`로 남기고(라이트 1, 다크 1), 앱을 종료한다.
-- [ ] **Step 5: 커밋** `feat(xvm-app): 매크로를 고정값으로 바꾸기`
+- [x] **Step 2:** FAIL 확인
+- [x] **Step 3:** 구현한다. 행에는 [원본으로 이동] 옆에 [고정값으로]를 둔다. 풀린 행의 라벨 아래 설명 자리에 `detached_from`을 흐린 글자로 보인다. 행 높이(`ROW_HEIGHT`)는 바꾸지 않는다.
+- [x] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t3`에서 풀기 전과 후를 `target/v13-task-3-{before,after}.png`로 남기고(라이트 1, 다크 1), 앱을 종료한다.
+- [x] **Step 5: 커밋** `feat(xvm-app): 매크로를 고정값으로 바꾸기`
 
 ### Task 4: 앱 — 여러 줄 문자열 편집
 

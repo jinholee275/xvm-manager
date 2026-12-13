@@ -20,7 +20,7 @@ use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
 use crate::row_text::{display_value, multiline_editable, same_color};
-use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help};
+use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help, scalar_type};
 
 /// 창 제목의 앱 이름.
 const APP_NAME: &str = "XVM Manager";
@@ -398,23 +398,32 @@ impl AppState {
         }
     }
 
+    pub fn detach_macro_at(&mut self, file: &str, path: &NodePath) {
+        if self.dialog.is_some() {
+            return;
+        }
+        if let Some(session) = &mut self.session
+            && let Err(error) = session.detach_macro(file, path)
+        {
+            self.toast = Some(messages::detach_error(self.cat(), &error));
+        }
+    }
+
+    pub fn request_detach_macro(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+        {
+            self.detach_macro_at(file, path);
+        }
+    }
+
     pub fn open_multiline(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
         if self.dialog.is_some()
             || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
         {
             return;
         }
-        let Some(doc) = self
-            .session
-            .as_ref()
-            .and_then(|session| session.files().find(|loaded| loaded.name == file))
-            .and_then(|loaded| loaded.doc.as_ref().ok())
-        else {
-            return;
-        };
-        if doc
-            .get(path)
-            .is_some_and(|node| classify(doc, node) == ValueType::Text)
+        if self.editable_type(file, path) == Some(ValueType::Text)
             && self
                 .current_display(file, path)
                 .is_some_and(|display| multiline_editable(&display))
@@ -424,6 +433,21 @@ impl AppState {
                 path: path.clone(),
             });
         }
+    }
+
+    fn editable_type(&self, file: &str, path: &NodePath) -> Option<ValueType> {
+        let session = self.session.as_ref()?;
+        let workspace = session.workspace();
+        if session.is_detached(file, path) {
+            let location = Location {
+                file: file.to_owned(),
+                path: path.clone(),
+            };
+            let (target, node) = workspace.resolve(&location).ok()?;
+            return scalar_type(workspace, &target, node);
+        }
+        let doc = workspace.docs.get(file)?;
+        doc.get(path).map(|node| classify(doc, node))
     }
 
     pub fn confirm_multiline(&mut self, text: &str) {

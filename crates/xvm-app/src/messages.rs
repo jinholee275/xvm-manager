@@ -288,6 +288,11 @@ pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
     }
 }
 
+/// 매크로 풀기에 실패하면 디스크의 원본이 그대로임을 알린다.
+pub fn detach_error(cat: &Catalog, error: &SessionError) -> String {
+    with_untouched(cat, &session_error(cat, error))
+}
+
 fn value_type_label(cat: &Catalog, value_type: ValueType) -> &str {
     cat.ui(match value_type {
         ValueType::Bool => "value_type_bool",

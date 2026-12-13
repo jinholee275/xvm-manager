@@ -37,6 +37,7 @@ pub enum RowKind {
         ty: ValueType,
         text: String,
         dirty: bool,
+        detached_from: Option<String>,
     },
     Null,
     /// `target`은 매크로를 끝까지 따라간 위치다. 해석에 실패하면 `None`이고 `error`에 이유가 있다.
@@ -44,6 +45,7 @@ pub enum RowKind {
         target: Option<Location>,
         preview: String,
         error: Option<String>,
+        detachable: bool,
     },
     /// `"$ref": { "file"?, "path" }` 멤버. 자식 행은 만들지 않는다.
     RefSource {
@@ -398,7 +400,6 @@ impl Builder<'_> {
                 .is_some_and(|f| f.ancestors.contains(&path))
         };
         let description = self.descriptions.by_path.get(&path).cloned();
-        let mut usages = 0;
         let mut expand = None;
         let kind = match &node.value {
             Value::Object(ms) => {
@@ -420,19 +421,24 @@ impl Builder<'_> {
                 }
             }
             Value::Scalar(Scalar::Null) => RowKind::Null,
-            Value::Macro(_) => self.macro_kind(&path),
+            Value::Macro(_) => self.macro_kind(&path, node),
             Value::Scalar(_) => {
                 let ty = classify(self.doc, node);
                 let pending = self.session.pending_text(self.file, &path);
-                usages = self.session.semantic().usages(&self.loc(&path));
                 RowKind::Editable {
                     ty,
                     text: pending
                         .unwrap_or_else(|| self.doc.text(node.span))
                         .to_string(),
                     dirty: pending.is_some(),
+                    detached_from: None,
                 }
             }
+        };
+        let usages = if matches!(kind, RowKind::Editable { .. }) {
+            self.session.semantic().usages(&self.loc(&path))
+        } else {
+            0
         };
         let choices = match &kind {
             RowKind::Editable {
@@ -463,17 +469,33 @@ impl Builder<'_> {
         }
     }
 
-    fn macro_kind(&self, path: &NodePath) -> RowKind {
+    fn macro_kind(&self, path: &NodePath, original: &Node) -> RowKind {
         match self.workspace.resolve(&self.loc(path)) {
-            Ok((target, node)) => RowKind::Macro {
-                preview: preview(self.cat, self.session, &target, node),
-                target: Some(target),
-                error: None,
-            },
+            Ok((target, node)) => {
+                let ty = scalar_type(self.workspace, &target, node);
+                if let Some(ty) = ty
+                    && self.session.is_detached(self.file, path)
+                    && let Some(text) = self.session.pending_text(self.file, path)
+                {
+                    return RowKind::Editable {
+                        ty,
+                        text: text.to_owned(),
+                        dirty: true,
+                        detached_from: Some(self.doc.text(original.span).to_owned()),
+                    };
+                }
+                RowKind::Macro {
+                    preview: preview(self.cat, self.session, &target, node),
+                    target: Some(target),
+                    error: None,
+                    detachable: !path.0.is_empty() && ty.is_some(),
+                }
+            }
             Err(e) => RowKind::Macro {
                 target: None,
                 preview: String::new(),
                 error: Some(messages::resolve_error(self.cat, &e)),
+                detachable: false,
             },
         }
     }
@@ -538,6 +560,19 @@ impl Builder<'_> {
                 choices: None,
             });
         }
+    }
+}
+
+/// 해석된 노드가 편집 가능한 스칼라이면 그 편집기 종류를 반환한다.
+pub(crate) fn scalar_type(
+    workspace: &Workspace,
+    target: &Location,
+    node: &Node,
+) -> Option<ValueType> {
+    let doc = workspace.docs.get(&target.file)?;
+    match classify(doc, node) {
+        ValueType::Null | ValueType::Container | ValueType::Macro => None,
+        ty => Some(ty),
     }
 }
 
