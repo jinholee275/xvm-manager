@@ -181,7 +181,7 @@
 - `xvm.xc` 판단은 `xvm_store::active_profile(백업 텍스트)`로 하고, 그 이름이 `list_profiles(root)`에 있어야 한다.
 - 복원 뒤 `reload_discarding`은 디스크의 `xvm.xc`를 따르므로, 프로필이 바뀌면 새 프로필로 열린다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(TempDir에 fixture 루트를 복사하고, 백업 폴더도 TempDir에 둔다)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(TempDir에 fixture 루트를 복사하고, 백업 폴더도 TempDir에 둔다)
   - `candidates_mark_changed_and_same`: 값을 하나 바꿔 저장한다. 최신 백업 후보에서 그 파일이 `Changed`다. `initial` 후보에서 바꾸지 않은 파일은 `Same`이다.
   - `restore_writes_backup_bytes_and_reloads`: 복원 뒤 디스크 바이트가 백업 바이트와 같다. 세션 값도 이전 값이다.
   - `restore_creates_restore_kind_backup_with_pre_restore_bytes`: 복원으로 새 백업이 하나 생긴다. kind는 `Restore { source }`이고, 그 백업의 바이트는 복원 직전 내용이다.
@@ -191,10 +191,10 @@
   - `restore_other_root_is_not_selectable`: manifest root를 다른 경로로 바꾼 백업은 모두 `OtherRoot`다.
   - `restore_xvm_xc_switches_profile`: 루트에 프로필 `alt`를 둔다. `switch_profile("alt")`로 만든 백업의 `xvm.xc` 후보는 `profile_change == Some("default")`다. 복원 뒤 `session.profile() == "default"`다.
   - `restore_xvm_xc_to_missing_profile_is_blocked`: 백업 `xvm.xc`가 가리키는 프로필 폴더를 지운다. `ProfileBlocked(_)`다.
-- [ ] **Step 2:** `cargo test -p xvm-session --test restoring`이 실패하는지 확인한다.
-- [ ] **Step 3:** `restore.rs`를 구현한다.
-- [ ] **Step 4:** `cargo test -p xvm-session`이 모두 통과한다.
-- [ ] **Step 5:** 커밋한다. `feat(xvm-session): 백업 복원 후보와 복원`
+- [x] **Step 2:** `cargo test -p xvm-session --test restoring`이 실패하는지 확인한다.
+- [x] **Step 3:** `restore.rs`를 구현한다.
+- [x] **Step 4:** `cargo test -p xvm-session`이 모두 통과한다.
+- [x] **Step 5:** 커밋한다. `feat(xvm-session): 백업 복원 후보와 복원`
 
 ### Task 3: 시작·오류·코어 다듬기(다듬기 1, 4, 7, 8, 10)
 
