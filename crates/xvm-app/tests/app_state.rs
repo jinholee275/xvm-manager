@@ -98,8 +98,92 @@ fn sidebar_filter_by_title() {
     let (_tmp, _src, mut app) = open_app();
     app.filter = "준 피해 기록".into();
     let entries = app.sidebar_entries();
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].name, "hitLog.xc");
+    assert!(entries.iter().any(|entry| entry.name == "hitLog.xc"));
+}
+
+#[test]
+fn sidebar_filter_matches_file_content() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    app.filter = "showselfdamage".into();
+    let entries = app.sidebar_entries();
+    assert!(entries.iter().any(|entry| entry.name == "hitLog.xc"));
+}
+
+#[test]
+fn sidebar_filter_matches_inherited_rows() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    app.filter = "hitLogBackground.width".into();
+    let entries = app.sidebar_entries();
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.name == "battleLabelsTemplates.xc")
+    );
+}
+
+#[test]
+fn sidebar_content_match_follows_edits() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hitLog.xc");
+    app.filter = "98765".into();
+    let hangar_matches = |app: &mut AppState| {
+        app.sidebar_entries()
+            .iter()
+            .any(|entry| entry.name == "hangar.xc")
+    };
+    assert!(!hangar_matches(&mut app));
+
+    let path = p("hangar.lowAmmoPercentage");
+    app.select_file("hangar.xc");
+    app.set_value(&path, NewValue::Number("98765".into()));
+    assert_eq!(app.pending_count(), 1);
+    app.select_file("hitLog.xc");
+    assert!(hangar_matches(&mut app));
+
+    assert!(app.undo());
+    app.select_file("hitLog.xc");
+    assert!(!hangar_matches(&mut app));
+
+    assert!(app.redo());
+    app.select_file("hitLog.xc");
+    assert!(hangar_matches(&mut app));
+    app.open_diff_preview();
+    app.confirm_save();
+    assert_eq!(app.pending_count(), 0);
+    assert!(!entry(&app.sidebar_entries(), "hangar.xc").dirty);
+}
+
+#[test]
+fn sidebar_content_match_follows_language() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hangar.xc");
+    app.filter = "스스로 입힌 피해".into();
+    let entries = app.sidebar_entries();
+    assert!(entries.iter().any(|entry| entry.name == "hitLog.xc"));
+
+    app.set_language(Lang::En);
+    let entries = app.sidebar_entries();
+    assert!(!entries.iter().any(|entry| entry.name == "hitLog.xc"));
+}
+
+#[test]
+fn sidebar_parse_failed_file_only_matches_its_name() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(src.join("default/broken.xc"), r#"{"uniquebrokenkey":"#).unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    app.select_file("hangar.xc");
+    app.filter = "uniquebrokenkey".into();
+    assert!(
+        !app.sidebar_entries()
+            .iter()
+            .any(|entry| entry.name == "broken.xc")
+    );
+
+    app.filter = "broken.xc".into();
+    assert!(entry(&app.sidebar_entries(), "broken.xc").parse_failed);
 }
 
 #[test]

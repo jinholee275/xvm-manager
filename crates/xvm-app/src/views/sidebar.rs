@@ -13,7 +13,7 @@ use super::MainView;
 /// 사이드바 너비.
 const SIDEBAR_WIDTH: f32 = 260.;
 
-pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
+pub fn render(view: &mut MainView, cx: &mut Context<MainView>) -> impl IntoElement {
     let theme = cx.theme();
     let border = theme.border;
     let active_bg = theme.list_active;

@@ -94,6 +94,7 @@ pub struct Session {
     workspace: Workspace,
     semantic: Semantic,
     preview_cache: OnceLock<Option<(Workspace, Semantic)>>,
+    revision: u64,
     pub(crate) pending: BTreeMap<(String, Span), PendingEdit>,
     pub(crate) inserts: BTreeMap<(String, NodePath), PendingInsert>,
     next_insert_seq: u64,
@@ -190,6 +191,7 @@ impl Session {
             workspace: Workspace::default(),
             semantic: Semantic::default(),
             preview_cache: OnceLock::new(),
+            revision: 0,
             pending: BTreeMap::new(),
             inserts: BTreeMap::new(),
             next_insert_seq: 0,
@@ -214,7 +216,7 @@ impl Session {
 
     /// 로드한 파일들로 `Workspace`와 `Semantic`을 다시 만든다. 파싱에 실패한 파일은 뺀다.
     pub(crate) fn rebuild_semantics(&mut self) {
-        self.preview_cache.take();
+        self.invalidate_preview();
         self.workspace = Workspace {
             docs: self
                 .files
@@ -223,6 +225,16 @@ impl Session {
                 .collect(),
         };
         self.semantic = self.workspace.analyze();
+    }
+
+    fn invalidate_preview(&mut self) {
+        self.preview_cache.take();
+        self.revision += 1;
+    }
+
+    /// 미리보기 캐시를 비울 때마다 증가한다.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn profile(&self) -> &str {
@@ -494,7 +506,7 @@ impl Session {
 
     /// pending 맵의 한 항목을 `text`로 맞춘다(`None`이면 지운다).
     fn apply(&mut self, change: &Change, text: &Option<String>) {
-        self.preview_cache.take();
+        self.invalidate_preview();
         match &change.target {
             ChangeTarget::Replace(span) => {
                 let address = (change.file.clone(), *span);

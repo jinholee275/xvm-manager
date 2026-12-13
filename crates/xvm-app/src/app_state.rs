@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Local, NaiveDateTime};
 use similar::{ChangeTag, TextDiff};
 use xc_core::{Location, NewValue, NodePath, ValueType, classify};
-use xvm_session::{RestoreCandidate, Session, SessionError};
+use xvm_session::{LoadedFile, RestoreCandidate, Session, SessionError};
 use xvm_store::{BackupInfo, BackupKind, BackupStore, XvmRoot, list_profiles};
 
 use crate::describe::Descriptions;
@@ -20,7 +20,7 @@ use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
 use crate::row_text::{display_value, multiline_editable, same_color};
-use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help, scalar_type};
+use crate::tree_model::{FileHelp, FileView, TreeState, file_matches, rows_with_help, scalar_type};
 
 /// 창 제목의 앱 이름.
 const APP_NAME: &str = "XVM Manager";
@@ -209,6 +209,12 @@ pub fn file_label(name: &str, dirty: bool, parse_failed: bool) -> String {
     label
 }
 
+struct SidebarMatches {
+    query: String,
+    scope: (Lang, u64, u64),
+    by_file: HashMap<String, bool>,
+}
+
 pub struct AppState {
     pub session: Option<Session>,
     /// 세션을 열지 못한 원인. 이때 `session`은 `None`이다. 문구는 `open_error_message`가
@@ -227,7 +233,7 @@ pub struct AppState {
     pub profiles: Vec<String>,
     pub selected_file: Option<String>,
     pub trees: HashMap<String, TreeState>,
-    /// 검색창 글자. 트리가 거른다.
+    /// 파일 목록과 트리를 거르는 검색어.
     pub filter: String,
     pub game_running: bool,
     /// 다음 화면 갱신 때 한 번 보여 줄 알림.
@@ -247,6 +253,8 @@ pub struct AppState {
     /// 같은 언어와 세션에서 연 파일의 설명을 재사용한다.
     help_scope: (Lang, u64),
     file_help: HashMap<String, FileHelp>,
+    /// 현재 검색어, 언어, 화면 세대, 세션 리비전에서 파일 내용이 일치하는지 저장한다.
+    sidebar_matches: SidebarMatches,
     /// 닫기 확인을 띄울 때 아직 반영하지 않은 입력이 있었다.
     pub close_uncommitted: bool,
     /// 대화상자에 막혀 미룬 드롭다운 선택(파일, 경로별). 대화상자가 닫히면 확정한다.
@@ -354,6 +362,11 @@ impl AppState {
             view_generation: 0,
             help_scope: (lang, 0),
             file_help: HashMap::new(),
+            sidebar_matches: SidebarMatches {
+                query: String::new(),
+                scope: (lang, 0, 0),
+                by_file: HashMap::new(),
+            },
             close_uncommitted: false,
             deferred_choices: HashMap::new(),
         }
@@ -534,26 +547,63 @@ impl AppState {
             .collect()
     }
 
-    pub fn sidebar_entries(&self) -> Vec<FileEntry> {
+    pub fn sidebar_entries(&mut self) -> Vec<FileEntry> {
         let mut entries = self.file_entries();
-        if !self.filter.is_empty() {
-            let query = self.filter.to_lowercase();
-            let selected = self.selected_file.as_deref();
-            entries.retain(|entry| {
-                selected == Some(entry.name.as_str())
-                    || entry.title.to_lowercase().contains(&query)
-                    || entry.name.to_lowercase().contains(&query)
-            });
+        if self.filter.is_empty() {
+            return entries;
         }
+        self.sync_help_scope();
+        let Some(session) = &self.session else {
+            return entries;
+        };
+        let scope = (self.lang, self.view_generation, session.revision());
+        let cache = &mut self.sidebar_matches;
+        if cache.scope != scope || cache.query != self.filter {
+            cache.query.clone_from(&self.filter);
+            cache.scope = scope;
+            cache.by_file.clear();
+        }
+        let query = self.filter.to_lowercase();
+        let selected = self.selected_file.as_deref();
+        let cat = Catalog::get(self.lang);
+        let descriptions = Descriptions::get(self.lang);
+        let file_help = &mut self.file_help;
+        let files: HashMap<&str, &LoadedFile> = session
+            .files()
+            .map(|file| (file.name.as_str(), file))
+            .collect();
+        entries.retain(|entry| {
+            if selected == Some(entry.name.as_str())
+                || entry.title.to_lowercase().contains(&query)
+                || entry.name.to_lowercase().contains(&query)
+            {
+                return true;
+            }
+            if let Some(&matched) = cache.by_file.get(&entry.name) {
+                return matched;
+            }
+            let matched = files.get(entry.name.as_str()).is_some_and(|loaded| {
+                let help = file_help
+                    .entry(entry.name.clone())
+                    .or_insert_with(|| FileHelp::new(session, loaded, descriptions));
+                file_matches(session, loaded, cat, help, &files, &self.filter)
+            });
+            cache.by_file.insert(entry.name.clone(), matched);
+            matched
+        });
         entries
     }
 
-    pub fn file_view(&mut self) -> Option<FileView> {
+    fn sync_help_scope(&mut self) {
         let scope = (self.lang, self.view_generation);
         if self.help_scope != scope {
             self.file_help.clear();
             self.help_scope = scope;
         }
+    }
+
+    pub fn file_view(&mut self) -> Option<FileView> {
+        self.sync_help_scope();
         let session = self.session.as_ref()?;
         let file = self.selected_file.as_deref()?;
         let loaded = session.files().find(|loaded| loaded.name == file)?;

@@ -240,14 +240,10 @@ impl MainView {
             RowKind::Editable {
                 overridden: Some(source),
                 ..
-            } => {
-                let cat = self.state.cat();
-                Some(format!(
-                    "{} · {}",
-                    cat.ui("overridden_pending"),
-                    inherited_text(cat, source)
-                ))
-            }
+            } => Some(self.state.cat().fmt(
+                "overridden_from",
+                &[("file", &source.file), ("path", &source.path.to_string())],
+            )),
             _ => None,
         };
         let detached_from = match &row.kind {

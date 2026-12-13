@@ -31,6 +31,34 @@ fn key() -> NodePath {
     NodePath::from_dotted(BOOL_KEY)
 }
 
+#[test]
+fn revision_changes_on_edit_undo_save() {
+    let (_tmp, _xvm, mut session) = open();
+    let initial = session.revision();
+    session
+        .set_value("hangar.xc", &key(), NewValue::Bool(false))
+        .unwrap();
+    let edited = session.revision();
+    assert!(edited > initial);
+
+    assert!(session.undo());
+    let undone = session.revision();
+    assert!(undone > edited);
+
+    session
+        .set_value("hangar.xc", &key(), NewValue::Bool(false))
+        .unwrap();
+    let edited_again = session.revision();
+    assert!(edited_again > undone);
+
+    let report = session.save();
+    assert!(matches!(
+        report.results.as_slice(),
+        [(file, FileSaveResult::Saved)] if file == "hangar.xc"
+    ));
+    assert!(session.revision() > edited_again);
+}
+
 fn text_of<'a>(s: &'a Session, name: &str) -> &'a str {
     &s.files().find(|f| f.name == name).unwrap().text
 }
