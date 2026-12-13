@@ -163,5 +163,5 @@ restore_dirty = "Восстановлению из копии мешают не�
 button_detach_macro = "Сделать фиксированным"
 detached_from = "Исходная ссылка: {macro}"
 button_override_inherited = "Переопределить"
-overridden_pending = "Переопределено (не сохранено)"
+overridden_from = "Переопределено (не сохранено) · значение наследовалось из {path} в {file}."
 override_failed = "Не удалось переопределить унаследованное значение. {msg}"

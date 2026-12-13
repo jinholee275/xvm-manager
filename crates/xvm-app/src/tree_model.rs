@@ -194,6 +194,27 @@ pub(crate) fn rows_with_help(
     FileView::Rows(out)
 }
 
+/// 파일을 열었을 때 검색 조건에 일치하는 행이 있는지 확인한다.
+pub(crate) fn file_matches(
+    session: &Session,
+    loaded: &LoadedFile,
+    cat: &Catalog,
+    help: &FileHelp,
+    query: &str,
+) -> bool {
+    if loaded.doc.is_err() {
+        return false;
+    }
+    let files = session
+        .files()
+        .map(|file| (file.name.as_str(), file))
+        .collect();
+    let workspace = session.preview_workspace();
+    !Filter::new(session, &files, loaded, workspace, help, cat, query)
+        .matched
+        .is_empty()
+}
+
 #[derive(Clone)]
 struct HelpText {
     text: Arc<str>,

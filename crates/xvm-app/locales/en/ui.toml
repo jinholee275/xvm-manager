@@ -163,5 +163,5 @@ restore_dirty = "Unsaved changes prevent restoring a backup. Save or discard the
 button_detach_macro = "Make fixed"
 detached_from = "Original: {macro}"
 button_override_inherited = "Override"
-overridden_pending = "Override pending save"
+overridden_from = "Override pending save · was inherited from {path} in {file}."
 override_failed = "Could not override the inherited value. {msg}"

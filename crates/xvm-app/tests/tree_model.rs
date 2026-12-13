@@ -283,13 +283,22 @@ fn override_ui_keys_exist_in_all_languages() {
         let catalog = Catalog::get(lang);
         for key in [
             "button_override_inherited",
-            "overridden_pending",
+            "overridden_from",
             "override_failed",
         ] {
             assert!(catalog.ui_keys().contains(&key), "{lang:?}");
             assert!(!catalog.ui(key).is_empty(), "{lang:?}");
         }
     }
+}
+
+#[test]
+fn overridden_row_text_uses_overridden_from() {
+    let cat = Catalog::get(Lang::Ko);
+    assert_eq!(
+        cat.fmt("overridden_from", &[("file", "a.xc"), ("path", "def.x")]),
+        "덮어씀(저장 전) · a.xc의 def.x에서 물려받던 값입니다."
+    );
 }
 
 #[test]

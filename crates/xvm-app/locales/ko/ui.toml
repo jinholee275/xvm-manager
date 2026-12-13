@@ -163,5 +163,5 @@ restore_dirty = "저장하지 않은 변경이 있어 백업을 복원할 수 �
 button_detach_macro = "고정값으로"
 detached_from = "원래: {macro}"
 button_override_inherited = "덮어쓰기"
-overridden_pending = "덮어씀(저장 전)"
+overridden_from = "덮어씀(저장 전) · {file}의 {path}에서 물려받던 값입니다."
 override_failed = "상속 값을 덮어쓸 수 없습니다. {msg}"

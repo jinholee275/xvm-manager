@@ -163,5 +163,5 @@ restore_dirty = "保存していない変更があるため、バックアップ
 button_detach_macro = "固定値にする"
 detached_from = "元の参照: {macro}"
 button_override_inherited = "上書き"
-overridden_pending = "上書き済み（保存前）"
+overridden_from = "上書き済み（保存前）· {file} の {path} から継承していた値です。"
 override_failed = "継承した値を上書きできませんでした。{msg}"
