@@ -12,6 +12,7 @@ use xc_core::{
 };
 use xvm_session::{LoadedFile, Session};
 
+use crate::choices::Choices;
 use crate::describe::Descriptions as HelpCatalog;
 use crate::i18n::Catalog;
 use crate::messages;
@@ -66,6 +67,7 @@ pub struct Row {
     pub help: Option<Arc<str>>,
     /// `Editable` 행에서만 다른 곳이 이 값을 참조하는 수다. 나머지 행은 0이다.
     pub usages: usize,
+    pub choices: Option<&'static [String]>,
 }
 
 /// 파일 하나의 펼침 상태. 컨테이너는 기본으로 접혀 있다.
@@ -432,6 +434,19 @@ impl Builder<'_> {
                 }
             }
         };
+        let choices = match &kind {
+            RowKind::Editable {
+                ty: ValueType::Text,
+                text,
+                ..
+            } => Choices::builtin().lookup(self.file, &path).filter(|_| {
+                let display = display_value(text);
+                !display
+                    .split_once("{{")
+                    .is_some_and(|(_, tail)| tail.contains("}}"))
+            }),
+            _ => None,
+        };
         out.push(Row {
             help: self.help.text(&path),
             path: path.clone(),
@@ -440,6 +455,7 @@ impl Builder<'_> {
             kind,
             description,
             usages,
+            choices,
         });
         // `Some(걸러 낼지)`: 펼친 컨테이너면 자식 행을 붙인다.
         if let Some(filter_children) = expand {
@@ -493,6 +509,7 @@ impl Builder<'_> {
             label: REF_KEY.to_string(),
             kind,
             usages: 0,
+            choices: None,
         }
     }
 
@@ -518,6 +535,7 @@ impl Builder<'_> {
                 description: source_comment(&self.files, &source).map(str::to_owned),
                 kind: RowKind::Inherited { source, preview },
                 usages: 0,
+                choices: None,
             });
         }
     }

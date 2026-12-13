@@ -34,21 +34,25 @@ struct Entry {
     text: String,
 }
 
-impl Entry {
-    fn matches(&self, path: &NodePath) -> bool {
-        self.path.len() == path.0.len()
-            && self.path.iter().zip(&path.0).all(|(pattern, segment)| {
-                pattern == "*"
-                    || match segment {
-                        Seg::Key(key) => pattern == key,
-                        Seg::Index(index) => *pattern == index.to_string(),
-                    }
-            })
-    }
-
-    fn wildcards(&self) -> usize {
-        self.path.iter().filter(|segment| *segment == "*").count()
-    }
+pub(crate) fn matching_entry<'a, T: 'a>(
+    entries: impl Iterator<Item = &'a T>,
+    pattern: impl Fn(&T) -> &[String],
+    path: &NodePath,
+) -> Option<&'a T> {
+    entries
+        .filter(|entry| {
+            let parts = pattern(entry);
+            parts.len() == path.0.len()
+                && parts.iter().zip(&path.0).all(|(pattern, segment)| {
+                    pattern == "*"
+                        || match segment {
+                            Seg::Key(key) => pattern == key,
+                            Seg::Index(index) => *pattern == index.to_string(),
+                        }
+                })
+        })
+        // 와일드카드 수가 같으면 먼저 나온 항목을 사용한다.
+        .min_by_key(|entry| pattern(entry).iter().filter(|part| *part == "*").count())
 }
 
 pub struct Descriptions {
@@ -90,11 +94,11 @@ impl Descriptions {
 
     pub fn describe(&self, file: &str, path: &NodePath) -> Option<(&str, DescSource)> {
         // 와일드카드 수가 같으면 언어 우선순위와 각 카탈로그의 기재 순서를 따른다.
-        let entry = self
-            .matching_files(file)
-            .flat_map(|file| &file.entry)
-            .filter(|entry| entry.matches(path))
-            .min_by_key(|entry| entry.wildcards());
+        let entry = matching_entry(
+            self.matching_files(file).flat_map(|file| &file.entry),
+            |entry| &entry.path,
+            path,
+        );
         if let Some(entry) = entry {
             return Some((&entry.text, DescSource::FilePath));
         }

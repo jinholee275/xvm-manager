@@ -329,7 +329,7 @@
   - 그 밖에 default fixture 주석에 문자열 값 목록이 적힌 항목을 `[[file]]` 패턴으로 넣는다.
   - 넣는 항목마다 근거 주석(fixture 파일과 줄)을 toml 주석으로 남긴다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
   - `align_and_valign_have_choices`
   - `file_pattern_beats_key_rule`: 같은 행에 둘 다 맞으면 파일 패턴이 이긴다.
   - `every_choice_pattern_hits_string_row_in_fixture`: 모든 `[[file]]` 패턴과 `[keys]`가 default fixture의 문자열 값 Editable 행에 하나 이상 맞는다.
@@ -337,10 +337,10 @@
   - `choice_items_keep_unknown_current_value_first`: `values=[left,center,right]`, `current="middle"`이면 `[middle(unknown), left, center, right]`다.
   - `choice_items_known_value_not_duplicated`
   - `macro_value_has_no_choices`
-- [ ] **Step 2:** 실패를 확인한다.
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t5`)에서 `align` 드롭다운이 열린 화면을 `target/task-5-*.png`로 라이트와 다크 각각 남기고 앱을 종료한다.
-- [ ] **Step 5:** 커밋한다. `feat(xvm-app): 고를 값 드롭다운`
+- [x] **Step 2:** 실패를 확인한다.
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t5`)에서 `align` 드롭다운이 열린 화면을 `target/task-5-*.png`로 라이트와 다크 각각 남기고 앱을 종료한다.
+- [x] **Step 5:** 커밋한다. `feat(xvm-app): 고를 값 드롭다운`
 
 ### Task 6: 백업 복원 대화상자
 

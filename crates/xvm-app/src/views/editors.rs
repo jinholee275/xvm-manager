@@ -1,8 +1,7 @@
-//! 값 편집기: 체크박스(bool), 입력창(숫자·문자열), 색상 선택기.
+//! 값 편집기: 체크박스, 입력창, 문자열 드롭다운, 색상 선택기.
 //!
-//! 입력창과 색상 선택기 상태는 보이는 행에서 처음 그릴 때 만들고 (파일, 경로)로 보관한다.
-//! 값 확정은 IME 조합이 끝난 뒤의 Enter나 포커스 이탈에서만 하며, 확정한 뒤 입력창에는
-//! 입력 버퍼가 아니라 모델(pending) 값을 다시 보인다.
+//! 편집기 상태는 보이는 행에서 처음 그릴 때 만들고 (파일, 경로)로 보관한다.
+//! 입력창은 IME 조합이 끝난 뒤의 Enter나 포커스 이탈에서 확정하고, 확정한 모델 값을 표시한다.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,9 +12,12 @@ use gpui::{
 use gpui_component::checkbox::Checkbox;
 use gpui_component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
+use gpui_component::select::{Select, SelectEvent, SelectState};
+use gpui_component::{ActiveTheme, IndexPath, Sizable, h_flex, v_flex};
 use xc_core::{NewValue, NodePath, ValueType};
 use xvm_app::app_state::{CommitOutcome, EditorSnapshot};
+use xvm_app::choices::choice_items;
 use xvm_app::input_rules::{EditorEvent, commit_decision};
 use xvm_app::row_text::{color_rgb, display_value, is_single_line, multiline_first_line, rgb_hex};
 use xvm_app::tree_model::Row;
@@ -31,6 +33,36 @@ const MAX_EDITORS: usize = 200;
 enum Editor {
     Input(InputEditor),
     Color(ColorEditor),
+    Choice(ChoiceEditor),
+}
+
+type ChoiceSelect = SelectState<SearchableVec<SelectChoice>>;
+
+#[derive(Clone)]
+struct SelectChoice {
+    value: String,
+    title: SharedString,
+}
+
+impl SearchableListItem for SelectChoice {
+    type Value = String;
+
+    fn title(&self) -> SharedString {
+        self.title.clone()
+    }
+
+    fn value(&self) -> &String {
+        &self.value
+    }
+}
+
+struct ChoiceEditor {
+    state: Entity<ChoiceSelect>,
+    model: String,
+    unknown_label: &'static str,
+    /// 대화상자가 닫힌 뒤 확정할 값.
+    deferred: Option<String>,
+    _subscription: Subscription,
 }
 
 struct InputEditor {
@@ -84,6 +116,15 @@ impl MainView {
                 .text_color(cx.theme().danger)
                 .child(error.message(cat))
         });
+        if let Some(values) = row.choices {
+            let state = self.choice_editor(&key, values, &display, window, cx);
+            return Select::new(&state)
+                .small()
+                .w_full()
+                .accessibility_label(row.label.clone())
+                .disabled(self.state.dialog.is_some())
+                .into_any_element();
+        }
         match ty {
             ValueType::Bool => {
                 let path = row.path.clone();
@@ -147,6 +188,93 @@ impl MainView {
                     .into_any_element()
             }
             ValueType::Null | ValueType::Macro | ValueType::Container => div().into_any_element(),
+        }
+    }
+
+    fn choice_editor(
+        &mut self,
+        key: &EditorKey,
+        values: &[String],
+        display: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<ChoiceSelect> {
+        let unknown_label = self.state.cat().ui("choice_not_in_list");
+        let items = || {
+            SearchableVec::new(
+                choice_items(values, display)
+                    .into_iter()
+                    .map(|item| {
+                        let title = if item.unknown {
+                            format!("{} {}", item.value, unknown_label).into()
+                        } else {
+                            SharedString::from(item.value.clone())
+                        };
+                        SelectChoice {
+                            value: item.value,
+                            title,
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        if let Some(Editor::Choice(ed)) = self.editors.map.get_mut(key) {
+            if ed.model != display || ed.unknown_label != unknown_label {
+                ed.state.update(cx, |state, cx| {
+                    state.set_items(items(), window, cx);
+                    state.set_selected_value(&display.to_string(), window, cx);
+                });
+                ed.model = display.to_string();
+                ed.unknown_label = unknown_label;
+            } else if ed
+                .state
+                .read(cx)
+                .selected_value()
+                .is_some_and(|value| value != display)
+            {
+                ed.state.update(cx, |state, cx| {
+                    state.set_selected_value(&ed.model, window, cx);
+                });
+            }
+            return ed.state.clone();
+        }
+
+        let index = values
+            .iter()
+            .position(|value| value == display)
+            .unwrap_or(0);
+        let state = cx
+            .new(|cx| SelectState::new(items(), Some(IndexPath::default().row(index)), window, cx));
+        let k = key.clone();
+        let subscription = cx.subscribe_in(
+            &state,
+            window,
+            move |this, _, event: &SelectEvent<SearchableVec<SelectChoice>>, window, cx| {
+                if let SelectEvent::Confirm(Some(value)) = event {
+                    this.commit_choice(&k, value);
+                    this.after_change(window, cx);
+                }
+            },
+        );
+        self.editors.map.insert(
+            key.clone(),
+            Editor::Choice(ChoiceEditor {
+                state: state.clone(),
+                model: display.to_string(),
+                unknown_label,
+                deferred: None,
+                _subscription: subscription,
+            }),
+        );
+        state
+    }
+
+    fn commit_choice(&mut self, key: &EditorKey, value: &str) {
+        let outcome = self
+            .state
+            .commit_input_at(&key.0, &key.1, ValueType::Text, value);
+        if let Some(Editor::Choice(ed)) = self.editors.map.get_mut(key) {
+            ed.deferred = (outcome == CommitOutcome::Blocked).then(|| value.to_string());
         }
     }
 
@@ -490,15 +618,16 @@ impl MainView {
         }
     }
 
-    /// 모델에 아직 반영하지 않은 입력(사용자가 고친 글자, 고른 색, 막힌 확정)이 남아 있으면 true.
+    /// 모델에 아직 반영하지 않은 입력(사용자가 고친 글자, 고른 값, 막힌 확정)이 남아 있으면 true.
     pub(super) fn has_uncommitted(&self, cx: &Context<Self>) -> bool {
         self.editors.map.values().any(|ed| match ed {
             Editor::Input(i) => i.deferred || i.state.read(cx).value() != i.buffer,
             Editor::Color(c) => c.deferred || c.pending.is_some(),
+            Editor::Choice(c) => c.deferred.is_some(),
         })
     }
 
-    /// 대화상자가 닫힌 뒤, 열려 있는 동안 막혔던 확정을 지금 한다. 화면 갱신은 부른 쪽이 한다.
+    /// 대화상자가 닫힌 뒤 막혔던 값 확정을 처리한다. 화면 갱신은 부른 쪽이 한다.
     pub(super) fn commit_deferred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let inputs: Vec<(EditorKey, ValueType, Entity<InputState>)> = self
             .editors
@@ -531,6 +660,18 @@ impl MainView {
         for (key, color) in colors {
             self.commit_color_value(&key, color);
         }
+        let choices: Vec<_> = self
+            .editors
+            .map
+            .iter_mut()
+            .filter_map(|(key, editor)| match editor {
+                Editor::Choice(choice) => choice.deferred.take().map(|value| (key.clone(), value)),
+                _ => None,
+            })
+            .collect();
+        for (key, value) in choices {
+            self.commit_choice(&key, &value);
+        }
     }
 
     /// 세션 내용이 통째로 바뀌었을 때(다시 불러오기, 프로필 전환) 편집기 상태를 모두 버린다.
@@ -559,6 +700,10 @@ impl MainView {
                     Editor::Input(i) => i.deferred || i.state.focus_handle(cx).is_focused(window),
                     Editor::Color(c) => {
                         c.state.read(cx).is_open() || c.pending.is_some() || c.deferred
+                    }
+                    Editor::Choice(c) => {
+                        c.deferred.is_some()
+                            || c.state.focus_handle(cx).contains_focused(window, cx)
                     }
                 }
         });
