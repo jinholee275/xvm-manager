@@ -73,9 +73,14 @@
 
 ### Task 2: 수동 확인과 기록
 
-- [ ] **Step 1:** `docs/manual-checklist.md`에 `## v2.0` 절을 쓴다(샌드박스 `target\xvm-fixture-v20`, `target\xvm-home-v20`, 복사본에 `default`를 복사한 확인용 프로필).
-- [ ] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
+- [x] **Step 1:** `docs/manual-checklist.md`에 `## v2.0` 절을 쓴다(샌드박스 `target\xvm-fixture-v20`, `target\xvm-home-v20`, 복사본에 `default`를 복사한 확인용 프로필).
+- [x] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
 
 ## 진행 결과
 
-(실행 후 채운다)
+- Task 1: Codex 워커가 구현했다(`041f39f`). 테스트 585개, clippy, fmt 통과. 기본 프로필은 파일별로 xvm-store를 통해 필요할 때 읽어 세션에 캐시하고, 행 플래그는 `key_addable`, `key_removable`, `key_pending`, 키 선택은 키 이름 버튼과 설명을 나열하는 스크롤 모달이다.
+- Task 2: 샌드박스(`target\xvm-fixture-v20`, `target\xvm-home-v20`, 복사본에 `default`를 복사한 `mine` 프로필에서 `battle.showPostmortemTips` 제거)에서 네 항목을 모두 확인했다.
+  - [키 추가] → 후보는 `showPostmortemTips` 한 개(설명 포함). 고르면 끝에 `added_pending` 행, [키 추가] 사라짐.
+  - 저장 → `"minimapDeadSwitch": true,` + CRLF 새 줄 `    "showPostmortemTips": true`. `default/battle.xc`는 그대로.
+  - `clanIconsFolder` [키 삭제] → `removed_pending` 행, 저장하면 그 줄만 사라짐(위 주석은 남음).
+- 최종 리뷰(ecc:rust-reviewer): Critical 없음, Important 2건(복사 값의 default 줄바꿈 유입, `@xvm.xc`가 가리키는 섹션 삭제 허용)과 Minor(기본 프로필 캐시 갱신 안 됨)는 Claude가 고쳤다(`fix:` 커밋, 테스트 3개 추가, 588개 통과). 나머지 Minor와 화면에서 본 개수 표시는 체크리스트 v2.0 알려진 한계로 남겼다.
