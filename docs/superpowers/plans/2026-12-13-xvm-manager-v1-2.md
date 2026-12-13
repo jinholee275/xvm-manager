@@ -404,7 +404,7 @@
 **Files:**
 - Modify: `docs/manual-checklist.md`, `README.md`, 이 계획서
 
-- [ ] **Step 1:** `docs/manual-checklist.md` 끝에 "## v1.2" 절을 더한다. 항목마다 `- [ ]`를 쓰고, 첫머리에는 샌드박스 안내를 둔다. 적어도 다음을 넣는다.
+- [x] **Step 1:** `docs/manual-checklist.md` 끝에 "## v1.2" 절을 더한다. 항목마다 `- [ ]`를 쓰고, 첫머리에는 샌드박스 안내를 둔다. 적어도 다음을 넣는다.
   - [백업 복원]으로 저장 기록을 고르면 바뀐 파일만 체크되어 있다.
   - 미리보기에 바뀔 줄이 보인다.
   - 복원한 뒤 값이 돌아오고, 목록 맨 위에 "복원 전" 기록이 생긴다.
@@ -420,6 +420,6 @@
     - scratch 폴더 `S`에 `xvm.xc` 사본을 둔다.
     - `XVM_MANAGER_HOME=S\home`으로 하고, `S\home\config.toml`에 `root = 'S'`를 적는다.
     - 띄운 뒤 `S\home\logs`가 생기지 않았는지도 확인한다.
-- [ ] **Step 2:** README에 [백업 복원]과 드롭다운, `choices.toml` 기여 방법을 더한다.
+- [x] **Step 2:** README에 [백업 복원]과 드롭다운, `choices.toml` 기여 방법을 더한다.
 - [ ] **Step 3:** **사람 확인.** 사용자가 v1.2 절을 수행하고 결과를 표시한다.
-- [ ] **Step 4:** 커밋한다. `docs: v1.2 수동 체크리스트와 사용 안내`
+- [x] **Step 4:** 커밋한다. `docs: v1.2 수동 체크리스트와 사용 안내`
