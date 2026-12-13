@@ -2,7 +2,9 @@
 //!
 //! 편집한 토큰 밖의 바이트와 구조가 하나라도 달라지면 거절한다.
 
-use crate::{Document, NodePath, ParseError, Span, Value, parse};
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{Document, NodePath, ParseError, Seg, Span, Value, parse, ref_insert_point};
 
 /// 값 토큰 하나를 새 원문으로 바꾸는 편집.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,20 +76,50 @@ pub fn verify_with_detached(
     detached: &[NodePath],
     new_src: &str,
 ) -> Result<Document, VerifyError> {
+    verify_with(
+        original,
+        edits,
+        &VerifyAllow {
+            detached,
+            inserted: &[],
+        },
+        new_src,
+    )
+}
+
+/// 매크로 풀기와 키 삽입을 허용할 경로.
+pub struct VerifyAllow<'a> {
+    pub detached: &'a [NodePath],
+    pub inserted: &'a [NodePath],
+}
+
+/// 표시한 매크로 풀기와 $ref 뒤 직접 키 삽입을 포함해 편집 결과를 검증한다.
+///
+/// 같은 객체의 모든 삽입 키는 $ref 값 끝에 있는 빈 span의 편집 하나로 묶는다.
+/// 그 편집의 경로는 처음 삽입하는 키의 경로이며, 모든 키 경로를 inserted에 표시한다.
+pub fn verify_with(
+    original: &Document,
+    edits: &[Edit],
+    allow: &VerifyAllow,
+    new_src: &str,
+) -> Result<Document, VerifyError> {
     // 1. 재파싱
     let new_doc = parse(new_src)?;
 
     // 편집 대상의 경로와 span이 일치해야 한다. 풀기 표시가 있으면 원본은 매크로여야 한다.
     let sorted = sorted(edits)?;
-    for path in detached {
+    for path in allow.detached {
         if !edits.iter().any(|e| e.path == *path) {
             return Err(VerifyError::EditTargetMismatch(path.clone()));
         }
     }
     let old_walk = original.walk();
-    let mut edited_idx = Vec::with_capacity(sorted.len());
+    let mut replacements = Vec::with_capacity(sorted.len());
     for e in &sorted {
-        let is_detached = detached.contains(&e.path);
+        let is_detached = allow.detached.contains(&e.path);
+        if e.span.start == e.span.end && !is_detached && allow.inserted.contains(&e.path) {
+            continue;
+        }
         let idx = old_walk
             .iter()
             .position(|(p, n)| {
@@ -99,27 +131,45 @@ pub fn verify_with_detached(
                     )
             })
             .ok_or_else(|| VerifyError::EditTargetMismatch(e.path.clone()))?;
-        edited_idx.push(idx);
+        replacements.push((idx, *e));
     }
 
     // 2. 편집 밖 바이트
     check_outside_bytes(&original.src, &sorted, new_src)?;
 
     // 3. 구조와 값
-    let new_walk = new_doc.walk();
+    let mut inserted = check_insertions(original, &sorted, allow.inserted, new_src)?;
+    if !inserted.is_empty()
+        && let Some((path, _)) = old_walk
+            .iter()
+            .find(|(path, _)| inserted.contains_key(path))
+    {
+        return Err(VerifyError::EditTargetMismatch(path.clone()));
+    }
+    let mut new_walk = new_doc.walk();
+    new_walk.retain(|(path, node)| {
+        if matches!(node.value, Value::Scalar(_)) && inserted.get(path) == Some(&node.span) {
+            inserted.remove(path);
+            return false;
+        }
+        true
+    });
+    if !inserted.is_empty() {
+        return Err(VerifyError::StructureChanged);
+    }
     if old_walk.len() != new_walk.len() {
         return Err(VerifyError::StructureChanged);
     }
     for (i, ((op, on), (np, nn))) in old_walk.iter().zip(&new_walk).enumerate() {
         let valid_detach = matches!((&on.value, &nn.value), (Value::Macro(_), Value::Scalar(_)))
-            && detached.contains(op)
-            && edited_idx.contains(&i);
+            && allow.detached.contains(op)
+            && replacements.iter().any(|(idx, _)| *idx == i);
         if op != np || (kind(&on.value) != kind(&nn.value) && !valid_detach) {
             return Err(VerifyError::StructureChanged);
         }
     }
     for (i, ((path, on), (_, nn))) in old_walk.iter().zip(&new_walk).enumerate() {
-        if let Some(k) = edited_idx.iter().position(|&x| x == i) {
+        if let Some((_, edit)) = replacements.iter().find(|(idx, _)| *idx == i) {
             // 원문은 의도한 그대로여야 한다. 일반 편집은 스칼라 종류도 유지해야 한다.
             let valid_value = match (&on.value, &nn.value) {
                 (Value::Scalar(a), Value::Scalar(b)) => {
@@ -128,7 +178,7 @@ pub fn verify_with_detached(
                 (Value::Macro(_), Value::Scalar(_)) => true,
                 _ => false,
             };
-            if !valid_value || new_doc.text(nn.span) != sorted[k].new_text {
+            if !valid_value || new_doc.text(nn.span) != edit.new_text {
                 return Err(VerifyError::UnexpectedChange(path.clone()));
             }
             continue;
@@ -143,6 +193,80 @@ pub fn verify_with_detached(
         }
     }
     Ok(new_doc)
+}
+
+/// 삽입 텍스트에서 새 문서에 나타나야 할 스칼라의 경로와 span을 구한다.
+fn check_insertions(
+    original: &Document,
+    sorted: &[&Edit],
+    allowed: &[NodePath],
+    new_src: &str,
+) -> Result<BTreeMap<NodePath, Span>, VerifyError> {
+    let mut inserted = BTreeMap::new();
+    if allowed.is_empty() {
+        return Ok(inserted);
+    }
+    let mut remaining: BTreeSet<_> = allowed.iter().cloned().collect();
+    if remaining.len() != allowed.len() {
+        return Err(VerifyError::StructureChanged);
+    }
+    let mut offsets = BTreeSet::new();
+    let (mut old_end, mut new_end) = (0, 0);
+    for edit in sorted {
+        let start = new_end + (edit.span.start - old_end);
+        old_end = edit.span.end;
+        new_end = start + edit.new_text.len();
+        if edit.span.start != edit.span.end {
+            continue;
+        }
+
+        let mismatch = || VerifyError::EditTargetMismatch(edit.path.clone());
+        let Some((Seg::Key(first_key), parent)) = edit.path.0.split_last() else {
+            return Err(mismatch());
+        };
+        let object = NodePath(parent.to_vec());
+        let point = ref_insert_point(original, &object).ok_or_else(mismatch)?;
+        if edit.span.start != point.offset || !offsets.insert(point.offset) {
+            return Err(mismatch());
+        }
+        if new_src.get(start..new_end) != Some(edit.new_text.as_str()) {
+            return Err(VerifyError::UnexpectedChange(edit.path.clone()));
+        }
+
+        // 첫 쉼표를 여는 중괄호로 바꾸면 삽입 텍스트 안의 바이트 위치가 유지된다.
+        let members_text = edit.new_text.strip_prefix(',').ok_or_else(mismatch)?;
+        let fragment = parse(&format!("{{{members_text}}}"))?;
+        let Value::Object(members) = fragment.root.value else {
+            return Err(mismatch());
+        };
+        if members
+            .first()
+            .is_none_or(|member| member.key != *first_key)
+        {
+            return Err(mismatch());
+        }
+        for member in members {
+            let path = object.child(Seg::Key(member.key));
+            if !remaining.remove(&path) {
+                return Err(VerifyError::EditTargetMismatch(path));
+            }
+            if !matches!(member.value.value, Value::Scalar(_)) {
+                return Err(VerifyError::StructureChanged);
+            }
+            let span = member.value.span;
+            inserted.insert(
+                path,
+                Span {
+                    start: start + span.start,
+                    end: start + span.end,
+                },
+            );
+        }
+    }
+    if let Some(path) = remaining.pop_first() {
+        return Err(VerifyError::EditTargetMismatch(path));
+    }
+    Ok(inserted)
 }
 
 fn kind(v: &Value) -> u8 {
@@ -204,6 +328,190 @@ mod tests {
             span,
             new_text: new_text.to_string(),
         }
+    }
+
+    const INSERT_SRC: &str = r#"{"x":{"$ref":{"path":"def.a"},"b":1},"n":1}"#;
+
+    fn insert_edit(path: &str, offset: usize, new_text: &str) -> Edit {
+        Edit {
+            path: NodePath::from_dotted(path),
+            span: Span {
+                start: offset,
+                end: offset,
+            },
+            new_text: new_text.into(),
+        }
+    }
+
+    fn verify_insert_edits(
+        doc: &Document,
+        edits: &[Edit],
+        inserted: &[NodePath],
+    ) -> Result<Document, VerifyError> {
+        let new_src = apply_edits(&doc.src, edits).unwrap();
+        verify_with(
+            doc,
+            edits,
+            &VerifyAllow {
+                detached: &[],
+                inserted,
+            },
+            &new_src,
+        )
+    }
+
+    #[test]
+    fn verify_with_accepts_flagged_insert() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edits = [
+            insert_edit("x.alpha", offset, r#", "alpha": 50"#),
+            edit(&doc, "n", "42"),
+        ];
+        let new_doc =
+            verify_insert_edits(&doc, &edits, std::slice::from_ref(&edits[0].path)).unwrap();
+        assert_eq!(
+            new_doc.src,
+            r#"{"x":{"$ref":{"path":"def.a"}, "alpha": 50,"b":1},"n":42}"#
+        );
+    }
+
+    #[test]
+    fn verify_with_accepts_inserts_in_two_objects() {
+        let src = r#"{"x":{"$ref":{"path":"def.a"}},"y":{"$ref":{"path":"def.b"}}}"#;
+        let doc = parse(src).unwrap();
+        let edits = [
+            insert_edit("x.a", src.find("}},").unwrap() + 1, r#", "a": 1"#),
+            insert_edit("y.b", src.rfind("}}}").unwrap() + 1, r#", "b": "t""#),
+        ];
+        let inserted = [edits[0].path.clone(), edits[1].path.clone()];
+        let new_doc = verify_insert_edits(&doc, &edits, &inserted).unwrap();
+        assert_eq!(
+            new_doc.src,
+            r#"{"x":{"$ref":{"path":"def.a"}, "a": 1},"y":{"$ref":{"path":"def.b"}, "b": "t"}}"#
+        );
+    }
+
+    #[test]
+    fn verify_with_accepts_grouped_keys() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.a", offset, r#", "a": 1, "c": "t""#);
+        let inserted = [NodePath::from_dotted("x.c"), edit.path.clone()];
+        let new_doc = verify_insert_edits(&doc, &[edit], &inserted).unwrap();
+        assert_eq!(
+            new_doc.src,
+            r#"{"x":{"$ref":{"path":"def.a"}, "a": 1, "c": "t","b":1},"n":1}"#
+        );
+    }
+
+    #[test]
+    fn unflagged_insert_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.alpha", offset, r#", "alpha": 50"#);
+        assert!(verify_insert_edits(&doc, &[edit], &[]).is_err());
+    }
+
+    #[test]
+    fn insert_not_after_ref_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},\"n\"").unwrap();
+        let edit = insert_edit("x.alpha", offset, r#", "alpha": 50"#);
+        assert!(matches!(
+            verify_insert_edits(&doc, std::slice::from_ref(&edit), std::slice::from_ref(&edit.path)),
+            Err(VerifyError::EditTargetMismatch(path)) if path == edit.path
+        ));
+    }
+
+    #[test]
+    fn inserted_non_scalar_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        for text in [r#", "alpha": {}"#, r#", "alpha": def.a"#] {
+            let edit = insert_edit("x.alpha", offset, text);
+            assert!(
+                verify_insert_edits(
+                    &doc,
+                    std::slice::from_ref(&edit),
+                    std::slice::from_ref(&edit.path)
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn inserted_key_already_present_rejected() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.b", offset, r#", "b": 50"#);
+        assert!(
+            verify_insert_edits(
+                &doc,
+                std::slice::from_ref(&edit),
+                std::slice::from_ref(&edit.path)
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn inserted_key_path_in_duplicate_object_rejected() {
+        let src = r#"{"x":{"$ref":{"path":"def.a"}},"x":{"a":1}}"#;
+        let doc = parse(src).unwrap();
+        let offset = src.find("}},").unwrap() + 1;
+        let edit = insert_edit("x.a", offset, r#", "a": 50"#);
+        assert!(
+            verify_insert_edits(
+                &doc,
+                std::slice::from_ref(&edit),
+                std::slice::from_ref(&edit.path)
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn verify_with_rejects_tampered_insert_text() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edit = insert_edit("x.alpha", offset, r#", "alpha": 50"#);
+        let edits = std::slice::from_ref(&edit);
+        let new_src = apply_edits(INSERT_SRC, edits).unwrap().replace("50", "51");
+        let allow = VerifyAllow {
+            detached: &[],
+            inserted: std::slice::from_ref(&edit.path),
+        };
+        assert!(verify_with(&doc, edits, &allow, &new_src).is_err());
+    }
+
+    #[test]
+    fn verify_with_rejects_separate_inserts_in_one_object() {
+        let doc = parse(INSERT_SRC).unwrap();
+        let offset = INSERT_SRC.find("},").unwrap() + 1;
+        let edits = [
+            insert_edit("x.a", offset, r#", "a": 1"#),
+            insert_edit("x.c", offset, r#", "c": 2"#),
+        ];
+        let inserted = [edits[0].path.clone(), edits[1].path.clone()];
+        assert!(verify_insert_edits(&doc, &edits, &inserted).is_err());
+    }
+
+    #[test]
+    fn verify_with_detached_unchanged() {
+        let doc = parse(DETACH_SRC).unwrap();
+        let edits = [edit(&doc, "a", "\"0x123456\""), edit(&doc, "b", "2")];
+        let detached = std::slice::from_ref(&edits[0].path);
+        let new_src = apply_edits(DETACH_SRC, &edits).unwrap();
+        let allow = VerifyAllow {
+            detached,
+            inserted: &[],
+        };
+        assert_eq!(
+            verify_with(&doc, &edits, &allow, &new_src).unwrap(),
+            verify_with_detached(&doc, &edits, detached, &new_src).unwrap()
+        );
     }
 
     #[test]

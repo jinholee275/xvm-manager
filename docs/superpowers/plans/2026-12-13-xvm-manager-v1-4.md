@@ -81,7 +81,7 @@
   - `pub fn verify_with(original: &Document, edits: &[Edit], allow: &VerifyAllow, new_src: &str) -> Result<Document, VerifyError>` — `verify_with_detached`는 `inserted`가 빈 목록인 `verify_with`와 같은 결과여야 한다(`verify_with_detached`를 이것에 위임해도 된다).
   - 삽입 표시 경로 `object + key`의 편집은 빈 span이고 `span.start == ref_insert_point(original, object)?.offset`이어야 한다. 한 객체에 여러 키를 넣을 때는 그 객체의 삽입 표시 경로들이 모두 하나의 빈 span `Edit`(경로는 그중 첫 키)으로 들어온다. 이 규칙을 문서 주석에 적는다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** — 파일 원문은 각 테스트 안의 짧은 문자열로 둔다.
+- [x] **Step 1: 실패하는 테스트 작성** — 파일 원문은 각 테스트 안의 짧은 문자열로 둔다.
   - `insert_point_multiline_with_following_member`: `"x": {\n    "$ref": { "path":"def.a" },\n    "b": 1\n  }` → `sep == "\n    "`, `offset`은 `$ref` 값 `}` 바로 뒤
   - `insert_after_last_ref_member_adds_comma`: `$ref`가 마지막 멤버 → `apply_edits` 결과에 `"$ref": { "path":"def.a" },\n    "alpha": 50\n  }`가 들어 있고 다시 파싱된다
   - `insert_point_single_line_object`: `{ "$ref": { "path":"def.a" }, "from": 99 }` → `sep == " "`
@@ -95,10 +95,10 @@
   - `inserted_non_scalar_rejected`: 삽입 값이 `{}` 또는 `${"def.a"}` → `Err`
   - `inserted_key_already_present_rejected`: 객체에 이미 있는 키 → `Err`
   - `verify_with_detached_unchanged`: 기존 `verify_with_detached` 테스트들이 그대로 통과한다(수정하지 않는다)
-- [ ] **Step 2: 실패 확인** — `cargo test -p xc-core insert` / `verify_with` → 컴파일 실패 또는 FAIL
-- [ ] **Step 3: 구현** — `insert.rs`와 `verify_with`. 노드 비교는 인덱스 짝짓기 대신 새 노드 목록에서 삽입 경로(와 그 하위 없음)를 건너뛰며 맞춘다(설계 9절 3). 바깥 바이트 검사는 기존 `check_outside_bytes`를 그대로 쓴다.
-- [ ] **Step 4: 통과 확인** — `cargo test -p xc-core` PASS, clippy·fmt 통과
-- [ ] **Step 5: 커밋** — `feat(xc-core): $ref 뒤 키 삽입과 verify_with`
+- [x] **Step 2: 실패 확인** — `cargo test -p xc-core insert` / `verify_with` → 컴파일 실패 또는 FAIL
+- [x] **Step 3: 구현** — `insert.rs`와 `verify_with`. 노드 비교는 인덱스 짝짓기 대신 새 노드 목록에서 삽입 경로(와 그 하위 없음)를 건너뛰며 맞춘다(설계 9절 3). 바깥 바이트 검사는 기존 `check_outside_bytes`를 그대로 쓴다.
+- [x] **Step 4: 통과 확인** — `cargo test -p xc-core` PASS, clippy·fmt 통과
+- [x] **Step 5: 커밋** — `feat(xc-core): $ref 뒤 키 삽입과 verify_with`
 
 ### Task 2: 세션 — 덮어쓰기 보류, 되돌리기, 저장
 

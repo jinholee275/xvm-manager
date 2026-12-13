@@ -3,6 +3,7 @@
 pub mod comments;
 pub mod cst;
 pub mod encode;
+pub mod insert;
 pub mod lexer;
 pub mod semantic;
 pub mod verify;
@@ -12,8 +13,11 @@ pub use cst::{
     Document, Member, Node, NodePath, ParseError, ParseErrorKind, Scalar, Seg, Value, parse,
 };
 pub use encode::{EncodeError, NewValue, ValueType, classify, encode_value};
+pub use insert::{InsertPoint, insertion_text, ref_insert_point};
 pub use semantic::{Inherited, Location, RefEdge, ResolveError, Semantic, Workspace};
-pub use verify::{Edit, VerifyError, apply_edits, verify, verify_with_detached};
+pub use verify::{
+    Edit, VerifyAllow, VerifyError, apply_edits, verify, verify_with, verify_with_detached,
+};
 
 pub use lexer::{LexError, LexErrorKind, MacroRef, Token, TokenKind, lex, parse_macro, unescape};
 
