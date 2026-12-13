@@ -74,7 +74,8 @@ fn open_override() -> (TempDir, Session) {
                 "direct": {"$ref":{"path":"base"}},
                 "duplicate": {"$ref":{"path":"base"},"$ref":{"path":"base"}},
                 "macroObject": ${"direct"},
-                "overlay": {"$ref":{"path":"direct"}}
+                "overlay": {"$ref":{"path":"direct"}},
+                "alias": ${"direct.width"}
             }"#,
         )
         .unwrap();
@@ -237,6 +238,93 @@ fn override_string_retains_token_and_matches_inherited_display() {
 }
 
 #[test]
+fn overridden_row_survives_preview_insert() {
+    let (_tmp, mut session) = open_override();
+    let object = p("direct");
+    let path = p("direct.width");
+    let mut state = TreeState::default();
+    state.toggle(&object);
+    let before = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let original_index = before.iter().position(|row| row.path == path).unwrap();
+
+    session
+        .override_inherited(OVERRIDE_FILE, &object, "width")
+        .unwrap();
+
+    assert!(
+        session.preview_workspace().docs[OVERRIDE_FILE]
+            .get(&path)
+            .is_some()
+    );
+    let after = rows_of(&session, OVERRIDE_FILE, &state, None);
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[original_index].path, path);
+    assert!(matches!(
+        &after[original_index].kind,
+        RowKind::Editable { overridden: Some(source), .. } if source.path == p("base.width")
+    ));
+}
+
+#[test]
+fn overridden_row_usages_from_preview() {
+    let (_tmp, mut session) = open_override();
+    let object = p("direct");
+    let mut state = TreeState::default();
+    state.toggle(&object);
+    session
+        .override_inherited(OVERRIDE_FILE, &object, "width")
+        .unwrap();
+
+    let after = rows_of(&session, OVERRIDE_FILE, &state, None);
+    let target = Location {
+        file: OVERRIDE_FILE.into(),
+        path: p("direct.width"),
+    };
+    let usages = find(&after, &target.path).usages;
+    assert!(usages >= 1);
+    assert_eq!(usages, session.preview_semantic().usages(&target));
+    assert!(matches!(
+        &find(&after, &p("alias")).kind,
+        RowKind::Macro { target: Some(origin), .. } if *origin == target
+    ));
+}
+
+#[test]
+fn overridden_row_choices_from_override_location() {
+    let file = "userInfo.xc";
+    let (_tmp, mut session) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default").join(file),
+            r#"{"base":{"profileStartPage":"summary"},"userInfo":{"$ref":{"path":"base"}}}"#,
+        )
+        .unwrap();
+    });
+    let object = p("userInfo");
+    let mut state = TreeState::default();
+    state.toggle(&object);
+    state.toggle(&p("base"));
+    session
+        .override_inherited(file, &object, "profileStartPage")
+        .unwrap();
+
+    let after = rows_of(&session, file, &state, None);
+    assert!(find(&after, &p("base.profileStartPage")).choices.is_none());
+    assert_eq!(
+        find(&after, &p("userInfo.profileStartPage"))
+            .choices
+            .unwrap(),
+        [
+            "summary",
+            "achievements",
+            "awards",
+            "statistics",
+            "vehicles",
+            "hof"
+        ]
+    );
+}
+
+#[test]
 fn undo_override_restores_inherited_row() {
     let (_tmp, mut session) = open_override();
     let mut state = TreeState::default();
@@ -271,9 +359,18 @@ fn override_filter_matches_current_path_and_value() {
     }
     let rows = rows_of(&session, OVERRIDE_FILE, &TreeState::default(), Some("400"));
     assert!(!rows.iter().any(|row| row.path == path));
+    let inherited = p("overlay.width");
+    assert!(!rows.iter().any(|row| row.path == inherited));
+    let rows = rows_of(
+        &session,
+        OVERRIDE_FILE,
+        &TreeState::default(),
+        Some("98765"),
+    );
     assert!(matches!(
-        &find(&rows, &p("overlay.width")).kind,
-        RowKind::Inherited { preview, .. } if preview == "400"
+        &find(&rows, &inherited).kind,
+        RowKind::Inherited { preview, source, overridable: true }
+            if preview == "98765" && source.path == path
     ));
 }
 

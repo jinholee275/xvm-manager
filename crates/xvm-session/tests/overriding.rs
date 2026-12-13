@@ -125,39 +125,123 @@ fn override_rejects_null_source() {
     assert!(!session.can_undo());
 }
 
-#[test]
-fn override_in_chain_copies_original_source_until_save() {
+const CHAIN_FILE: &str = "overrideChain.xc";
+const CHAIN_SRC: &str =
+    r#"{"w":{"value":1},"x":{"$ref":{"path":"w"}},"y":{"$ref":{"path":"x"}},"alias":${"x.value"}}"#;
+
+fn open_chain() -> (TempDir, PathBuf, Session) {
     let (tmp, xvm) = common::temp_xvm();
-    let file = "overrideChain.xc";
-    fs::write(
-        xvm.join("default").join(file),
-        r#"{"w":{"value":1},"x":{"$ref":{"path":"w"}},"y":{"$ref":{"path":"x"}}}"#,
-    )
-    .unwrap();
-    let mut session = open_at(&xvm, &tmp);
-    let x = NodePath::from_dotted("x");
-    let y = NodePath::from_dotted("y");
-    let y_value = NodePath::from_dotted("y.value");
-    session.override_inherited(file, &x, "value").unwrap();
+    let disk = xvm.join("default").join(CHAIN_FILE);
+    fs::write(&disk, CHAIN_SRC).unwrap();
+    let session = open_at(&xvm, &tmp);
+    (tmp, disk, session)
+}
+
+fn override_parent(session: &mut Session) {
+    session
+        .override_inherited(CHAIN_FILE, &NodePath::from_dotted("x"), "value")
+        .unwrap();
+}
+
+fn edit_parent(session: &mut Session) {
     session
         .set_value(
-            file,
+            CHAIN_FILE,
             &NodePath::from_dotted("x.value"),
             NewValue::Number("2".into()),
         )
         .unwrap();
+}
 
-    session.override_inherited(file, &y, "value").unwrap();
-    assert_eq!(session.pending_text(file, &y_value), Some("1"));
+#[test]
+fn preview_includes_pending_override() {
+    let (_tmp, _disk, mut session) = open_chain();
+    let at = Location {
+        file: CHAIN_FILE.into(),
+        path: NodePath::from_dotted("x.value"),
+    };
+    override_parent(&mut session);
+    assert_eq!(session.preview_workspace().resolve(&at).unwrap().0, at);
+    edit_parent(&mut session);
 
+    let preview = session.preview_workspace();
+    let (target, node) = preview.resolve(&at).unwrap();
+    assert_eq!(target, at);
+    assert_eq!(preview.docs[CHAIN_FILE].text(node.span), "2");
+    assert!(session.workspace().docs[CHAIN_FILE].get(&at.path).is_none());
+}
+
+#[test]
+fn preview_drops_override_after_undo() {
+    let (_tmp, _disk, mut session) = open_chain();
+    let path = NodePath::from_dotted("x.value");
+    override_parent(&mut session);
+    assert!(
+        session.preview_workspace().docs[CHAIN_FILE]
+            .get(&path)
+            .is_some()
+    );
     assert!(session.undo());
+    assert_eq!(session.preview_workspace().docs[CHAIN_FILE].src, CHAIN_SRC);
+}
+
+#[test]
+fn reinherited_value_follows_pending_override() {
+    let (_tmp, _disk, mut session) = open_chain();
+    override_parent(&mut session);
+    edit_parent(&mut session);
+    let at = Location {
+        file: CHAIN_FILE.into(),
+        path: NodePath::from_dotted("y.value"),
+    };
+    let preview = session.preview_workspace();
+    let (target, node) = preview.resolve(&at).unwrap();
+    assert_eq!(target.path, NodePath::from_dotted("x.value"));
+    assert_eq!(preview.docs[CHAIN_FILE].text(node.span), "2");
+}
+
+#[test]
+fn override_chain_copies_pending_parent() {
+    let (_tmp, _disk, mut session) = open_chain();
+    override_parent(&mut session);
+    edit_parent(&mut session);
+    session
+        .override_inherited(CHAIN_FILE, &NodePath::from_dotted("y"), "value")
+        .unwrap();
+    assert_eq!(
+        session.pending_text(CHAIN_FILE, &NodePath::from_dotted("y.value")),
+        Some("2")
+    );
+}
+
+#[test]
+fn detach_macro_copies_pending_override() {
+    let (_tmp, _disk, mut session) = open_chain();
+    override_parent(&mut session);
+    edit_parent(&mut session);
+    let alias = NodePath::from_dotted("alias");
+    session.detach_macro(CHAIN_FILE, &alias).unwrap();
+    assert_eq!(session.pending_text(CHAIN_FILE, &alias), Some("2"));
+}
+
+#[test]
+fn save_with_override_and_detach_unchanged() {
+    let (_tmp, disk, mut session) = open_chain();
+    let alias = NodePath::from_dotted("alias");
+    session.detach_macro(CHAIN_FILE, &alias).unwrap();
+    override_parent(&mut session);
+    edit_parent(&mut session);
+    let expected = br#"{"w":{"value":1},"x":{"$ref":{"path":"w"}, "value": 2},"y":{"$ref":{"path":"x"}},"alias":1}"#;
+    assert_eq!(
+        session.preview_workspace().docs[CHAIN_FILE].src.as_bytes(),
+        expected
+    );
     let report = session.save();
     assert!(
-        matches!(&report.results[..], [(saved, FileSaveResult::Saved)] if saved == file),
+        matches!(&report.results[..], [(saved, FileSaveResult::Saved)] if saved == CHAIN_FILE),
         "{report:?}"
     );
-    session.override_inherited(file, &y, "value").unwrap();
-    assert_eq!(session.pending_text(file, &y_value), Some("2"));
+    assert_eq!(fs::read(disk).unwrap(), expected);
 }
 
 #[test]
@@ -343,7 +427,7 @@ fn override_and_detach_and_edit_same_file_save_once() {
             .unwrap()
             .0
             .path,
-        NodePath::from_dotted("base.z")
+        path
     );
     session.detach_macro(file, &alias).unwrap();
     session
@@ -361,7 +445,7 @@ fn override_and_detach_and_edit_same_file_save_once() {
     );
     assert_eq!(
         fs::read_to_string(disk).unwrap(),
-        r#"{"base":{"a":1,"z":2},"child":{"$ref":{"path":"base"}, "z": 20, "a": 1},"other":{"$ref":{"path":"child"}, "a": 1},"alias":2,"local":30}"#
+        r#"{"base":{"a":1,"z":2},"child":{"$ref":{"path":"base"}, "z": 20, "a": 1},"other":{"$ref":{"path":"child"}, "a": 1},"alias":20,"local":30}"#
     );
     let backups = BackupStore::new(tmp.path().join("backups"));
     let saved: Vec<_> = backups

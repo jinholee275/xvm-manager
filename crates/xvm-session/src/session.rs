@@ -272,7 +272,7 @@ impl Session {
             .as_ref()
     }
 
-    /// 참조를 해석할 때 풀린 매크로에서 멈추도록 보류 토큰을 반영한 문서를 만든다.
+    /// 참조 해석에 매크로 풀기와 덮어쓰기를 반영한 문서를 만든다.
     fn build_preview(&self) -> Option<(Workspace, Semantic)> {
         let mut edits = BTreeMap::<&str, Vec<Edit>>::new();
         for ((file, span), pending) in &self.pending {
@@ -290,10 +290,15 @@ impl Session {
                 });
             }
         }
+        for (file, _) in self.inserts.keys() {
+            edits.entry(file).or_default();
+        }
         let mut workspace = Cow::Borrowed(&self.workspace);
-        for (file, edits) in edits {
+        for (file, mut edits) in edits {
+            let original = &self.workspace.docs[file];
             // 보류 토큰을 적용하거나 파싱할 수 없으면 해당 파일은 원본으로 계속 탐색한다.
-            if let Ok(text) = apply_edits(&self.workspace.docs[file].src, &edits)
+            if self.append_insert_edits(file, original, &mut edits).is_ok()
+                && let Ok(text) = apply_edits(&original.src, &edits)
                 && let Ok(doc) = parse(&text)
             {
                 workspace.to_mut().docs.insert(file.to_owned(), doc);
@@ -379,8 +384,7 @@ impl Session {
                 path: path.clone(),
             })
         };
-        let workspace = self.workspace();
-        let doc = workspace.docs.get(file).ok_or_else(not_editable)?;
+        let doc = self.workspace().docs.get(file).ok_or_else(not_editable)?;
         if ref_insert_point(doc, object).is_none()
             || doc.get(&path).is_some()
             || self.is_overridden(file, &path)
@@ -392,8 +396,7 @@ impl Session {
             file: file.to_owned(),
             path: object.clone(),
         };
-        // y → x → w에서 x의 덮어쓰기는 저장 뒤에 상속에 반영되므로,
-        // 저장 전 y를 덮어쓸 때는 w의 값을 복사한다(설계 9절).
+        let workspace = self.preview_workspace();
         let inherited = workspace
             .inherited(&at)
             .into_iter()
@@ -401,6 +404,9 @@ impl Session {
             .ok_or_else(not_editable)?;
         let source = inherited.source;
         let source_path = source.path.child(segment);
+        if self.is_detached(&source.file, &source_path) {
+            return Err(not_editable());
+        }
         let source_doc = workspace.docs.get(&source.file).ok_or_else(not_editable)?;
         let node = source_doc.get(&source_path).ok_or_else(not_editable)?;
         if !matches!(
