@@ -5,17 +5,19 @@
 //! 그 메서드에 연결만 한다. 이 모듈은 파일을 쓰지 않는다.
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, AppContext, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::checkbox::Checkbox;
+use gpui_component::input::{Textarea, TextareaState};
 use gpui_component::radio::{Radio, RadioGroup};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::select::Select;
 use gpui_component::tooltip::Tooltip;
-use gpui_component::{ActiveTheme, Disableable, h_flex, v_flex};
-use xvm_app::app_state::Dialog;
+use gpui_component::{ActiveTheme, Disableable, FocusTrapElement, h_flex, v_flex};
+use xc_core::{NodePath, Seg};
+use xvm_app::app_state::{Dialog, EditorSnapshot, GateDecision, GateRequest};
 use xvm_app::i18n::Catalog;
 use xvm_app::messages;
 use xvm_app::prefs::ThemePref;
@@ -35,17 +37,99 @@ const RESTORE_FILES_MAX_HEIGHT: f32 = RESTORE_FILE_ROW_HEIGHT * 10.5;
 const RESTORE_BODY_HEIGHT: f32 = 540.;
 /// 내용이 길 때 스크롤되는 본문 영역의 최대 높이.
 const BODY_MAX_HEIGHT: f32 = 380.;
+const MULTILINE_INPUT_HEIGHT: f32 = 208.;
 /// 대화상자 단축키 문맥 이름(Esc로 취소).
 pub const DIALOG_KEY_CONTEXT: &str = "XvmDialog";
 
 impl MainView {
+    pub(super) fn show_multiline(
+        &mut self,
+        file: &str,
+        path: &NodePath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.state.dialog.is_some() {
+            return;
+        }
+        let snapshot = self.commit_before_dialog(window, cx);
+        self.state.open_multiline(file, path, snapshot);
+        if matches!(self.state.dialog, Some(Dialog::MultiLine { .. }))
+            && let Some(value) = self.state.current_display(file, path)
+        {
+            let input = cx.new(|cx| TextareaState::new(window, cx).default_value(value));
+            let subscription = cx.observe(&input, |_, _, cx| cx.notify());
+            self.multiline_input = Some((input.clone(), subscription));
+            self.after_change(window, cx);
+            input.update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            self.after_change(window, cx);
+        }
+    }
+
+    fn apply_multiline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((input, _)) = &self.multiline_input else {
+            return;
+        };
+        let input = input.read(cx);
+        let value = input.value();
+        let snapshot = EditorSnapshot {
+            composing: input.is_composing(),
+            commit_ok: true,
+            uncommitted: false,
+        };
+        if self.state.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog {
+            self.state.confirm_multiline(&value);
+        }
+        self.after_change(window, cx);
+    }
+
     /// 열린 대화상자가 있으면 창 전체를 덮는 모달 층을 돌려준다.
     pub(super) fn render_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let dialog = self.state.dialog.clone()?;
         let cat = self.state.cat();
-        let (title, body, footer) = match &dialog {
+        let (title, body, footer): (SharedString, _, _) = match &dialog {
+            Dialog::MultiLine { file, path } => {
+                let (input, _) = self.multiline_input.as_ref()?;
+                let key = match path.0.last() {
+                    Some(Seg::Key(key)) => key.clone(),
+                    Some(Seg::Index(index)) => format!("[{index}]"),
+                    None => path.to_string(),
+                };
+                let title = cat.fmt("multiline_title", &[("key", &key)]);
+                (
+                    title.clone().into(),
+                    v_flex()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(format!("{file} · {path}")),
+                        )
+                        .child(
+                            Textarea::new(input)
+                                .h(px(MULTILINE_INPUT_HEIGHT))
+                                .aria_label(title),
+                        )
+                        .into_any_element(),
+                    h_flex()
+                        .gap_2()
+                        .child(cancel_button(cat, cx))
+                        .child(
+                            Button::new("dialog-multiline-confirm")
+                                .primary()
+                                .label(cat.ui("button_ok"))
+                                .disabled(input.read(cx).is_composing())
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.apply_multiline(window, cx);
+                                })),
+                        )
+                        .into_any_element(),
+                )
+            }
             Dialog::DiffPreview => (
-                cat.ui("dialog_diff_title"),
+                cat.ui("dialog_diff_title").into(),
                 self.diff_body(cx),
                 h_flex()
                     .gap_2()
@@ -62,7 +146,7 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::SaveResult(text) => (
-                cat.ui("dialog_save_result_title"),
+                cat.ui("dialog_save_result_title").into(),
                 text_lines(text),
                 h_flex()
                     .child(
@@ -77,7 +161,7 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::Conflict => (
-                cat.ui("dialog_conflict_title"),
+                cat.ui("dialog_conflict_title").into(),
                 v_flex()
                     .gap_2()
                     .children(self.state.conflict_body().map(|body| div().child(body)))
@@ -105,7 +189,7 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::SwitchProfile(name) => (
-                cat.ui("dialog_switch_title"),
+                cat.ui("dialog_switch_title").into(),
                 div()
                     .child(messages::switch_profile_prompt(cat, name))
                     .into_any_element(),
@@ -124,7 +208,7 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::CloseConfirm => (
-                cat.ui("dialog_close_title"),
+                cat.ui("dialog_close_title").into(),
                 div()
                     .child(self.state.close_confirm_text())
                     .into_any_element(),
@@ -143,13 +227,13 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::Settings => (
-                cat.ui("settings_title"),
+                cat.ui("settings_title").into(),
                 self.settings_body(cx),
                 dialog_close_button("settings-close", cat.ui("button_close"), cx)
                     .into_any_element(),
             ),
             Dialog::Restore => (
-                cat.ui("restore_title"),
+                cat.ui("restore_title").into(),
                 self.restore_body(cx),
                 self.restore_footer(cx),
             ),
@@ -172,36 +256,42 @@ impl MainView {
             .text_color(theme.secondary_foreground)
             .shadow_lg()
             .child(div().text_lg().child(title))
-            .child(if dialog == Dialog::Restore {
-                body
-            } else {
-                div()
-                    .id("dialog-body")
-                    .max_h(px(BODY_MAX_HEIGHT))
-                    .child(body)
-                    .overflow_y_scrollbar()
-                    .into_any_element()
-            })
+            .child(
+                if matches!(dialog, Dialog::Restore | Dialog::MultiLine { .. }) {
+                    body
+                } else {
+                    div()
+                        .id("dialog-body")
+                        .max_h(px(BODY_MAX_HEIGHT))
+                        .child(body)
+                        .overflow_y_scrollbar()
+                        .into_any_element()
+                },
+            )
             .child(h_flex().w_full().justify_end().child(footer));
 
-        Some(
-            div()
-                .id("dialog-overlay")
-                .key_context(DIALOG_KEY_CONTEXT)
-                .track_focus(&self.dialog_focus)
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .occlude()
-                .bg(theme.overlay)
-                .flex()
-                .items_center()
-                .justify_center()
-                .px_3()
-                .child(card)
-                .into_any_element(),
-        )
+        let overlay = div()
+            .id("dialog-overlay")
+            .key_context(DIALOG_KEY_CONTEXT)
+            .track_focus(&self.dialog_focus)
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .occlude()
+            .bg(theme.overlay)
+            .flex()
+            .items_center()
+            .justify_center()
+            .px_3()
+            .child(card);
+        Some(if matches!(dialog, Dialog::MultiLine { .. }) {
+            overlay
+                .focus_trap("multiline-dialog", &self.dialog_focus)
+                .into_any_element()
+        } else {
+            overlay.into_any_element()
+        })
     }
 
     fn restore_body(&self, cx: &mut Context<Self>) -> AnyElement {

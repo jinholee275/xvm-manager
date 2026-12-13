@@ -16,7 +16,7 @@ use gpui::{
     Window, actions, div, px,
 };
 use gpui_component::button::Button;
-use gpui_component::input::{InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_component::notification::Notification;
 use gpui_component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{ActiveTheme, IndexPath, WindowExt, h_flex, v_flex};
@@ -42,7 +42,9 @@ actions!(
 type TextSelect = SelectState<SearchableVec<SharedString>>;
 
 /// 창 수준 키 바인딩을 등록한다. IME 확정 뒤 오는 Enter/Esc와 겹치지 않도록 창 문맥에는
-/// 둘을 묶지 않는다. Esc는 입력창이 없는 대화상자 문맥에서만 취소로 쓴다.
+/// 둘을 묶지 않는다. Esc는 대화상자 문맥에서 취소로 쓴다. 여러 줄 편집 창도 이 문맥 안에
+/// 있어 Esc로 취소된다.
+/// IME 조합 중 Esc는 조합 취소와 함께 여러 줄 창까지 닫을 수 있다(닫혀도 값은 바뀌지 않는다).
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-z", Undo, Some(KEY_CONTEXT)),
@@ -61,6 +63,7 @@ pub struct MainView {
     focus: FocusHandle,
     /// 대화상자 층의 포커스. 대화상자가 열려 있는 동안 Esc를 받는다.
     dialog_focus: FocusHandle,
+    multiline_input: Option<(Entity<TextareaState>, Subscription)>,
     /// 마지막으로 반영한 `AppState::view_generation`. 바뀌면 편집기 상태를 버린다.
     seen_generation: u64,
     /// 닫기 확인에서 [저장하지 않고 닫기]를 눌렀다. 이때는 다시 묻지 않는다.
@@ -158,6 +161,7 @@ impl MainView {
             language_select,
             focus,
             dialog_focus,
+            multiline_input: None,
             close_confirmed: false,
             dialog_was_open: false,
             tree: None,
@@ -188,6 +192,9 @@ impl MainView {
         }
         self.dialog_was_open = dialog_open;
         self.sync_dialog_focus(window, cx);
+        if !matches!(self.state.dialog, Some(Dialog::MultiLine { .. })) {
+            self.multiline_input = None;
+        }
         if let Some(msg) = self.state.take_toast() {
             window.push_notification(Notification::warning(msg), cx);
         }
@@ -246,7 +253,7 @@ impl MainView {
     }
 
     /// 창 닫기 요청. `true`면 닫는다. 변경이나 반영하지 않은 입력이 남아 있으면 확인
-    /// 대화상자를 띄우고 막는다. 조합 중이면 알림만 띄우고 막는다.
+    /// 대화상자를 띄우고 막는다. 조합 중이거나 여러 줄 편집 창이 열려 있으면 알림만 띄우고 막는다.
     fn on_should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.close_confirmed {
             return true;
@@ -399,7 +406,8 @@ impl MainView {
 
     fn render_error(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let theme = cx.theme();
-        let message = self.state.open_error.clone().unwrap_or_default();
+        // 언어를 바꾸면 본문도 바뀌도록 그릴 때마다 만든다.
+        let message = self.state.open_error_message().unwrap_or_default();
         v_flex()
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_cancel_dialog))

@@ -91,6 +91,9 @@ pub fn save_result(cat: &Catalog, file: &str, r: &FileSaveResult) -> String {
                 SaveFailReason::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
                 SaveFailReason::Io { rel, os } => save_io(cat, rel, os, *original_untouched),
                 SaveFailReason::Store { source } => store_error(cat, source),
+                SaveFailReason::NotRestorable { rel } => {
+                    cat.fmt("save_fail_not_restorable", &[("rel", rel)])
+                }
             };
             let msg = cat.fmt("save_failed", &[("file", file), ("message", &detail)]);
             if *original_untouched {
@@ -288,6 +291,11 @@ pub fn session_error(cat: &Catalog, e: &SessionError) -> String {
     }
 }
 
+/// 매크로 풀기에 실패하면 디스크의 원본이 그대로임을 알린다.
+pub fn detach_error(cat: &Catalog, error: &SessionError) -> String {
+    with_untouched(cat, &session_error(cat, error))
+}
+
 fn value_type_label(cat: &Catalog, value_type: ValueType) -> &str {
     cat.ui(match value_type {
         ValueType::Bool => "value_type_bool",
@@ -451,6 +459,27 @@ mod tests {
         );
         assert_eq!(f, "a.xc: XVM 루트 밖의 경로입니다: ../a.xc");
         assert!(!f.contains(UNTOUCHED));
+    }
+
+    #[test]
+    fn not_restorable_reason_has_rel_and_untouched_in_all_languages() {
+        let r = FileSaveResult::Failed {
+            message: String::new(),
+            reason: SaveFailReason::NotRestorable {
+                rel: "default/a.xc".into(),
+            },
+            original_untouched: true,
+        };
+        assert_eq!(
+            save_result(ko(), "default/a.xc", &r),
+            format!("default/a.xc: 복원할 수 없는 파일입니다(default/a.xc). {UNTOUCHED}")
+        );
+        for lang in Lang::ALL {
+            let cat = Catalog::get(lang);
+            let m = save_result(cat, "default/a.xc", &r);
+            assert_eq!(count(&m, "default/a.xc"), 2, "{m}");
+            assert!(m.ends_with(cat.ui("untouched")), "{m}");
+        }
     }
 
     #[test]

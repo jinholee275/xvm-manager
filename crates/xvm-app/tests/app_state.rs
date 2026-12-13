@@ -16,7 +16,7 @@ use xvm_app::i18n::{Catalog, Lang, detect_system_lang};
 use xvm_app::input_rules::parse_number_input;
 use xvm_app::messages;
 use xvm_app::prefs::ThemePref;
-use xvm_app::tree_model::FileView;
+use xvm_app::tree_model::{FileView, RowKind};
 use xvm_session::SessionError;
 
 fn fixtures() -> PathBuf {
@@ -259,7 +259,7 @@ fn open_bad_config_shows_error_and_writes_nothing() {
     fs::write(&paths.config_file, "root = ").unwrap();
     let app = AppState::open(paths.clone(), &[], true);
     assert!(app.session.is_none());
-    let msg = app.open_error.clone().unwrap();
+    let msg = app.open_error_message().unwrap();
     assert!(
         msg.starts_with(app.cat().ui("env_bad_config").split('{').next().unwrap()),
         "{msg}"
@@ -285,7 +285,7 @@ fn open_missing_root_shows_error() {
     let app = AppState::open(paths.clone(), &[], true);
     assert!(app.session.is_none());
     assert!(
-        app.open_error
+        app.open_error_message()
             .unwrap()
             .contains("xvm.xc를 찾을 수 없습니다")
     );
@@ -523,13 +523,13 @@ fn take_toast_clears() {
 #[test]
 fn failed_state_has_no_session() {
     let app = AppState::failed(
-        &EnvError::NoAppData,
+        EnvError::NoAppData,
         AppPaths::new(PathBuf::from("h")),
         RunMode::Sandbox,
     );
     assert!(app.session.is_none());
     assert_eq!(
-        app.open_error.as_deref(),
+        app.open_error_message().as_deref(),
         Some(app.cat().ui("env_no_app_data"))
     );
     assert_eq!(app.title(), window_title(app.cat(), None, RunMode::Sandbox));
@@ -1041,6 +1041,194 @@ fn snap(composing: bool, commit_ok: bool, uncommitted: bool) -> EditorSnapshot {
     }
 }
 
+const MULTILINE_FILE: &str = "markersAliveNormal.xc";
+const MULTILINE_KEY: &str = "def.damageText.blowupMessage";
+
+const DETACH_FILE: &str = "colors.xc";
+const DETACH_KEY: &str = "colors.system.enemy_alive";
+
+fn detach_row(app: &mut AppState) -> RowKind {
+    let Some(FileView::Rows(rows)) = app.file_view() else {
+        panic!("색상 행을 읽지 못했습니다");
+    };
+    rows.into_iter()
+        .find(|row| row.path == p(DETACH_KEY))
+        .unwrap()
+        .kind
+}
+
+#[test]
+fn detach_turns_row_into_editable_with_origin() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(DETACH_KEY);
+    app.go_to(&Location {
+        file: DETACH_FILE.into(),
+        path: path.clone(),
+    });
+    app.set_value_at(DETACH_FILE, &p("def.en"), NewValue::Color("123456".into()));
+    let RowKind::Macro { preview, .. } = detach_row(&mut app) else {
+        panic!("매크로 행이 아닙니다");
+    };
+    app.detach_macro_at(DETACH_FILE, &path);
+    assert_eq!(
+        detach_row(&mut app),
+        RowKind::Editable {
+            ty: ValueType::Color,
+            text: "\"0x123456\"".into(),
+            dirty: true,
+            detached_from: Some("${\"def.en\"}".into()),
+        },
+    );
+    assert_eq!(preview, "\"0x123456\"");
+    assert_eq!(app.pending_count(), 2);
+}
+
+#[test]
+fn detach_refused_while_dialog_open_or_composing() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(DETACH_KEY);
+    app.dialog = Some(Dialog::Settings);
+    app.detach_macro_at(DETACH_FILE, &path);
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+    assert_eq!(app.pending_count(), 0);
+    app.cancel_dialog();
+    app.request_detach_macro(DETACH_FILE, &path, snap(true, true, false));
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.take_toast().as_deref(),
+        Some(app.cat().ui("finish_input_first"))
+    );
+}
+
+#[test]
+fn undo_after_detach_returns_macro_row() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(DETACH_KEY);
+    app.go_to(&Location {
+        file: DETACH_FILE.into(),
+        path: path.clone(),
+    });
+    let original = detach_row(&mut app);
+    app.detach_macro_at(DETACH_FILE, &path);
+    assert_eq!(app.pending_count(), 1);
+    app.undo();
+    assert_eq!(detach_row(&mut app), original);
+    assert_eq!(app.pending_count(), 0);
+}
+
+#[test]
+fn detached_multiline_value_opens_editor() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        let file = src.join("default").join("extra.xc");
+        fs::write(file, r#"{ "text": "a\nb", "copy": ${"text"} }"#).unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let path = p("copy");
+    app.detach_macro_at("extra.xc", &path);
+    app.open_multiline("extra.xc", &path, snap(false, true, false));
+    assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
+    app.confirm_multiline("c\nd");
+    assert_eq!(
+        app.current_display("extra.xc", &path).as_deref(),
+        Some("c\nd")
+    );
+}
+
+#[test]
+fn multiline_confirm_records_one_change() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert_eq!(
+        app.dialog,
+        Some(Dialog::MultiLine {
+            file: MULTILINE_FILE.into(),
+            path: path.clone(),
+        })
+    );
+    app.confirm_multiline("{{dmg}}\n{{l10n:blownUp}}");
+    assert_eq!(app.pending_count(), 1);
+    let session = app.session.as_ref().unwrap();
+    let raw = session.pending_text(MULTILINE_FILE, &path).unwrap();
+    assert!(raw.contains("\\n"));
+    assert!(!raw.contains('\n'));
+    assert_eq!(app.dialog, None);
+    app.undo();
+    assert_eq!(app.pending_count(), 0);
+    app.redo();
+    assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn multiline_confirm_normalizes_crlf() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    app.confirm_multiline("x\r\ny");
+    let session = app.session.as_ref().unwrap();
+    assert_eq!(
+        session.pending_text(MULTILINE_FILE, &path),
+        Some("\"x\\ny\"")
+    );
+}
+
+#[test]
+fn multiline_cancel_records_nothing() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert_eq!(
+        app.set_value_at(MULTILINE_FILE, &path, NewValue::Text("ignored".into())),
+        EditOutcome::BlockedByDialog
+    );
+    app.cancel_multiline();
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 0);
+    assert!(!app.can_undo());
+}
+
+#[test]
+fn multiline_same_value_records_nothing() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(MULTILINE_KEY);
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert!(matches!(app.dialog, Some(Dialog::MultiLine { .. })));
+    app.confirm_multiline("{{l10n:blownUp}}\n{{dmg}}");
+    assert_eq!(app.dialog, None);
+    assert_eq!(app.pending_count(), 0);
+    assert!(!app.can_undo());
+}
+
+#[test]
+fn value_with_cr_stays_read_only() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        let file = src.join("default").join(MULTILINE_FILE);
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\"{{l10n:blownUp}}\\n{{dmg}}\""));
+        fs::write(
+            file,
+            text.replace("\"{{l10n:blownUp}}\\n{{dmg}}\"", "\"a\\rb\""),
+        )
+        .unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    let path = p(MULTILINE_KEY);
+    assert_eq!(
+        app.current_display(MULTILINE_FILE, &path).as_deref(),
+        Some("a\rb")
+    );
+    app.open_multiline(MULTILINE_FILE, &path, snap(false, true, false));
+    assert_eq!(app.dialog, None);
+}
+
+#[test]
+fn multiline_open_refused_while_composing() {
+    let (_tmp, _src, mut app) = open_app();
+    app.open_multiline(MULTILINE_FILE, &p(MULTILINE_KEY), snap(true, true, false));
+    assert_eq!(app.dialog, None);
+    assert!(app.take_toast().is_some());
+}
+
 #[test]
 fn prefs_not_written_when_base_inside_root() {
     let tmp = TempDir::new().unwrap();
@@ -1048,7 +1236,7 @@ fn prefs_not_written_when_base_inside_root() {
     let base = root.join("home");
     let paths = AppPaths::new(base.clone());
     let error = EnvError::BaseInsideRoot { base, root };
-    let mut app = AppState::failed(&error, paths.clone(), RunMode::Sandbox);
+    let mut app = AppState::failed(error, paths.clone(), RunMode::Sandbox);
 
     app.set_language(Lang::En);
     assert_eq!(app.lang, Lang::En);
@@ -1376,7 +1564,7 @@ fn backup_folder_target_existing_and_missing() {
 
     let tmp = TempDir::new().unwrap();
     let paths = AppPaths::new(tmp.path().join("home"));
-    let failed = AppState::failed(&EnvError::NoAppData, paths.clone(), RunMode::Sandbox);
+    let failed = AppState::failed(EnvError::NoAppData, paths.clone(), RunMode::Sandbox);
     let msg = failed.backup_folder_target().unwrap_err();
     assert!(msg.contains("백업 폴더가 아직 없습니다"), "{msg}");
     assert!(!paths.base.exists());
@@ -1696,4 +1884,202 @@ fn confirm_restore_reports_reload_failure() {
     );
     assert_eq!(fs::read(other).unwrap(), other_before);
     assert_eq!(fs::read(sandbox_file(&app, HANGAR_REL)).unwrap(), restored);
+}
+
+const CHOICE_FILE: &str = "carousel.xc";
+const CHOICE_KEY: &str = "carousel.cellType";
+
+#[test]
+fn error_screen_message_follows_language() {
+    let tmp = TempDir::new().unwrap();
+    let paths = AppPaths::new(tmp.path().join("home"));
+    fs::create_dir_all(&paths.base).unwrap();
+    let empty = tmp.path().join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    fs::write(
+        &paths.config_file,
+        format!("root = '{}'\nlanguage = 'ko'\n", empty.display()),
+    )
+    .unwrap();
+    let mut app = AppState::open(paths, &[], true);
+    assert!(app.open_error.is_some());
+    let ko = app.open_error_message().unwrap();
+    assert!(ko.contains("xvm.xc를 찾을 수 없습니다"), "{ko}");
+
+    app.set_language(Lang::En);
+    let en = app.open_error_message().unwrap();
+    assert_ne!(en, ko);
+    let expected = Catalog::get(Lang::En)
+        .ui("env_missing_root")
+        .split('{')
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(en.starts_with(&expected), "{en}");
+}
+
+#[test]
+fn blocked_choice_shows_deferred_value() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(CHOICE_KEY);
+    assert_eq!(
+        app.choice_display(CHOICE_FILE, &path).as_deref(),
+        Some("default")
+    );
+    app.request_settings(EditorSnapshot {
+        composing: false,
+        commit_ok: true,
+        uncommitted: false,
+    });
+    assert!(app.dialog.is_some());
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
+        CommitOutcome::Blocked
+    );
+    assert_eq!(
+        app.current_display(CHOICE_FILE, &path).as_deref(),
+        Some("default")
+    );
+    assert_eq!(
+        app.choice_display(CHOICE_FILE, &path).as_deref(),
+        Some("small")
+    );
+    assert!(app.has_deferred_choices());
+}
+
+#[test]
+fn commit_before_dialog_commits_deferred_choice() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = p(CHOICE_KEY);
+    app.request_settings(EditorSnapshot {
+        composing: false,
+        commit_ok: true,
+        uncommitted: false,
+    });
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
+        CommitOutcome::Blocked
+    );
+    // 대화상자가 열린 동안에는 다시 막힌다.
+    assert!(!app.commit_deferred_choices());
+    assert!(app.has_deferred_choices());
+    assert_eq!(app.pending_count(), 0);
+
+    app.cancel_dialog();
+    assert!(app.commit_deferred_choices());
+    assert!(!app.has_deferred_choices());
+    assert_eq!(app.pending_count(), 1);
+    assert_eq!(
+        app.current_display(CHOICE_FILE, &path).as_deref(),
+        Some("small")
+    );
+    assert_eq!(
+        app.choice_display(CHOICE_FILE, &path).as_deref(),
+        Some("small")
+    );
+}
+
+#[test]
+fn choosing_same_or_unknown_value_keeps_bytes() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        let file = src.join("default").join(CHOICE_FILE);
+        let text = fs::read(&file).unwrap();
+        let from = b"\"cellType\": \"default\"";
+        let at = text.windows(from.len()).position(|w| w == from).unwrap();
+        let mut patched = text[..at].to_vec();
+        patched.extend_from_slice(b"\"cellType\": \"weird\"");
+        patched.extend_from_slice(&text[at + from.len()..]);
+        fs::write(&file, patched).unwrap();
+    });
+    let mut app = AppState::open(paths, &[], true);
+    assert!(app.open_error.is_none(), "{:?}", app.open_error);
+    let disk = app.paths.sandbox_root.join("default").join(CHOICE_FILE);
+    let before = fs::read(&disk).unwrap();
+    let path = p(CHOICE_KEY);
+
+    // 목록에 없는 지금 값을 다시 고른다.
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        CommitOutcome::Unchanged
+    );
+    assert_eq!(app.pending_count(), 0);
+    // 목록의 값을 고르면 변경 1건이다.
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
+        CommitOutcome::Applied
+    );
+    assert_eq!(app.pending_count(), 1);
+    // 목록 안의 같은 값을 다시 고르면 아무것도 바뀌지 않는다.
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "small"),
+        CommitOutcome::Unchanged
+    );
+    assert_eq!(app.pending_count(), 1);
+    // 되돌리기 없이 원래의 목록 밖 값을 다시 고르면 변경이 남지 않는다.
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        CommitOutcome::Applied
+    );
+    assert_eq!(app.pending_count(), 0);
+    assert_eq!(
+        app.current_display(CHOICE_FILE, &path).as_deref(),
+        Some("weird")
+    );
+    app.open_diff_preview();
+    assert_eq!(app.dialog, None);
+    assert_eq!(fs::read(&disk).unwrap(), before);
+
+    // 다른 파일을 저장해도 이 파일 바이트는 그대로다.
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let num = ValueType::Number { quoted: false };
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "55"),
+        CommitOutcome::Applied
+    );
+    assert_eq!(
+        app.commit_choice_at(CHOICE_FILE, &path, "weird"),
+        CommitOutcome::Unchanged
+    );
+    app.open_diff_preview();
+    app.confirm_save();
+    assert!(matches!(app.dialog, Some(Dialog::SaveResult(_))));
+    assert_eq!(fs::read(&disk).unwrap(), before);
+}
+
+#[test]
+fn close_request_while_multiline_open_keeps_dialog() {
+    let (_tmp, _src, mut app) = open_app();
+    let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
+    let num = ValueType::Number { quoted: false };
+    assert_eq!(
+        app.commit_input_at("hangar.xc", &alpha, num, "55"),
+        CommitOutcome::Applied
+    );
+    app.open_multiline(MULTILINE_FILE, &p(MULTILINE_KEY), snap(false, true, false));
+    let opened = app.dialog.clone();
+    assert!(matches!(opened, Some(Dialog::MultiLine { .. })));
+
+    // 변경이 있든 없든, 반영하지 않은 입력이 있든 없든 닫지 않고 창을 지킨다.
+    for uncommitted in [false, true] {
+        let decision = app.gate_request(GateRequest::Close, snap(false, true, uncommitted));
+        assert_ne!(decision, GateDecision::CloseNow);
+        assert_ne!(decision, GateDecision::AskConfirm);
+        assert_eq!(app.dialog, opened);
+        assert_eq!(
+            app.take_toast().as_deref(),
+            Some(app.cat().ui("close_finish_multiline_first"))
+        );
+
+        assert_ne!(app.request_close(uncommitted), CloseDecision::CloseNow);
+        assert_eq!(app.dialog, opened);
+        assert_eq!(app.pending_count(), 1);
+        assert_eq!(
+            app.take_toast().as_deref(),
+            Some(app.cat().ui("close_finish_multiline_first"))
+        );
+    }
+    assert_eq!(
+        Catalog::get(Lang::Ko).ui("close_finish_multiline_first"),
+        "여러 줄 편집 창을 먼저 확인하거나 취소하세요"
+    );
 }

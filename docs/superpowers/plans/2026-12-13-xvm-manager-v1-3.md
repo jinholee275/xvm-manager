@@ -98,7 +98,7 @@
   - `detached`에 없는 편집의 규칙은 지금과 같다. 원본이 스칼라이고, 같은 스칼라 종류여야 한다.
   - `detached`에 있는데 편집이 없는 경로, 또는 원본이 매크로가 아닌 경로는 `EditTargetMismatch(path)`다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
 
 ```rust
 // src: "{\n  \"def\": { \"en\": \"0xF50800\" },\n  \"a\": ${\"def.en\"}, // c\n  \"b\": 1\n}\n"
@@ -117,10 +117,10 @@
 // a 풀기 + b를 "2"로 → Ok. 다른 값(def.en)은 그대로.
 ```
 
-- [ ] **Step 2:** `cargo test -p xc-core verify` → 새 테스트가 컴파일 오류나 FAIL이다.
-- [ ] **Step 3:** `verify_with_detached`를 구현하고, `verify`를 위임으로 바꾼다. `lib.rs`의 `pub use verify::{…}`에 더한다.
-- [ ] **Step 4:** `cargo test -p xc-core` → 모두 PASS(기존 테스트 포함). clippy, fmt도 통과한다.
-- [ ] **Step 5: 커밋** `feat(xc-core): 매크로를 값으로 푸는 편집 검사`
+- [x] **Step 2:** `cargo test -p xc-core verify` → 새 테스트가 컴파일 오류나 FAIL이다.
+- [x] **Step 3:** `verify_with_detached`를 구현하고, `verify`를 위임으로 바꾼다. `lib.rs`의 `pub use verify::{…}`에 더한다.
+- [x] **Step 4:** `cargo test -p xc-core` → 모두 PASS(기존 테스트 포함). clippy, fmt도 통과한다.
+- [x] **Step 5: 커밋** `feat(xc-core): 매크로를 값으로 푸는 편집 검사`
 
 ### Task 2: 세션 — 매크로 풀기
 
@@ -142,7 +142,7 @@
   - `save_one`: 편집 가운데 원본 노드가 `Value::Macro`인 경로를 모아 `verify_with_detached`에 넘긴다.
 - `classify`가 매크로를 `NotEditable`로 거절하는 기존 규칙은 풀리지 않은 경로에서 그대로다(`macro_and_container_not_editable` 테스트 유지).
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(fixture: 공식 `default`. 대상 예: `markersAliveNormal.xc`에서 `${"def.…"}`가 쓰인 색 경로 하나. 구현자가 고르고, 테스트 상단 상수로 둔다)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(fixture: 공식 `default`. 대상 예: `markersAliveNormal.xc`에서 `${"def.…"}`가 쓰인 색 경로 하나. 구현자가 고르고, 테스트 상단 상수로 둔다)
 
 ```rust
 #[test] fn detach_puts_target_token_as_pending()
@@ -162,10 +162,10 @@
 // 풀고 저장 → 새 파일 바이트 == 원본 바이트에서 매크로 토큰 구간만 대상 원문으로 바꾼 것, 백업 1건, 다시 로드 후 노드는 Scalar
 ```
 
-- [ ] **Step 2:** `cargo test -p xvm-session --test detaching` → FAIL
-- [ ] **Step 3:** 위 Interfaces대로 구현한다.
-- [ ] **Step 4:** `cargo test --workspace` PASS, clippy와 fmt 통과
-- [ ] **Step 5: 커밋** `feat(xvm-session): 매크로를 고정값으로 풀기`
+- [x] **Step 2:** `cargo test -p xvm-session --test detaching` → FAIL
+- [x] **Step 3:** 위 Interfaces대로 구현한다.
+- [x] **Step 4:** `cargo test --workspace` PASS, clippy와 fmt 통과
+- [x] **Step 5: 커밋** `feat(xvm-session): 매크로를 고정값으로 풀기`
 
 ### Task 3: 앱 — [고정값으로]
 
@@ -182,7 +182,7 @@
   - ui 키(5개 언어): `button_detach_macro`(ko "고정값으로"), `detached_from`(ko "원래: {macro}")
 - 풀린 행의 편집기는 `ty`에 따른 기존 편집기(색상, 입력, 드롭다운, 불리언)를 그대로 쓴다. 드롭다운 규칙은 그 행의 경로로 찾는다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn macro_row_detachable_only_for_scalar_targets()
@@ -193,10 +193,10 @@
 #[test] fn undo_after_detach_returns_macro_row()
 ```
 
-- [ ] **Step 2:** FAIL 확인
-- [ ] **Step 3:** 구현한다. 행에는 [원본으로 이동] 옆에 [고정값으로]를 둔다. 풀린 행의 라벨 아래 설명 자리에 `detached_from`을 흐린 글자로 보인다. 행 높이(`ROW_HEIGHT`)는 바꾸지 않는다.
-- [ ] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t3`에서 풀기 전과 후를 `target/v13-task-3-{before,after}.png`로 남기고(라이트 1, 다크 1), 앱을 종료한다.
-- [ ] **Step 5: 커밋** `feat(xvm-app): 매크로를 고정값으로 바꾸기`
+- [x] **Step 2:** FAIL 확인
+- [x] **Step 3:** 구현한다. 행에는 [원본으로 이동] 옆에 [고정값으로]를 둔다. 풀린 행의 라벨 아래 설명 자리에 `detached_from`을 흐린 글자로 보인다. 행 높이(`ROW_HEIGHT`)는 바꾸지 않는다.
+- [x] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t3`에서 풀기 전과 후를 `target/v13-task-3-{before,after}.png`로 남기고(라이트 1, 다크 1), 앱을 종료한다.
+- [x] **Step 5: 커밋** `feat(xvm-app): 매크로를 고정값으로 바꾸기`
 
 ### Task 4: 앱 — 여러 줄 문자열 편집
 
@@ -214,7 +214,7 @@
   - ui 키(5개 언어): `button_edit_multiline`(ko "편집"), `multiline_title`(ko "{key} 편집"), `multiline_cr_readonly`(ko "읽기 전용 — \r이 든 값"). 기존 `multiline_readonly`를 더 쓰지 않으면 5개 언어에서 지운다.
 - 창: 여러 줄 입력(`InputState::new(window, cx).multi_line()`)이고, 스크롤된다. Enter는 줄바꿈, [확인]과 [취소], Esc는 취소다. 크기와 단축키는 구현자가 정한다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn multiline_editable_rules()
@@ -230,10 +230,10 @@
 #[test] fn multiline_open_refused_while_composing()
 ```
 
-- [ ] **Step 2:** FAIL 확인
-- [ ] **Step 3:** 구현한다. 여러 줄 행은 첫 줄(`multiline_first_line`, pending 반영) 옆에 [편집]을 둔다.
-- [ ] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t4`에서 창이 열린 화면을 `target/v13-task-4-{light,dark}.png`로 남기고, 한글을 조합하며 입력해 본 뒤 앱을 종료한다.
-- [ ] **Step 5: 커밋** `feat(xvm-app): 여러 줄 문자열 편집`
+- [x] **Step 2:** FAIL 확인
+- [x] **Step 3:** 구현한다. 여러 줄 행은 첫 줄(`multiline_first_line`, pending 반영) 옆에 [편집]을 둔다.
+- [x] **Step 4:** 확인 명령 3개가 통과한다. 화면 확인: `XVM_MANAGER_HOME=target/xvm-home-v13-t4`에서 창이 열린 화면을 `target/v13-task-4-{light,dark}.png`로 남기고, 한글을 조합하며 입력해 본 뒤 앱을 종료한다.
+- [x] **Step 5: 커밋** `feat(xvm-app): 여러 줄 문자열 편집`
 
 ### Task 5: 미룬 결함 5건
 
@@ -248,7 +248,7 @@
   - 드롭다운 보류 선택: 보류 값이 있으면 렌더가 표시를 보류 값으로 둔다. `commit_before_dialog`가 드롭다운 보류 선택도 확정한다.
   - `justify`: XVM 주석이나 공식 문서에서 `align`의 `justify` 근거를 찾는다. 있으면 `[keys] align`에 넣고 근거 주석을 단다. 없으면 바꾸지 않는다. 어느 쪽이든 찾은 곳을 계획서 결과 절에 적는다.
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```rust
 #[test] fn unselectable_pick_reports_not_restorable()          // restoring.rs: reason==NotRestorable{rel}, original_untouched
@@ -258,17 +258,26 @@
 #[test] fn choosing_same_or_unknown_value_keeps_bytes()        // 샌드박스 사본: 같은 값/목록 밖 값 재선택 → 저장 → 파일 바이트 동일(pending 0이라 저장할 것이 없으면 디스크 바이트 비교로 확인)
 ```
 
-- [ ] **Step 2:** FAIL 확인
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** 확인 명령 3개가 통과한다.
-- [ ] **Step 5: 커밋** `fix: v1.2에서 미룬 결함 반영`
+- [x] **Step 2:** FAIL 확인
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** 확인 명령 3개가 통과한다.
+- [x] **Step 5: 커밋** `fix: v1.2에서 미룬 결함 반영`
+
+**결과**
+- `justify` 근거: 찾지 못해 `choices.toml`을 바꾸지 않았다.
+  - `tests/fixtures/xvm`의 `.xc` 전체에 `justify`가 없다. `align` 주석은 `(left, center, right)`만 적는다(예: `default/markersAliveNormal.xc:94`, `markersAliveExtended.xc:67`).
+  - 웹 검색(`XVM modxvm textFormat align justify`)에서도 XVM 공식 문서의 근거는 나오지 않았다.
+- 계획과 달라진 점
+  - `EnvError`는 복제할 수 없다. 그래서 `OpenError`에 담으려고 `AppState::failed`가 `&EnvError` 대신 `EnvError`를 받는다.
+  - 드롭다운 보류 선택은 `AppState`가 보관한다(`commit_choice_at`, `choice_display`, `has_deferred_choices`, `commit_deferred_choices`). 뷰의 `ChoiceEditor.deferred`는 없앴다.
+  - 복원의 `invalid` 경우(고를 수 없음, 지문·현재 바이트 없음, `.xc`가 아님, 같은 내용, 전환 대상 프로필을 열 수 없음)는 모두 `NotRestorable`로 알린다.
 
 ### Task 6: 수동 체크리스트와 문서
 
 **Files:**
 - Modify: `docs/manual-checklist.md`, `README.md`, 이 계획서
 
-- [ ] **Step 1:** `docs/manual-checklist.md` 끝에 "## v1.3" 절을 더한다. 첫머리에 샌드박스 안내를 두고, 항목마다 `- [ ]`를 쓴다. 적어도 다음을 넣는다.
+- [x] **Step 1:** `docs/manual-checklist.md` 끝에 "## v1.3" 절을 더한다. 첫머리에 샌드박스 안내를 두고, 항목마다 `- [ ]`를 쓴다. 적어도 다음을 넣는다.
   - 색 매크로 행에서 [고정값으로] → 같은 색이 보이고 변경 1건
   - 푼 행의 색을 바꾸고 저장 → 공유 원본과 다른 매크로 행은 그대로
   - 풀고 고친 뒤 되돌리기 두 번 → 매크로 행으로 돌아감
@@ -279,6 +288,31 @@
   - 저장한 여러 줄 값을 메모장으로 열면 `\n`으로 들어 있음
   - 오류 화면에서 언어를 바꾸면 본문도 바뀜
   - 영어, 일본어, 러시아어, 중국어 화면에서 새 버튼과 창 문구가 잘리지 않음
-- [ ] **Step 2:** README에 [고정값으로]와 여러 줄 [편집] 사용 방법을 기존 문체로 더한다.
-- [ ] **Step 3: 사람 확인.** 사용자가 v1.3 절을 수행하고 결과를 표시한다.
-- [ ] **Step 4: 커밋** `docs: v1.3 수동 체크리스트와 사용 안내`
+- [x] **Step 2:** README에 [고정값으로]와 여러 줄 [편집] 사용 방법을 기존 문체로 더한다.
+- [x] **Step 3: 사람 확인.** 사용자가 v1.3 절을 수행하고 결과를 표시한다.
+- [x] **Step 4: 커밋** `docs: v1.3 수동 체크리스트와 사용 안내`
+
+## 진행 결과와 v1.4 후보
+
+**사용자 확인 결과**
+
+- 2026-12-13 사용자가 수동 체크리스트 v1.3 절 15개 항목을 모두 통과로 확인했다.
+- 최종 리뷰 판정은 "수정 후 머지"였다. 지적한 사항은 `6acf065`에서 고쳤다.
+- 테스트 414개가 통과했다. clippy 경고와 fmt 차이는 없다.
+- 실행 중에 생긴 일
+  - Codex 워커가 새 hook 확인 화면에서 멈췄다. 그래서 Task 5, Task 6, 마지막 수정은 Claude 워커가 맡았다(사용자 결정).
+  - Task 4 워커가 처음 앱을 띄울 때 설정 파일 없이 실행했다. 앱은 샌드박스를 만들려고 실제 폴더를 복사(읽기)했다. 쓰기는 없었고, 복사본은 지웠다(사용자 결정). 그 뒤에는 지시서에 "config.toml을 먼저 쓰고 확인한 뒤 실행한다"를 넣었다.
+  - 작업 중 실제 폴더의 `windfury/playersPanel.xc` 저장 4건은 사용자가 실제 모드 앱으로 직접 한 것이다.
+
+**v1.4 후보(v1.3에서 미룬 것)**
+- 테스트 공백
+  - 다른 파일을 대상으로 하는 매크로 풀기
+  - BOM이 있는 파일에서 풀고 저장하기
+  - 저장 직후 `can_undo`/`can_redo`
+  - 대상의 편집을 되돌린 뒤에도 푼 값이 유지되는지
+- 중간 매크로가 풀린 체인에서, 저장 전 미리보기 값과 저장 후 값이 다르다.
+- `detach_macro_at`에 조합 관문이 없다. `pub(crate)`로 줄이거나 주석으로 밝힌다.
+- 푼 행의 사용처 수 테스트, `request_detach_macro`와 대화상자 조합 테스트가 없다.
+- 상속 행 미리보기가 따옴표와 `\n`을 원문 그대로 보인다.
+- 복원에서 전환 대상 프로필을 열 수 없는 경우도 `NotRestorable`로 뭉뚱그려진다.
+- 원래 v1.4 범위: 상속(`$ref`) 키 덮어쓰기.

@@ -230,10 +230,8 @@ impl Session {
             return Err(store_failure(StoreError::OutsideRoot(root.clone())));
         }
         let invalid = || FileSaveResult::Failed {
-            reason: SaveFailReason::NotLoaded,
-            message: format!(
-                "해석하지 못한 파일이라 저장할 수 없습니다({rel}). 원본 파일은 변경되지 않았습니다"
-            ),
+            reason: SaveFailReason::NotRestorable { rel: rel.clone() },
+            message: format!("복원할 수 없는 파일입니다({rel}). 원본 파일은 변경되지 않았습니다"),
             original_untouched: true,
         };
         if !pick.selectable() {

@@ -444,3 +444,42 @@ fn restore_mixed_backup_blocks_only_xvm_xc() {
     assert_eq!(session.profile(), "alt");
     assert_eq!(fs::read(xvm.join(alt_rel)).unwrap(), before);
 }
+
+#[test]
+fn unselectable_pick_reports_not_restorable() {
+    let (_tmp, xvm, mut session) = open();
+    let rel = "default/login.xc";
+    let path = xvm.join(rel);
+    let before = fs::read(&path).unwrap();
+    let initial = session.backup_list().unwrap().remove(0);
+    let pick = session
+        .restore_candidates(&initial)
+        .into_iter()
+        .find(|c| c.rel == rel)
+        .unwrap();
+    assert!(!pick.selectable());
+
+    let report = session.restore(&initial, &[pick]).unwrap();
+    report.reloaded.unwrap();
+    match report.results.as_slice() {
+        [
+            (
+                got,
+                FileSaveResult::Failed {
+                    reason: SaveFailReason::NotRestorable { rel: reason_rel },
+                    message,
+                    original_untouched: true,
+                },
+            ),
+        ] => {
+            assert_eq!(got, rel);
+            assert_eq!(reason_rel, rel);
+            assert_eq!(
+                message,
+                &format!("복원할 수 없는 파일입니다({rel}). 원본 파일은 변경되지 않았습니다")
+            );
+        }
+        other => panic!("unexpected: {other:?}"),
+    }
+    assert_eq!(fs::read(path).unwrap(), before);
+}

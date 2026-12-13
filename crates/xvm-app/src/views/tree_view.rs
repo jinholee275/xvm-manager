@@ -14,12 +14,13 @@ use gpui::{
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::tooltip::Tooltip;
-use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_component::{ActiveTheme, Disableable, Sizable, h_flex, v_flex};
 use xc_core::Location;
 use xvm_app::messages;
 
 use xvm_app::row_text::{
-    NULL_TEXT, inherited_text, macro_text, ref_source_text, row_label, usages_text,
+    NULL_TEXT, display_value, inherited_text, is_single_line, macro_text, multiline_first_line,
+    ref_source_text, row_label, usages_text,
 };
 use xvm_app::tree_model::{FileView, Row, RowKind};
 
@@ -235,9 +236,20 @@ impl MainView {
             RowKind::Inherited { source, .. } => Some(inherited_text(self.state.cat(), source)),
             _ => None,
         };
+        let detached_from = match &row.kind {
+            RowKind::Editable {
+                detached_from: Some(source),
+                ..
+            } => Some(self.state.cat().fmt("detached_from", &[("macro", source)])),
+            _ => None,
+        };
         let help = row.help.as_deref();
         let original = row.description.as_deref();
-        let second_line = help.or(inherited_from.as_deref()).or(original);
+        let second_line = detached_from
+            .as_deref()
+            .or(help)
+            .or(inherited_from.as_deref())
+            .or(original);
         let mut base = v_flex()
             .id(ElementId::NamedInteger(
                 SharedString::from("tree-row"),
@@ -251,11 +263,16 @@ impl MainView {
             .pl(px(8. + INDENT * row.depth as f32))
             .hover(move |s| s.bg(hover_bg));
         if second_line.is_some() {
-            let tooltip = [help, inherited_from.as_deref(), original]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join("\n\n");
+            let tooltip = [
+                detached_from.as_deref(),
+                help,
+                inherited_from.as_deref(),
+                original,
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n\n");
             base = base.tooltip(move |window, cx| {
                 let tooltip = tooltip.clone();
                 Tooltip::element(move |_, _| div().max_w(px(430.)).child(tooltip.clone()))
@@ -304,7 +321,9 @@ impl MainView {
                         .child(messages::container_preview(self.state.cat(), shape, *len)),
                 )
             }
-            RowKind::Editable { ty, text, dirty } => {
+            RowKind::Editable {
+                ty, text, dirty, ..
+            } => {
                 let editor = self.render_editor(file, row, *ty, text, window, cx);
                 let usages = (row.usages > 0).then(|| {
                     div()
@@ -328,15 +347,26 @@ impl MainView {
                 target,
                 preview,
                 error,
+                detachable,
             } => {
+                let visible_value = if *detachable {
+                    let display = display_value(preview);
+                    if is_single_line(&display) {
+                        display
+                    } else {
+                        multiline_first_line(preview)
+                    }
+                } else {
+                    preview.clone()
+                };
                 let mut line = line.text_color(muted).child(
                     div()
-                        .flex_none()
+                        .min_w_0()
                         .max_w(px(LABEL_WIDTH + EDITOR_WIDTH))
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(macro_text(&row.label, preview)),
+                        .child(macro_text(&row.label, &visible_value)),
                 );
                 if let Some(target) = target.clone() {
                     line = line.child(go_to_button(
@@ -345,6 +375,23 @@ impl MainView {
                         self.state.cat().ui("button_go_to_source"),
                         cx,
                     ));
+                }
+                if *detachable {
+                    let file = file.to_owned();
+                    let path = row.path.clone();
+                    line = line.child(
+                        Button::new(ElementId::NamedInteger("detach-macro".into(), ix as u64))
+                            .xsmall()
+                            .label(self.state.cat().ui("button_detach_macro"))
+                            .disabled(self.state.dialog.is_some())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                if this.state.dialog.is_none() {
+                                    let snapshot = this.commit_before_dialog(window, cx);
+                                    this.state.request_detach_macro(&file, &path, snapshot);
+                                    this.after_change(window, cx);
+                                }
+                            })),
+                    );
                 }
                 if let Some(error) = error {
                     line = line.child(

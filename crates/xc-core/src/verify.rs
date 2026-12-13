@@ -4,7 +4,7 @@
 
 use crate::{Document, NodePath, ParseError, Span, Value, parse};
 
-/// 스칼라 토큰 하나를 새 원문으로 바꾸는 편집.
+/// 값 토큰 하나를 새 원문으로 바꾸는 편집.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edit {
     pub path: NodePath,
@@ -64,18 +64,39 @@ pub fn apply_edits(src: &str, edits: &[Edit]) -> Result<String, VerifyError> {
 
 /// 편집 결과 `new_src`가 편집한 토큰 말고는 원본과 같은지 검증하고 새 문서를 돌려준다.
 pub fn verify(original: &Document, edits: &[Edit], new_src: &str) -> Result<Document, VerifyError> {
+    verify_with_detached(original, edits, &[], new_src)
+}
+
+/// `detached`에 표시한 경로의 매크로를 스칼라로 바꾸는 편집도 검증한다.
+pub fn verify_with_detached(
+    original: &Document,
+    edits: &[Edit],
+    detached: &[NodePath],
+    new_src: &str,
+) -> Result<Document, VerifyError> {
     // 1. 재파싱
     let new_doc = parse(new_src)?;
 
-    // 편집 대상 검증: 원본의 스칼라 노드이고 경로와 span이 일치해야 한다.
+    // 편집 대상의 경로와 span이 일치해야 한다. 풀기 표시가 있으면 원본은 매크로여야 한다.
     let sorted = sorted(edits)?;
+    for path in detached {
+        if !edits.iter().any(|e| e.path == *path) {
+            return Err(VerifyError::EditTargetMismatch(path.clone()));
+        }
+    }
     let old_walk = original.walk();
     let mut edited_idx = Vec::with_capacity(sorted.len());
     for e in &sorted {
+        let is_detached = detached.contains(&e.path);
         let idx = old_walk
             .iter()
             .position(|(p, n)| {
-                *p == e.path && n.span == e.span && matches!(n.value, Value::Scalar(_))
+                *p == e.path
+                    && n.span == e.span
+                    && matches!(
+                        (is_detached, &n.value),
+                        (true, Value::Macro(_)) | (false, Value::Scalar(_))
+                    )
             })
             .ok_or_else(|| VerifyError::EditTargetMismatch(e.path.clone()))?;
         edited_idx.push(idx);
@@ -89,22 +110,25 @@ pub fn verify(original: &Document, edits: &[Edit], new_src: &str) -> Result<Docu
     if old_walk.len() != new_walk.len() {
         return Err(VerifyError::StructureChanged);
     }
-    for ((op, on), (np, nn)) in old_walk.iter().zip(&new_walk) {
-        if op != np || kind(&on.value) != kind(&nn.value) {
+    for (i, ((op, on), (np, nn))) in old_walk.iter().zip(&new_walk).enumerate() {
+        let valid_detach = matches!((&on.value, &nn.value), (Value::Macro(_), Value::Scalar(_)))
+            && detached.contains(op)
+            && edited_idx.contains(&i);
+        if op != np || (kind(&on.value) != kind(&nn.value) && !valid_detach) {
             return Err(VerifyError::StructureChanged);
         }
     }
     for (i, ((path, on), (_, nn))) in old_walk.iter().zip(&new_walk).enumerate() {
         if let Some(k) = edited_idx.iter().position(|&x| x == i) {
-            // 편집한 토큰도 원문이 의도한 그대로여야 하고, 스칼라 종류(문자열/숫자/불리언/null)가
-            // 유지돼야 한다. 예: `"100"`을 `100`으로 바꾸면 거절한다.
-            let same_kind = match (&on.value, &nn.value) {
+            // 원문은 의도한 그대로여야 한다. 일반 편집은 스칼라 종류도 유지해야 한다.
+            let valid_value = match (&on.value, &nn.value) {
                 (Value::Scalar(a), Value::Scalar(b)) => {
                     std::mem::discriminant(a) == std::mem::discriminant(b)
                 }
+                (Value::Macro(_), Value::Scalar(_)) => true,
                 _ => false,
             };
-            if !same_kind || new_doc.text(nn.span) != sorted[k].new_text {
+            if !valid_value || new_doc.text(nn.span) != sorted[k].new_text {
                 return Err(VerifyError::UnexpectedChange(path.clone()));
             }
             continue;
@@ -169,6 +193,9 @@ mod tests {
     use crate::{NewValue, Scalar, Seg, encode_value};
     use std::path::Path;
 
+    const DETACH_SRC: &str =
+        "{\n  \"def\": { \"en\": \"0xF50800\" },\n  \"a\": ${\"def.en\"}, // c\n  \"b\": 1\n}\n";
+
     fn edit(doc: &Document, key: &str, new_text: &str) -> Edit {
         let path = NodePath(vec![Seg::Key(key.to_string())]);
         let span = doc.get(&path).unwrap().span;
@@ -201,6 +228,94 @@ mod tests {
             verify(&doc, &[], "{\"a\":2}"),
             Err(VerifyError::OutsideBytesChanged { offset: 5 })
         ));
+    }
+
+    #[test]
+    fn detached_macro_to_scalar_accepted() {
+        let doc = parse(DETACH_SRC).unwrap();
+        let edit = edit(&doc, "a", "\"0x123456\"");
+        let edits = std::slice::from_ref(&edit);
+        let detached = std::slice::from_ref(&edit.path);
+        let new = apply_edits(DETACH_SRC, edits).unwrap();
+        let verified = verify_with_detached(&doc, edits, detached, &new).unwrap();
+        assert_eq!(
+            verified.get(&edit.path).unwrap().value,
+            Value::Scalar(Scalar::String("0x123456".into()))
+        );
+    }
+
+    #[test]
+    fn unflagged_macro_to_scalar_rejected() {
+        let doc = parse(DETACH_SRC).unwrap();
+        let edit = edit(&doc, "a", "\"0x123456\"");
+        let edits = std::slice::from_ref(&edit);
+        let new = apply_edits(DETACH_SRC, edits).unwrap();
+        assert!(matches!(
+            verify(&doc, edits, &new),
+            Err(VerifyError::EditTargetMismatch(path)) if path == edit.path
+        ));
+        assert!(matches!(
+            verify_with_detached(&doc, edits, &[], &new),
+            Err(VerifyError::EditTargetMismatch(path)) if path == edit.path
+        ));
+    }
+
+    #[test]
+    fn scalar_to_macro_rejected_even_if_flagged() {
+        let doc = parse(DETACH_SRC).unwrap();
+        let edit = edit(&doc, "b", "${\"def.en\"}");
+        let edits = std::slice::from_ref(&edit);
+        let detached = std::slice::from_ref(&edit.path);
+        let new = apply_edits(DETACH_SRC, edits).unwrap();
+        assert!(matches!(
+            verify_with_detached(&doc, edits, detached, &new),
+            Err(VerifyError::EditTargetMismatch(path)) if path == edit.path
+        ));
+        assert!(matches!(
+            verify_with_detached(&doc, edits, &[], &new),
+            Err(VerifyError::StructureChanged)
+        ));
+    }
+
+    #[test]
+    fn detached_flag_without_edit_rejected() {
+        let doc = parse(DETACH_SRC).unwrap();
+        let path = NodePath(vec![Seg::Key("a".into())]);
+        assert!(matches!(
+            verify_with_detached(&doc, &[], std::slice::from_ref(&path), DETACH_SRC),
+            Err(VerifyError::EditTargetMismatch(rejected)) if rejected == path
+        ));
+    }
+
+    #[test]
+    fn detached_edit_must_keep_outside_bytes() {
+        let doc = parse(DETACH_SRC).unwrap();
+        let edit = edit(&doc, "a", "\"0x123456\"");
+        let edits = std::slice::from_ref(&edit);
+        let detached = std::slice::from_ref(&edit.path);
+        let new = apply_edits(DETACH_SRC, edits).unwrap().replace("// c", "");
+        assert!(matches!(
+            verify_with_detached(&doc, edits, detached, &new),
+            Err(VerifyError::OutsideBytesChanged { .. })
+        ));
+    }
+
+    #[test]
+    fn detached_and_normal_edit_together() {
+        let doc = parse(DETACH_SRC).unwrap();
+        let edits = [edit(&doc, "a", "\"0x123456\""), edit(&doc, "b", "2")];
+        let detached = std::slice::from_ref(&edits[0].path);
+        let new = apply_edits(DETACH_SRC, &edits).unwrap();
+        let verified = verify_with_detached(&doc, &edits, detached, &new).unwrap();
+        let target = NodePath(vec![Seg::Key("def".into()), Seg::Key("en".into())]);
+        assert_eq!(
+            verified.text(verified.get(&target).unwrap().span),
+            "\"0xF50800\""
+        );
+        assert_eq!(
+            verified.text(verified.get(&edits[1].path).unwrap().span),
+            "2"
+        );
     }
 
     #[test]

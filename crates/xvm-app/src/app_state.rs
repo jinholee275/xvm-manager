@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{Local, NaiveDateTime};
 use similar::{ChangeTag, TextDiff};
-use xc_core::{Location, NewValue, NodePath, ValueType};
+use xc_core::{Location, NewValue, NodePath, ValueType, classify};
 use xvm_session::{RestoreCandidate, Session, SessionError};
 use xvm_store::{BackupInfo, BackupKind, BackupStore, XvmRoot, list_profiles};
 
@@ -19,8 +19,8 @@ use crate::i18n::{Catalog, Lang, detect_system_lang};
 use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
-use crate::row_text::{display_value, same_color};
-use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help};
+use crate::row_text::{display_value, multiline_editable, same_color};
+use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help, scalar_type};
 
 /// 창 제목의 앱 이름.
 const APP_NAME: &str = "XVM Manager";
@@ -39,6 +39,7 @@ pub enum Dialog {
     SwitchProfile(String),
     CloseConfirm,
     Settings,
+    MultiLine { file: String, path: NodePath },
 }
 
 #[derive(Default)]
@@ -69,6 +70,8 @@ impl RestoreView {
 pub enum CloseDecision {
     CloseNow,
     AskConfirm,
+    /// 여러 줄 편집 창이 열려 있어 닫지 않는다. 그 창을 덮어쓰지 않고 안내만 띄운다.
+    FinishMultiLine,
 }
 
 /// 저장하지 않은 변경이 있으면 닫기 전에 묻는다.
@@ -139,6 +142,8 @@ pub enum GateDecision {
     RefuseComposing,
     /// 입력 형식이 틀려 열지 않는다. 입력 오류 문구가 남아 있다.
     RefuseInvalid,
+    /// 여러 줄 편집 창이 열려 있어 창을 닫지 않는다. 창의 입력을 지키기 위해서다.
+    RefuseMultiLine,
     CloseNow,
     AskConfirm,
 }
@@ -206,8 +211,9 @@ pub fn file_label(name: &str, dirty: bool, parse_failed: bool) -> String {
 
 pub struct AppState {
     pub session: Option<Session>,
-    /// 세션을 열지 못했을 때의 메시지. 이때 `session`은 `None`이다.
-    pub open_error: Option<String>,
+    /// 세션을 열지 못한 원인. 이때 `session`은 `None`이다. 문구는 `open_error_message`가
+    /// 지금 언어로 만든다.
+    pub open_error: Option<OpenError>,
     pub mode: RunMode,
     pub paths: AppPaths,
     pub config_path: PathBuf,
@@ -243,6 +249,8 @@ pub struct AppState {
     file_help: HashMap<String, FileHelp>,
     /// 닫기 확인을 띄울 때 아직 반영하지 않은 입력이 있었다.
     pub close_uncommitted: bool,
+    /// 대화상자에 막혀 미룬 드롭다운 선택(파일, 경로별). 대화상자가 닫히면 확정한다.
+    deferred_choices: HashMap<(String, NodePath), String>,
 }
 
 impl AppState {
@@ -252,7 +260,7 @@ impl AppState {
         if let Ok(config) = &config
             && let Err(error) = check_base_outside_root(&paths.base, &config.root)
         {
-            return AppState::failed(&error, paths, expected_mode(args, debug_build));
+            return AppState::failed(error, paths, expected_mode(args, debug_build));
         }
         Self::open_with_config(paths, config, args, debug_build)
     }
@@ -281,23 +289,30 @@ impl AppState {
                 app.root = Some(root);
                 app.session = Some(session);
             }
-            Err(OpenError::Env(e)) => {
-                app.prefs_writable =
-                    !matches!(e, EnvError::BadConfig { .. } | EnvError::BadRoot { .. });
-                app.open_error = Some(messages::env_error(app.cat(), &e));
-            }
-            Err(OpenError::Session(e)) => {
-                app.open_error = Some(messages::session_error(app.cat(), &e))
+            Err(error) => {
+                if let OpenError::Env(e) = &error {
+                    app.prefs_writable =
+                        !matches!(e, EnvError::BadConfig { .. } | EnvError::BadRoot { .. });
+                }
+                app.open_error = Some(error);
             }
         }
-        if let Some(e) = &app.open_error {
+        if let Some(e) = app.open_error_message() {
             tracing::error!("Could not open session: {e}");
         }
         app
     }
 
+    /// 세션을 열지 못한 원인을 지금 언어로 만든다. 오류 화면은 그릴 때마다 부른다.
+    pub fn open_error_message(&self) -> Option<String> {
+        Some(match self.open_error.as_ref()? {
+            OpenError::Env(e) => messages::env_error(self.cat(), e),
+            OpenError::Session(e) => messages::session_error(self.cat(), e),
+        })
+    }
+
     /// 세션을 열기 전 단계(경로 계산 등)에서 실패했을 때의 상태. 오류 창만 보여 준다.
-    pub fn failed(error: &EnvError, paths: AppPaths, mode: RunMode) -> AppState {
+    pub fn failed(error: EnvError, paths: AppPaths, mode: RunMode) -> AppState {
         let lang = detect_system_lang(sys_locale::get_locale().as_deref());
         let mut app = AppState::empty(paths, mode, lang);
         app.prefs_writable = !matches!(
@@ -308,7 +323,7 @@ impl AppState {
                 | EnvError::NoAppData
                 | EnvError::Io { .. }
         );
-        app.open_error = Some(messages::env_error(app.cat(), error));
+        app.open_error = Some(OpenError::Env(error));
         app
     }
 
@@ -340,6 +355,7 @@ impl AppState {
             help_scope: (lang, 0),
             file_help: HashMap::new(),
             close_uncommitted: false,
+            deferred_choices: HashMap::new(),
         }
     }
 
@@ -382,6 +398,11 @@ impl AppState {
     }
 
     pub fn gate_request(&mut self, request: GateRequest, snapshot: EditorSnapshot) -> GateDecision {
+        // 여러 줄 창의 입력은 편집기 스냅샷에 들어 있지 않다. 창이 열려 있으면 닫지 않는다.
+        if request == GateRequest::Close && self.multiline_open() {
+            self.toast = Some(self.cat().ui("close_finish_multiline_first").to_string());
+            return GateDecision::RefuseMultiLine;
+        }
         let decision = gate(request, snapshot, self.pending_count());
         if decision == GateDecision::RefuseComposing {
             self.toast = Some(self.cat().ui("finish_input_first").to_string());
@@ -394,6 +415,75 @@ impl AppState {
             && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
         {
             self.dialog = Some(Dialog::Settings);
+        }
+    }
+
+    pub fn detach_macro_at(&mut self, file: &str, path: &NodePath) {
+        if self.dialog.is_some() {
+            return;
+        }
+        if let Some(session) = &mut self.session
+            && let Err(error) = session.detach_macro(file, path)
+        {
+            self.toast = Some(messages::detach_error(self.cat(), &error));
+        }
+    }
+
+    pub fn request_detach_macro(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+        {
+            self.detach_macro_at(file, path);
+        }
+    }
+
+    pub fn open_multiline(&mut self, file: &str, path: &NodePath, snapshot: EditorSnapshot) {
+        if self.dialog.is_some()
+            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
+        {
+            return;
+        }
+        if self.editable_type(file, path) == Some(ValueType::Text)
+            && self
+                .current_display(file, path)
+                .is_some_and(|display| multiline_editable(&display))
+        {
+            self.dialog = Some(Dialog::MultiLine {
+                file: file.to_string(),
+                path: path.clone(),
+            });
+        }
+    }
+
+    fn editable_type(&self, file: &str, path: &NodePath) -> Option<ValueType> {
+        let session = self.session.as_ref()?;
+        let workspace = session.workspace();
+        if session.is_detached(file, path) {
+            let location = Location {
+                file: file.to_owned(),
+                path: path.clone(),
+            };
+            let (target, node) = workspace.resolve(&location).ok()?;
+            return scalar_type(workspace, &target, node);
+        }
+        let doc = workspace.docs.get(file)?;
+        doc.get(path).map(|node| classify(doc, node))
+    }
+
+    pub fn confirm_multiline(&mut self, text: &str) {
+        let Some(Dialog::MultiLine { file, path }) = self.dialog.clone() else {
+            return;
+        };
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        self.cancel_multiline();
+        if self.current_display(&file, &path).as_deref() != Some(text.as_str()) {
+            let _ = self.set_value_at(&file, &path, NewValue::Text(text));
+        }
+    }
+
+    pub fn cancel_multiline(&mut self) {
+        if matches!(self.dialog, Some(Dialog::MultiLine { .. })) {
+            self.cancel_dialog();
         }
     }
 
@@ -635,6 +725,42 @@ impl AppState {
         }
     }
 
+    /// 드롭다운 선택을 확정한다. 대화상자에 막히면 고른 값을 보류해 두고,
+    /// 보류 중에는 `choice_display`가 그 값을 보인다.
+    pub fn commit_choice_at(&mut self, file: &str, path: &NodePath, value: &str) -> CommitOutcome {
+        let outcome = self.commit_input_at(file, path, ValueType::Text, value);
+        let key = (file.to_string(), path.clone());
+        if outcome == CommitOutcome::Blocked {
+            self.deferred_choices.insert(key, value.to_string());
+        } else {
+            self.deferred_choices.remove(&key);
+        }
+        outcome
+    }
+
+    /// 드롭다운에 보일 값. 보류한 선택이 있으면 그 값, 없으면 `current_display`다.
+    pub fn choice_display(&self, file: &str, path: &NodePath) -> Option<String> {
+        self.deferred_choices
+            .get(&(file.to_string(), path.clone()))
+            .cloned()
+            .or_else(|| self.current_display(file, path))
+    }
+
+    pub fn has_deferred_choices(&self) -> bool {
+        !self.deferred_choices.is_empty()
+    }
+
+    /// 보류한 드롭다운 선택을 모두 확정한다. 모두 반영했으면(또는 반영할 것이 없으면) true.
+    /// 여전히 막힌 선택은 보류로 남는다.
+    pub fn commit_deferred_choices(&mut self) -> bool {
+        let pending: Vec<_> = self.deferred_choices.drain().collect();
+        let mut ok = true;
+        for ((file, path), value) in pending {
+            ok &= self.commit_choice_at(&file, &path, &value).ok();
+        }
+        ok
+    }
+
     /// 선택한 파일 `path`의 입력 오류 문구.
     pub fn input_error(&self, path: &NodePath) -> Option<&str> {
         let file = self.selected_file.clone()?;
@@ -828,6 +954,11 @@ impl AppState {
     /// 창 닫기 요청. 변경이 남아 있거나 아직 반영하지 않은 입력(`uncommitted`)이 있으면
     /// 확인 대화상자를 띄운다.
     pub fn request_close(&mut self, uncommitted: bool) -> CloseDecision {
+        // 확인 대화상자로 여러 줄 창을 덮어쓰면 창의 입력이 사라진다.
+        if self.multiline_open() {
+            self.toast = Some(self.cat().ui("close_finish_multiline_first").to_string());
+            return CloseDecision::FinishMultiLine;
+        }
         let decision = if uncommitted {
             CloseDecision::AskConfirm
         } else {
@@ -838,6 +969,10 @@ impl AppState {
             self.dialog = Some(Dialog::CloseConfirm);
         }
         decision
+    }
+
+    fn multiline_open(&self) -> bool {
+        matches!(self.dialog, Some(Dialog::MultiLine { .. }))
     }
 
     /// 닫기 확인 대화상자 본문.
@@ -1119,6 +1254,7 @@ impl AppState {
         self.trees.clear();
         self.scroll_to = None;
         self.input_errors.clear();
+        self.deferred_choices.clear();
         self.view_generation += 1;
     }
 
@@ -1165,7 +1301,9 @@ pub fn expected_mode(args: &[String], debug_build: bool) -> RunMode {
     }
 }
 
-enum OpenError {
+/// 세션을 열지 못한 원인. 문구로 바꾸지 않고 구조로 보관해 언어가 바뀌어도 다시 만든다.
+#[derive(Debug)]
+pub enum OpenError {
     Env(EnvError),
     Session(SessionError),
 }
