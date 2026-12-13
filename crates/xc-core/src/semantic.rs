@@ -4,7 +4,7 @@
 //! `"$ref": { "file"?, "path" }`로 다른 위치의 값을 가져온다.
 //! `$ref`는 대상 객체를 복사한 뒤 로컬 키로 덮어쓰는 병합이다.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::cst::{Document, Member, Node, NodePath, Scalar, Seg, Value};
@@ -66,9 +66,19 @@ pub struct Inherited {
 pub struct Semantic {
     pub edges: Vec<RefEdge>,
     pub diagnostics: Vec<(Location, ResolveError)>,
+    indexed_targets: BTreeSet<Location>,
 }
 
 impl Semantic {
+    /// 해당 배열의 인덱스 변경으로 대상이 달라질 수 있는 참조가 있는지 확인한다.
+    pub fn array_elements_referenced(&self, array: &Location, from_index: usize) -> bool {
+        self.indexed_targets.iter().any(|target| {
+            target.file == array.file
+                && matches!(target.path.0.strip_prefix(array.path.0.as_slice()),
+                    Some([Seg::Index(index), ..]) if *index >= from_index)
+        })
+    }
+
     /// `target`이나 그 조상을 가리키는 간선 수.
     /// `@xvm.xc`에서 나온 간선은 프로필 조립용이므로 세지 않는다.
     pub fn usages(&self, target: &Location) -> usize {
@@ -94,6 +104,7 @@ const MAX_HOPS: usize = 64;
 struct Ctx {
     stack: Vec<Location>,
     hops: usize,
+    indexed_targets: BTreeSet<Location>,
 }
 
 impl Ctx {
@@ -101,6 +112,7 @@ impl Ctx {
         Ctx {
             stack: vec![loc.clone()],
             hops: 0,
+            indexed_targets: BTreeSet::new(),
         }
     }
 
@@ -163,29 +175,35 @@ impl Workspace {
                         let mut ctx = Ctx::starting_at(&from);
                         let r =
                             macro_target(&from.file, m).and_then(|t| self.resolve_in(&t, &mut ctx));
+                        sem.indexed_targets.extend(ctx.indexed_targets);
                         record(&mut sem, from, r.map(|(l, _)| l));
                     }
                     // `$ref`는 키 단위 간선이다: 로컬에서 덮어쓰지 않은 상속 키마다
                     // `객체.키 → 그 키를 실제로 정의한 위치`. 객체 단위 간선은 만들지 않는다.
-                    Value::Object(ms) => match self.inherited_in(&from, ms) {
-                        None => {}
-                        Some(Err(e)) => sem.diagnostics.push((from, e)),
-                        Some(Ok(keys)) => {
-                            for Inherited { key, source } in keys {
-                                // 원본 값이 매크로면 그 최종 위치를 가리킨다. 해석에 실패하면
-                                // (그 매크로 자체의 진단으로 드러난다) 원본 키 위치에 둔다.
-                                let defined = key_loc(&source, &key);
-                                let to = match self.resolve(&defined) {
-                                    Ok((l, _)) => l,
-                                    Err(_) => defined,
-                                };
-                                sem.edges.push(RefEdge {
-                                    from: key_loc(&from, &key),
-                                    to,
-                                });
+                    Value::Object(ms) => {
+                        let mut ctx = Ctx::starting_at(&from);
+                        let inherited = self.inherited_in(&from, ms, &mut ctx);
+                        sem.indexed_targets.extend(ctx.indexed_targets);
+                        match inherited {
+                            None => {}
+                            Some(Err(e)) => sem.diagnostics.push((from, e)),
+                            Some(Ok(keys)) => {
+                                for Inherited { key, source } in keys {
+                                    // 원본 값이 매크로면 그 최종 위치를 가리킨다. 해석에 실패하면
+                                    // (그 매크로 자체의 진단으로 드러난다) 원본 키 위치에 둔다.
+                                    let defined = key_loc(&source, &key);
+                                    let to = match self.resolve(&defined) {
+                                        Ok((l, _)) => l,
+                                        Err(_) => defined,
+                                    };
+                                    sem.edges.push(RefEdge {
+                                        from: key_loc(&from, &key),
+                                        to,
+                                    });
+                                }
                             }
                         }
-                    },
+                    }
                     _ => {}
                 }
             }
@@ -206,7 +224,7 @@ impl Workspace {
         else {
             return Vec::new();
         };
-        match self.inherited_in(&loc, ms) {
+        match self.inherited_in(&loc, ms, &mut Ctx::starting_at(&loc)) {
             Some(Ok(v)) => v,
             _ => Vec::new(),
         }
@@ -225,7 +243,7 @@ impl Workspace {
         else {
             return Vec::new();
         };
-        match self.ref_provided_in(&loc, ms) {
+        match self.ref_provided_in(&loc, ms, &mut Ctx::starting_at(&loc)) {
             Some(Ok(keys)) => keys,
             _ => Vec::new(),
         }
@@ -236,8 +254,9 @@ impl Workspace {
         &self,
         loc: &Location,
         ms: &[Member],
+        ctx: &mut Ctx,
     ) -> Option<Result<Vec<Inherited>, ResolveError>> {
-        Some(self.ref_provided_in(loc, ms)?.map(|mut keys| {
+        Some(self.ref_provided_in(loc, ms, ctx)?.map(|mut keys| {
             keys.retain(|key| !ms.iter().any(|member| member.key == key.key));
             keys
         }))
@@ -247,12 +266,12 @@ impl Workspace {
         &self,
         loc: &Location,
         ms: &[Member],
+        ctx: &mut Ctx,
     ) -> Option<Result<Vec<Inherited>, ResolveError>> {
         let target = ref_target(loc, ms)?;
-        let mut ctx = Ctx::starting_at(loc);
         let r = target
-            .and_then(|t| self.resolve_in(&t, &mut ctx))
-            .and_then(|(tl, tn)| self.effective_keys(&tl, tn, &mut ctx))
+            .and_then(|t| self.resolve_in(&t, ctx))
+            .and_then(|(tl, tn)| self.effective_keys(&tl, tn, ctx))
             .map(|keys| {
                 keys.into_iter()
                     .map(|(key, source)| Inherited { key, source })
@@ -278,6 +297,20 @@ impl Workspace {
     ) -> Result<(Location, &'a Node), ResolveError> {
         ctx.enter(at)?;
         let r = self.descend(at, ctx);
+        // 괄호가 포함된 기존 객체 키를 먼저 찾고, 없으면 배열 인덱스로 해석한다.
+        let r = if matches!(&r, Err(ResolveError::MissingPath(path)) if path == at)
+            && let Some(path) = indexed_path(&at.path)
+        {
+            self.descend(
+                &Location {
+                    file: at.file.clone(),
+                    path,
+                },
+                ctx,
+            )
+        } else {
+            r
+        };
         ctx.leave();
         r
     }
@@ -307,6 +340,7 @@ impl Workspace {
                         file: loc.file.clone(),
                         path: loc.path.child(seg.clone()),
                     };
+                    ctx.indexed_targets.insert(l.clone());
                     (l, n)
                 }),
                 _ => None,
@@ -387,6 +421,36 @@ impl Workspace {
 }
 
 const REF_KEY: &str = "$ref";
+
+/// 객체 키 또는 배열 인덱스를 점과 괄호로 표기한 경로를 변환한다.
+fn indexed_path(path: &NodePath) -> Option<NodePath> {
+    let mut indexed = Vec::new();
+    for seg in &path.0 {
+        let Seg::Key(key) = seg else {
+            indexed.push(seg.clone());
+            continue;
+        };
+        let Some((key, mut indices)) = key.split_once('[') else {
+            indexed.push(seg.clone());
+            continue;
+        };
+        if !key.is_empty() {
+            indexed.push(Seg::Key(key.to_owned()));
+        }
+        loop {
+            let (index, rest) = indices.split_once(']')?;
+            if index.is_empty() || !index.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            indexed.push(Seg::Index(index.parse().ok()?));
+            if rest.is_empty() {
+                break;
+            }
+            indices = rest.strip_prefix('[')?;
+        }
+    }
+    (path.0 != indexed).then_some(NodePath(indexed))
+}
 
 fn record(sem: &mut Semantic, from: Location, r: Result<Location, ResolveError>) {
     match r {

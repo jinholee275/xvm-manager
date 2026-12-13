@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use xc_core::{
     Descriptions, Document, Location, Node, NodePath, Scalar, Seg, Semantic, Value, ValueType,
-    Workspace, classify, ref_insert_point,
+    Workspace, classify, extract, ref_insert_point,
 };
 use xvm_session::{LoadedFile, Session};
 
@@ -41,6 +41,10 @@ pub enum RowKind {
         overridden: Option<Location>,
     },
     Null,
+    /// 구조 변경을 보류한 배열의 값 원문.
+    ReadOnly {
+        text: String,
+    },
     /// `target`은 매크로를 끝까지 따라간 위치다. 해석에 실패하면 `None`이고 `error`에 이유가 있다.
     Macro {
         target: Option<Location>,
@@ -76,6 +80,10 @@ pub struct Row {
     pub revertible: bool,
     /// 저장 전 삭제로 상속 값이 다시 표시되고 있다.
     pub reverted: bool,
+    /// 배열 요소에 구조 편집 버튼을 표시한다.
+    pub element_editable: bool,
+    /// 보류 중인 배열 머리 행에 안내를 표시한다.
+    pub array_pending: bool,
 }
 
 /// 파일 하나의 펼침 상태. 컨테이너는 기본으로 접혀 있다.
@@ -104,11 +112,7 @@ impl TreeState {
 
     /// 파일의 모든 객체와 배열을 펼친다. 루트는 처음부터 보인다.
     pub fn expand_all(&mut self, session: &Session, file: &str) {
-        let Some(doc) = session
-            .files()
-            .find(|loaded| loaded.name == file)
-            .and_then(|loaded| loaded.doc.as_ref().ok())
-        else {
+        let Some(doc) = session.preview_workspace().docs.get(file) else {
             return;
         };
         self.expanded
@@ -171,6 +175,10 @@ pub(crate) fn rows_with_help(
         .map(|file| (file.name.as_str(), file))
         .collect();
     let workspace = session.preview_workspace();
+    let preview_doc = workspace.docs.get(file);
+    let preview_descriptions = preview_doc
+        .filter(|_| session.has_pending_array(file))
+        .map(extract);
     let filter = filter
         .filter(|q| !q.is_empty())
         .map(|q| Filter::new(session, &files, loaded, workspace, help, cat, q));
@@ -183,18 +191,25 @@ pub(crate) fn rows_with_help(
         files,
         doc,
         descriptions: &loaded.descriptions,
+        preview_descriptions: preview_descriptions.as_ref(),
         help,
         state,
         filter: filter.as_ref(),
     };
     let mut out = Vec::new();
-    b.children(
-        &NodePath::default(),
-        &doc.root,
-        0,
-        b.filter.is_some(),
-        &mut out,
-    );
+    let root = NodePath::default();
+    if session.array_pending(file, &root) {
+        b.node(
+            root,
+            ".".to_owned(),
+            &doc.root,
+            0,
+            b.filter.is_some(),
+            &mut out,
+        );
+    } else {
+        b.children(&root, &doc.root, 0, b.filter.is_some(), &mut out);
+    }
     FileView::Rows(out)
 }
 
@@ -300,6 +315,14 @@ impl Filter {
         let Ok(doc) = &file.doc else {
             return filter;
         };
+        let (doc, descriptions) = if session.has_pending_array(&file.name)
+            && let Some(preview) = workspace.docs.get(&file.name)
+        {
+            (preview, Some(extract(preview)))
+        } else {
+            (doc, None)
+        };
+        let descriptions = descriptions.as_ref().unwrap_or(&file.descriptions);
         let query = query.to_lowercase();
         let matches = |text: &str| text.to_lowercase().contains(&query);
         let value_matches = |token: &str| {
@@ -347,8 +370,7 @@ impl Filter {
                     )
             };
             if matches(&path.to_string())
-                || file
-                    .descriptions
+                || descriptions
                     .by_path
                     .get(&path)
                     .is_some_and(|text| matches(text))
@@ -382,6 +404,7 @@ struct Builder<'a> {
     files: HashMap<&'a str, &'a LoadedFile>,
     doc: &'a Document,
     descriptions: &'a Descriptions,
+    preview_descriptions: Option<&'a Descriptions>,
     help: &'a FileHelp,
     state: &'a TreeState,
     filter: Option<&'a Filter>,
@@ -460,7 +483,19 @@ impl Builder<'_> {
                 .filter(|_| filtered)
                 .is_some_and(|f| f.ancestors.contains(&path))
         };
-        let description = self.descriptions.by_path.get(&path).cloned();
+        let array_pending = self.session.array_pending(self.file, &path);
+        let read_only = self.session.is_within_pending_array(self.file, &path);
+        let preview_doc = self.workspace.docs.get(self.file).filter(|_| read_only);
+        let node = if array_pending {
+            preview_doc.and_then(|doc| doc.get(&path)).unwrap_or(node)
+        } else {
+            node
+        };
+        let descriptions = self
+            .preview_descriptions
+            .filter(|_| read_only)
+            .unwrap_or(self.descriptions);
+        let description = descriptions.by_path.get(&path).cloned();
         let mut expand = None;
         let kind = match &node.value {
             Value::Object(ms) => {
@@ -481,13 +516,16 @@ impl Builder<'_> {
             }
             Value::Array(items) => {
                 let anc = ancestor();
-                let expanded = anc || self.state.is_expanded(&path);
+                let expanded = path.0.is_empty() || anc || self.state.is_expanded(&path);
                 expand = expanded.then_some(anc);
                 RowKind::Array {
                     expanded,
                     len: items.len(),
                 }
             }
+            Value::Scalar(_) | Value::Macro(_) if read_only => RowKind::ReadOnly {
+                text: preview_doc.unwrap_or(self.doc).text(node.span).to_owned(),
+            },
             Value::Scalar(Scalar::Null) => RowKind::Null,
             Value::Macro(_) => self.macro_kind(&path, node),
             Value::Scalar(_) => {
@@ -507,9 +545,11 @@ impl Builder<'_> {
         let usages = self.row_usages(&path, &kind);
         let choices = row_choices(self.file, &path, &kind);
         out.push(Row {
-            help: self.help.text(&path),
-            revertible: self.session.can_revert_override(self.file, &path),
+            help: (!read_only).then(|| self.help.text(&path)).flatten(),
+            revertible: !read_only && self.session.can_revert_override(self.file, &path),
             reverted: false,
+            element_editable: !read_only && matches!(path.0.last(), Some(Seg::Index(_))),
+            array_pending,
             path: path.clone(),
             depth,
             label,
@@ -557,7 +597,21 @@ impl Builder<'_> {
     }
 
     fn ref_source_row(&self, path: NodePath, depth: usize, node: &Node) -> Row {
+        let read_only = self.session.is_within_pending_array(self.file, &path);
+        let descriptions = self
+            .preview_descriptions
+            .filter(|_| read_only)
+            .unwrap_or(self.descriptions);
+        let doc = self
+            .workspace
+            .docs
+            .get(self.file)
+            .filter(|_| read_only)
+            .unwrap_or(self.doc);
         let kind = match &node.value {
+            _ if read_only => RowKind::ReadOnly {
+                text: doc.text(node.span).to_owned(),
+            },
             Value::Object(fields) => {
                 let string = |name: &str| {
                     fields
@@ -580,8 +634,8 @@ impl Builder<'_> {
             },
         };
         Row {
-            description: self.descriptions.by_path.get(&path).cloned(),
-            help: self.help.text(&path),
+            description: descriptions.by_path.get(&path).cloned(),
+            help: (!read_only).then(|| self.help.text(&path)).flatten(),
             path,
             depth,
             label: REF_KEY.to_string(),
@@ -590,6 +644,8 @@ impl Builder<'_> {
             choices: None,
             revertible: false,
             reverted: false,
+            element_editable: false,
+            array_pending: false,
         }
     }
 
@@ -655,6 +711,8 @@ impl Builder<'_> {
                 choices,
                 revertible: false,
                 reverted,
+                element_editable: false,
+                array_pending: false,
             });
         }
     }
@@ -725,12 +783,22 @@ fn inherited_sources(
         path: object.clone(),
     };
     let original = session.workspace().docs.get(file);
+    let from_preview = session.is_within_pending_array(file, object);
     workspace
         .ref_provided(&at)
         .into_iter()
         .filter(move |entry| {
             let path = object.child(Seg::Key(entry.key.clone()));
-            original.and_then(|doc| doc.get(&path)).is_none() || session.is_reverted(file, &path)
+            if from_preview {
+                workspace
+                    .docs
+                    .get(file)
+                    .and_then(|doc| doc.get(&path))
+                    .is_none()
+            } else {
+                original.and_then(|doc| doc.get(&path)).is_none()
+                    || session.is_reverted(file, &path)
+            }
         })
         .map(inherited_source)
 }

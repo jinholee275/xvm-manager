@@ -7,13 +7,13 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use xc_core::{
-    Document, Edit, NodePath, Span, Value, VerifyAllow, VerifyError, apply_edits, extract,
-    insertion_text, ref_insert_point, verify_with,
+    Document, Edit, NodePath, Span, Value, VerifyAllow, VerifyError, Workspace, apply_edits,
+    extract, insertion_text, parse, ref_insert_point, verify_with,
 };
 use xvm_store::{BackupSession, SaveError, StoreError, save_file};
 
 use crate::SessionError;
-use crate::session::{Loaded, LoadedFile, Session, read_active_profile};
+use crate::session::{ElementOp, Loaded, LoadedFile, Session, read_active_profile};
 
 /// 저장 한 번의 결과. dirty였던 파일만 이름순으로 담는다.
 #[derive(Debug)]
@@ -83,7 +83,7 @@ impl SaveReport {
 }
 
 impl Session {
-    /// dirty 파일을 이름순으로 저장한다. 백업 세션은 저장 한 번에 하나다.
+    /// dirty 파일을 저장하고 파일 이름순으로 결과를 돌려준다. 백업 세션은 저장 한 번에 하나다.
     pub fn save(&mut self) -> SaveReport {
         let dirty = self.dirty_files();
         let mut results = Vec::with_capacity(dirty.len());
@@ -123,11 +123,15 @@ impl Session {
         };
 
         let mut saved_any = false;
+        let mut dirty: Vec<_> = dirty.into_iter().collect();
+        // 다른 파일의 매크로 풀기 등 참조 변경을 배열보다 먼저 저장한다.
+        dirty.sort_by_key(|name| self.elements.keys().any(|(file, _)| file == name));
         for name in dirty {
             let r = self.save_one(&name, &mut backup);
             saved_any |= matches!(r, FileSaveResult::Saved);
             results.push((name, r));
         }
+        results.sort_by(|(left, _), (right, _)| left.cmp(right));
 
         // 원본 백업 파일은 record 시점에 이미 디스크에 있다. 여기서의 실패는 manifest 기록이나
         // 오래된 백업 정리 실패뿐이라 파일별 결과는 바꾸지 않고 따로 알린다.
@@ -190,10 +194,57 @@ impl Session {
                 removed.push(path.clone());
             }
         }
+        let elements: Vec<_> = self
+            .elements
+            .iter()
+            .filter(|((file, _), _)| file == name)
+            .collect();
+        let mut duplicated = Vec::new();
+        if !elements.is_empty() {
+            // 다른 파일의 저장 실패가 참조를 남겼다면 배열 인덱스를 밀 수 없다.
+            let before = match apply_edits(&f.text, &edits).and_then(|src| Ok(parse(&src)?)) {
+                Ok(doc) => doc,
+                Err(error) => return FileSaveResult::VerifyFailed(error),
+            };
+            let mut workspace = Workspace {
+                docs: self
+                    .files
+                    .iter()
+                    .filter_map(|(file, loaded)| {
+                        loaded
+                            .doc
+                            .as_ref()
+                            .ok()
+                            .map(|doc| (file.clone(), doc.clone()))
+                    })
+                    .collect(),
+            };
+            workspace.docs.insert(name.to_owned(), before);
+            let semantic = workspace.analyze();
+            for ((_, array), (op, edit)) in elements {
+                let index = match *op {
+                    ElementOp::Remove(index) => {
+                        removed.push(edit.path.clone());
+                        index
+                    }
+                    ElementOp::Duplicate(index) => {
+                        duplicated.push(edit.path.clone());
+                        index
+                    }
+                };
+                if Self::array_referenced(&semantic, name, array, index) {
+                    return FileSaveResult::VerifyFailed(VerifyError::UnexpectedChange(
+                        edit.path.clone(),
+                    ));
+                }
+                edits.push(edit.clone());
+            }
+        }
         let allow = VerifyAllow {
             detached: &detached,
             inserted: &inserted,
             removed: &removed,
+            duplicated: &duplicated,
         };
         let new_doc = match apply_edits(&f.text, &edits)
             .and_then(|src| verify_with(doc, &edits, &allow, &src).map(|d| (src, d)))
@@ -246,6 +297,7 @@ impl Session {
         self.pending.retain(|(file, _), _| file != name);
         self.inserts.retain(|(file, _), _| file != name);
         self.removals.retain(|(file, _), _| file != name);
+        self.elements.retain(|(file, _), _| file != name);
         self.undo.retain(|c| c.file != name);
         self.redo.retain(|c| c.file != name);
         FileSaveResult::Saved

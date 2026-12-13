@@ -2,10 +2,12 @@
 //!
 //! 편집한 토큰 밖의 바이트와 구조가 하나라도 달라지면 거절한다.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    Document, NodePath, ParseError, Seg, Span, Value, member_removal, parse, ref_insert_point,
+    Document, NodePath, ParseError, Seg, Span, Value, element_duplicate, element_removal,
+    member_removal, parse, ref_insert_point,
 };
 
 /// 원문에 적용할 토큰 교체, 삽입 또는 멤버 삭제.
@@ -111,18 +113,20 @@ pub fn verify_with_detached(
         edits,
         &VerifyAllow {
             detached,
-            inserted: &[],
-            removed: &[],
+            ..VerifyAllow::default()
         },
         new_src,
     )
 }
 
-/// 매크로 풀기, 키 삽입, 멤버 삭제를 허용할 경로.
+/// 매크로 풀기, 키 삽입 및 구조 변경을 허용할 경로.
+#[derive(Default)]
 pub struct VerifyAllow<'a> {
     pub detached: &'a [NodePath],
     pub inserted: &'a [NodePath],
     pub removed: &'a [NodePath],
+    /// 복제할 원본 요소의 경로.
+    pub duplicated: &'a [NodePath],
 }
 
 /// 표시한 매크로 풀기, $ref 뒤 직접 키 삽입, 멤버 삭제를 포함해 편집 결과를 검증한다.
@@ -145,21 +149,48 @@ pub fn verify_with(
             return Err(VerifyError::EditTargetMismatch(path.clone()));
         }
     }
-    let mut removed = BTreeSet::new();
+    let mut structural = BTreeSet::new();
     let mut removed_spans = Vec::new();
-    for path in allow.removed {
+    let mut arrays = BTreeMap::new();
+    let allowed = allow
+        .removed
+        .iter()
+        .map(|path| (path, false))
+        .chain(allow.duplicated.iter().map(|path| (path, true)));
+    for (path, duplicate) in allowed {
         let mismatch = || VerifyError::EditTargetMismatch(path.clone());
-        let Some((Seg::Key(key), parent)) = path.0.split_last() else {
+        let Some((segment, parent)) = path.0.split_last() else {
             return Err(mismatch());
         };
-        let expected =
-            member_removal(original, &NodePath(parent.to_vec()), key).ok_or_else(mismatch)?;
+        let parent = NodePath(parent.to_vec());
+        let expected = match segment {
+            Seg::Key(key) if !duplicate => member_removal(original, &parent, key),
+            Seg::Index(index) => {
+                if arrays.keys().any(|array: &NodePath| {
+                    array.is_prefix_of(&parent) || parent.is_prefix_of(array)
+                }) {
+                    return Err(mismatch());
+                }
+                arrays.insert(parent.clone(), (*index, duplicate));
+                if duplicate {
+                    element_duplicate(original, &parent, *index)
+                } else {
+                    element_removal(original, &parent, *index)
+                }
+            }
+            Seg::Key(_) => None,
+        }
+        .ok_or_else(mismatch)?;
         let mut matching = edits.iter().filter(|edit| &edit.path == path);
-        if matching.next() != Some(&expected) || matching.next().is_some() || !removed.insert(path)
+        if matching.next() != Some(&expected)
+            || matching.next().is_some()
+            || !structural.insert(path)
         {
             return Err(mismatch());
         }
-        removed_spans.push(expected.span);
+        if !duplicate {
+            removed_spans.push(expected.span);
+        }
     }
 
     let mut old_walk = original.walk();
@@ -170,7 +201,7 @@ pub fn verify_with(
     });
     let mut replacements = Vec::with_capacity(edits.len());
     for e in edits {
-        if removed.contains(&e.path) {
+        if structural.contains(&e.path) {
             continue;
         }
         if !e.extra_removals.is_empty() {
@@ -195,10 +226,11 @@ pub fn verify_with(
     }
 
     // 2. 편집 밖 바이트
-    check_outside_bytes(&original.src, &sorted, new_src)?;
+    check_outside_bytes(&original.src, &sorted, allow.duplicated, new_src)?;
 
     // 3. 구조와 값
-    let mut inserted = check_insertions(original, &sorted, allow.inserted, new_src)?;
+    let mut inserted =
+        check_insertions(original, &sorted, allow.inserted, allow.duplicated, new_src)?;
     if !inserted.is_empty()
         && let Some((path, _)) = old_walk
             .iter()
@@ -206,8 +238,12 @@ pub fn verify_with(
     {
         return Err(VerifyError::EditTargetMismatch(path.clone()));
     }
+    let copies = check_array_elements(original, &new_doc, &arrays)?;
     let mut new_walk = new_doc.walk();
     new_walk.retain(|(path, node)| {
+        if copies.iter().any(|copy| copy.is_prefix_of(path)) {
+            return false;
+        }
         if matches!(node.value, Value::Scalar(_)) && inserted.get(path) == Some(&node.span) {
             inserted.remove(path);
             return false;
@@ -224,7 +260,9 @@ pub fn verify_with(
         let valid_detach = matches!((&on.value, &nn.value), (Value::Macro(_), Value::Scalar(_)))
             && allow.detached.contains(op)
             && replacements.iter().any(|(idx, _)| *idx == i);
-        if op != np || (kind(&on.value) != kind(&nn.value) && !valid_detach) {
+        if shifted_path(op, &arrays).as_ref() != np
+            || (kind(&on.value) != kind(&nn.value) && !valid_detach)
+        {
             return Err(VerifyError::StructureChanged);
         }
     }
@@ -255,11 +293,63 @@ pub fn verify_with(
     Ok(new_doc)
 }
 
+/// 바뀐 배열 안에서 기존 요소들과 복제 요소의 원문을 차례로 비교한다.
+fn check_array_elements(
+    old: &Document,
+    new: &Document,
+    arrays: &BTreeMap<NodePath, (usize, bool)>,
+) -> Result<Vec<NodePath>, VerifyError> {
+    let mut copies = Vec::new();
+    for (path, &(index, duplicate)) in arrays {
+        let spans = |doc: &Document| match doc.get(path).map(|node| &node.value) {
+            Some(Value::Array(items)) => {
+                Some(items.iter().map(|item| item.span).collect::<Vec<_>>())
+            }
+            _ => None,
+        };
+        let mut expected = spans(old).ok_or(VerifyError::StructureChanged)?;
+        if duplicate {
+            expected.insert(index + 1, expected[index]);
+            copies.push(path.child(Seg::Index(index + 1)));
+        } else {
+            expected.remove(index);
+        }
+        let actual = spans(new).ok_or(VerifyError::StructureChanged)?;
+        if expected.len() != actual.len() {
+            return Err(VerifyError::StructureChanged);
+        }
+        for (i, (old_span, new_span)) in expected.into_iter().zip(actual).enumerate() {
+            if old.text(old_span) != new.text(new_span) {
+                return Err(VerifyError::UnexpectedChange(path.child(Seg::Index(i))));
+            }
+        }
+    }
+    Ok(copies)
+}
+
+fn shifted_path<'a>(
+    path: &'a NodePath,
+    arrays: &BTreeMap<NodePath, (usize, bool)>,
+) -> Cow<'a, NodePath> {
+    for (array, &(changed, duplicate)) in arrays {
+        if array.is_prefix_of(path)
+            && let Some(Seg::Index(index)) = path.0.get(array.0.len())
+            && *index > changed
+        {
+            let mut shifted = path.clone();
+            shifted.0[array.0.len()] = Seg::Index(if duplicate { index + 1 } else { index - 1 });
+            return Cow::Owned(shifted);
+        }
+    }
+    Cow::Borrowed(path)
+}
+
 /// 삽입 텍스트에서 새 문서에 나타나야 할 스칼라의 경로와 span을 구한다.
 fn check_insertions(
     original: &Document,
     sorted: &[Fragment<'_>],
     allowed: &[NodePath],
+    duplicated: &[NodePath],
     new_src: &str,
 ) -> Result<BTreeMap<NodePath, Span>, VerifyError> {
     let mut inserted = BTreeMap::new();
@@ -276,7 +366,7 @@ fn check_insertions(
         let start = new_end + (edit.span.start - old_end);
         old_end = edit.span.end;
         new_end = start + edit.new_text.len();
-        if edit.span.start != edit.span.end {
+        if edit.span.start != edit.span.end || duplicated.contains(edit.path) {
             continue;
         }
 
@@ -347,7 +437,12 @@ fn kind(v: &Value) -> u8 {
 }
 
 /// 편집 구간 사이의 원본 조각이 새 텍스트에 그대로 이어지는지 비교한다.
-fn check_outside_bytes(old: &str, sorted: &[Fragment<'_>], new: &str) -> Result<(), VerifyError> {
+fn check_outside_bytes(
+    old: &str,
+    sorted: &[Fragment<'_>],
+    duplicated: &[NodePath],
+    new: &str,
+) -> Result<(), VerifyError> {
     let (old, new) = (old.as_bytes(), new.as_bytes());
     let mut o = 0;
     let mut n = 0;
@@ -365,7 +460,11 @@ fn check_outside_bytes(old: &str, sorted: &[Fragment<'_>], new: &str) -> Result<
     for e in sorted {
         let seg = old.get(o..e.span.start).unwrap_or(&[]);
         segment(seg, n)?;
-        n += seg.len() + e.new_text.len();
+        n += seg.len();
+        if duplicated.contains(e.path) {
+            segment(e.new_text.as_bytes(), n)?;
+        }
+        n += e.new_text.len();
         o = e.span.end;
     }
     let tail = old.get(o..).unwrap_or(&[]);
@@ -426,6 +525,7 @@ mod tests {
                 detached: &[],
                 inserted,
                 removed: &[],
+                duplicated: &[],
             },
             &new_src,
         )
@@ -457,6 +557,7 @@ mod tests {
             detached: &[],
             inserted: std::slice::from_ref(&edits[0].path),
             removed: &[],
+            duplicated: &[],
         };
         let new_src = apply_edits(src, &edits).unwrap();
         assert!(verify_with(&doc, &edits, &allow, &new_src).is_err());
@@ -472,6 +573,7 @@ mod tests {
             detached: &[],
             inserted: std::slice::from_ref(&edits[0].path),
             removed: &[],
+            duplicated: &[],
         };
         let new_src = apply_edits(src, &edits).unwrap();
         verify_with(&doc, &edits, &allow, &new_src).unwrap();
@@ -555,6 +657,7 @@ mod tests {
             detached: &[],
             inserted: std::slice::from_ref(&edit.path),
             removed: &[],
+            duplicated: &[],
         };
         assert!(matches!(
             verify_with(&doc, edits, &allow, &new_src),
@@ -644,6 +747,7 @@ mod tests {
             detached: &[],
             inserted: std::slice::from_ref(&edit.path),
             removed: &[],
+            duplicated: &[],
         };
         assert!(verify_with(&doc, edits, &allow, &new_src).is_err());
     }
@@ -670,6 +774,7 @@ mod tests {
             detached,
             inserted: &[],
             removed: &[],
+            duplicated: &[],
         };
         assert_eq!(
             verify_with(&doc, &edits, &allow, &new_src).unwrap(),
