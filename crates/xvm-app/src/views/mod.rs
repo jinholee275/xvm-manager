@@ -124,6 +124,7 @@ impl MainView {
             cx.subscribe_in(&search, window, Self::on_search_event),
             cx.subscribe_in(&profile_select, window, Self::on_profile_event),
             cx.subscribe_in(&language_select, window, Self::on_language_event),
+            Self::intercept_color_escape(window, cx),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.state.theme == ThemePref::System {
                     apply_theme(this.state.theme, window, cx);
@@ -362,10 +363,9 @@ impl MainView {
         let SelectEvent::Confirm(Some(name)) = event else {
             return;
         };
-        if self.state.dialog.is_none()
-            && self.gate_editors(GateRequest::OpenDialog, window, cx).0 == GateDecision::OpenDialog
-        {
-            self.state.request_profile_switch(name);
+        if self.state.dialog.is_none() {
+            let snapshot = self.commit_before_dialog(window, cx);
+            self.state.request_profile_switch(name, snapshot);
         }
         // 실제 전환은 대화상자에서 확인한 뒤에 한다. 그 전까지 선택은 현재 프로필로 되돌린다.
         if let Some(current) = self.state.session.as_ref().map(|s| s.profile().to_string()) {
@@ -401,6 +401,9 @@ impl MainView {
         let theme = cx.theme();
         let message = self.state.open_error.clone().unwrap_or_default();
         v_flex()
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::on_cancel_dialog))
+            .relative()
             .size_full()
             .gap_3()
             .p_6()
@@ -424,7 +427,15 @@ impl MainView {
                     .text_color(theme.muted_foreground)
                     .child(self.state.cat().ui("nothing_written")),
             )
+            .child(h_flex().child(self.settings_button(cx)))
+            .children(self.render_dialog(cx))
             .into_any_element()
+    }
+
+    fn settings_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("open-settings")
+            .label(self.state.cat().ui("button_settings"))
+            .on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx)))
     }
 
     fn render_top(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -449,11 +460,7 @@ impl MainView {
                     .child(banner),
             );
         }
-        top.child(div().flex_1()).child(
-            Button::new("open-settings")
-                .label(self.state.cat().ui("button_settings"))
-                .on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))),
-        )
+        top.child(div().flex_1()).child(self.settings_button(cx))
     }
 }
 

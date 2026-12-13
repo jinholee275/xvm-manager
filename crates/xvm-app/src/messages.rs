@@ -4,8 +4,10 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError, ValueType};
-use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
-use xvm_store::{SaveError, StoreError};
+use xvm_session::{
+    FileSaveResult, RestoreReport, RestoreState, SaveFailReason, SaveReport, SessionError,
+};
+use xvm_store::{BootFileProblem, SaveError, StoreError, SwitchCheckReason};
 
 use crate::env::EnvError;
 use crate::i18n::Catalog;
@@ -85,7 +87,7 @@ pub fn save_result(cat: &Catalog, file: &str, r: &FileSaveResult) -> String {
             ..
         } => {
             let detail = match reason {
-                SaveFailReason::NotLoaded => cat.fmt("save_not_loaded", file_arg),
+                SaveFailReason::NotLoaded => cat.ui("save_not_loaded").to_string(),
                 SaveFailReason::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
                 SaveFailReason::Io { rel, os } => save_io(cat, rel, os, *original_untouched),
                 SaveFailReason::Store { source } => store_error(cat, source),
@@ -123,12 +125,58 @@ pub fn save_summary(cat: &Catalog, r: &SaveReport) -> String {
             ("failed", &failed.to_string()),
         ],
     );
-    if let Some(e) = &r.backup_error_source {
-        let reason = store_error(cat, e);
-        let detail = cat.fmt("save_backup_failed", &[("detail", &reason)]);
-        s.push_str(&cat.fmt("save_backup_warning", &[("detail", &detail)]));
-    }
+    append_backup_warning(cat, &mut s, r.backup_error_source.as_ref());
     s
+}
+
+fn append_backup_warning(cat: &Catalog, text: &mut String, error: Option<&StoreError>) {
+    if let Some(error) = error {
+        let reason = store_error(cat, error);
+        let detail = cat.fmt("save_backup_failed", &[("detail", &reason)]);
+        text.push_str(&cat.fmt("save_backup_warning", &[("detail", &detail)]));
+    }
+}
+
+pub fn restore_result(cat: &Catalog, report: &RestoreReport) -> String {
+    let ok = report
+        .results
+        .iter()
+        .filter(|(_, result)| matches!(result, FileSaveResult::Saved))
+        .count();
+    let failed = report.results.len() - ok;
+    let mut text = cat.fmt(
+        "restore_result",
+        &[("ok", &ok.to_string()), ("failed", &failed.to_string())],
+    );
+    for (file, result) in &report.results {
+        if !matches!(result, FileSaveResult::Saved) {
+            text.push('\n');
+            text.push_str(&save_result(cat, file, result));
+        }
+    }
+    append_backup_warning(cat, &mut text, report.backup_error_source.as_ref());
+    if report.reloaded.is_err() {
+        text.push('\n');
+        text.push_str(cat.ui("restore_reload_failed"));
+    }
+    text
+}
+
+pub fn restore_save_blocked(cat: &Catalog) -> String {
+    with_untouched(cat, cat.ui("restore_reload_failed"))
+}
+
+pub fn restore_state<'a>(cat: &'a Catalog, state: &RestoreState) -> &'a str {
+    cat.ui(match state {
+        RestoreState::Changed => "restore_state_changed",
+        RestoreState::Same => "restore_state_same",
+        RestoreState::Missing => "restore_state_missing",
+        RestoreState::Corrupt => "restore_state_corrupt",
+        RestoreState::Unsupported => "restore_state_unsupported",
+        RestoreState::OtherRoot => "restore_state_other_root",
+        RestoreState::ProfileBlocked(_) => "restore_state_profile_blocked",
+        RestoreState::Unreadable => "restore_state_unreadable",
+    })
 }
 
 fn store_error(cat: &Catalog, e: &StoreError) -> String {
@@ -158,11 +206,35 @@ fn store_error(cat: &Catalog, e: &StoreError) -> String {
         StoreError::InvalidProfileName(name) => {
             cat.fmt("store_invalid_profile_name", &[("name", name)])
         }
-        StoreError::BadBootFile(detail) => cat.fmt("store_bad_boot_file", &[("detail", detail)]),
+        StoreError::BadBootFile(problem) => {
+            let detail = match problem {
+                BootFileProblem::NotUtf8 => Cow::Borrowed(cat.ui("boot_not_utf8")),
+                BootFileProblem::Lex(source) => {
+                    Cow::Owned(cat.fmt("boot_lex", &[("detail", source)]))
+                }
+                BootFileProblem::Macro(source) => {
+                    Cow::Owned(cat.fmt("boot_macro", &[("detail", source)]))
+                }
+                BootFileProblem::NoString => Cow::Borrowed(cat.ui("boot_no_string")),
+                BootFileProblem::Unclosed => Cow::Borrowed(cat.ui("boot_unclosed")),
+                BootFileProblem::NotProfilePath(path) => {
+                    Cow::Owned(cat.fmt("boot_not_profile_path", &[("detail", path)]))
+                }
+                BootFileProblem::SwitchCheck(reason) => {
+                    let key = match reason {
+                        SwitchCheckReason::WrongProfile => "boot_switch_wrong_profile",
+                        SwitchCheckReason::OutsideChanged => "boot_switch_outside_changed",
+                    };
+                    Cow::Owned(cat.fmt("boot_switch_check", &[("detail", cat.ui(key))]))
+                }
+            };
+            cat.fmt("store_bad_boot_file", &[("detail", &detail)])
+        }
         StoreError::BackupInsideRoot(path) => cat.fmt(
             "store_backup_inside_root",
             &[("path", &path.to_string_lossy())],
         ),
+        StoreError::BackupCorrupt(path) => cat.fmt("store_backup_corrupt", &[("path", path)]),
         StoreError::Save(save) => match save.as_ref() {
             SaveError::Conflict { rel } => cat.fmt("store_save_conflict", &[("rel", rel)]),
             SaveError::Locked { rel } => cat.fmt("save_locked", &[("rel", rel)]),
@@ -238,6 +310,10 @@ pub fn env_error(cat: &Catalog, e: &EnvError) -> String {
         EnvError::BadRoot { path, value } => cat.fmt(
             "env_bad_root",
             &[("path", &path.to_string_lossy()), ("value", value)],
+        ),
+        EnvError::BaseInsideRoot { base, .. } => with_untouched(
+            cat,
+            &cat.fmt("env_base_inside_root", &[("base", &base.to_string_lossy())]),
         ),
         EnvError::MissingRoot(path) => {
             cat.fmt("env_missing_root", &[("path", &path.to_string_lossy())])

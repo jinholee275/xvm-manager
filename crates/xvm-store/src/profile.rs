@@ -4,7 +4,10 @@ use std::fs;
 
 use xc_core::lexer::{TokenKind, lex, parse_macro};
 
-use crate::{BackupStore, StoreError, XvmRoot, read_with_fingerprint, save_file};
+use crate::{
+    BackupStore, BootFileProblem, StoreError, SwitchCheckReason, XvmRoot, read_with_fingerprint,
+    save_file,
+};
 
 const BOOT_FILE: &str = "xvm.xc";
 const PROFILE_FILE: &str = "@xvm.xc";
@@ -38,7 +41,8 @@ pub fn list_profiles(root: &XvmRoot) -> Result<Vec<ProfileInfo>, StoreError> {
 
 /// 활성 매크로의 첫 문자열 리터럴 바이트 구간(따옴표 포함)과 해석된 경로.
 fn active_path(src: &str) -> Result<(std::ops::Range<usize>, String), StoreError> {
-    let tokens = lex(src).map_err(|e| StoreError::BadBootFile(e.to_string()))?;
+    let tokens =
+        lex(src).map_err(|e| StoreError::BadBootFile(BootFileProblem::Lex(e.to_string())))?;
     let macros: Vec<_> = tokens
         .iter()
         .filter(|t| t.kind == TokenKind::Macro)
@@ -47,19 +51,20 @@ fn active_path(src: &str) -> Result<(std::ops::Range<usize>, String), StoreError
         return Err(StoreError::ActiveMacroCount(macros.len()));
     };
     let text = &src[tok.span.start..tok.span.end];
-    let parsed = parse_macro(text).map_err(|e| StoreError::BadBootFile(e.to_string()))?;
+    let parsed = parse_macro(text)
+        .map_err(|e| StoreError::BadBootFile(BootFileProblem::Macro(e.to_string())))?;
     let path = parsed.file.unwrap_or(parsed.path);
     // 첫 문자열 리터럴의 구간을 직접 찾는다(`\"` 이스케이프 존중).
     let bytes = text.as_bytes();
     let open = text
         .find('"')
-        .ok_or_else(|| StoreError::BadBootFile("매크로에 문자열이 없습니다".into()))?;
+        .ok_or(StoreError::BadBootFile(BootFileProblem::NoString))?;
     let mut i = open + 1;
     while i < bytes.len() && bytes[i] != b'"' {
         i += if bytes[i] == b'\\' { 2 } else { 1 };
     }
     if i >= bytes.len() {
-        return Err(StoreError::BadBootFile("문자열이 닫히지 않았습니다".into()));
+        return Err(StoreError::BadBootFile(BootFileProblem::Unclosed));
     }
     let base = tok.span.start;
     Ok((base + open..base + i + 1, path))
@@ -69,7 +74,7 @@ fn profile_of(path: &str) -> Result<String, StoreError> {
     path.strip_suffix("/@xvm.xc")
         .filter(|n| !n.is_empty() && !n.contains(['/', '\\']))
         .map(str::to_string)
-        .ok_or_else(|| StoreError::BadBootFile(format!("프로필 경로가 아닙니다: {path}")))
+        .ok_or_else(|| StoreError::BadBootFile(BootFileProblem::NotProfilePath(path.to_string())))
 }
 
 /// 주석이 아닌 `Macro` 토큰이 정확히 1개이고 경로가 `<name>/@xvm.xc`이면 `name`을 돌려준다.
@@ -93,11 +98,9 @@ pub fn plan_switch(xvm_xc_src: &str, target: &str) -> Result<String, StoreError>
 /// `plan_switch` 결과를 쓰기 전에 다시 확인한다. 새 텍스트의 활성 프로필이 `target`이고,
 /// 경로 리터럴 앞뒤 바이트가 원본과 같아야 한다. 아니면 `BadBootFile`.
 fn check_switch(src: &str, new_src: &str, target: &str) -> Result<(), StoreError> {
-    let bad = |why: &str| {
-        StoreError::BadBootFile(format!("프로필 전환 결과를 확인하지 못했습니다: {why}"))
-    };
+    let bad = |why| StoreError::BadBootFile(BootFileProblem::SwitchCheck(why));
     if active_profile(new_src)? != target {
-        return Err(bad("활성 프로필이 목표와 다릅니다"));
+        return Err(bad(SwitchCheckReason::WrongProfile));
     }
     let (range, _) = active_path(src)?;
     let (prefix, suffix) = (&src[..range.start], &src[range.end..]);
@@ -106,7 +109,7 @@ fn check_switch(src: &str, new_src: &str, target: &str) -> Result<(), StoreError
         || !new_src.starts_with(prefix)
         || !new_src.ends_with(suffix)
     {
-        return Err(bad("경로 문자열 밖의 내용이 바뀌었습니다"));
+        return Err(bad(SwitchCheckReason::OutsideChanged));
     }
     Ok(())
 }
@@ -130,7 +133,7 @@ pub fn switch_profile(
     }
     let (bytes, fp) = read_with_fingerprint(root, BOOT_FILE)?;
     let src =
-        String::from_utf8(bytes).map_err(|_| StoreError::BadBootFile("UTF-8이 아닙니다".into()))?;
+        String::from_utf8(bytes).map_err(|_| StoreError::BadBootFile(BootFileProblem::NotUtf8))?;
     if active_profile(&src)? == target {
         return Ok(());
     }
@@ -165,19 +168,25 @@ mod tests {
         // 활성 프로필이 목표와 다르다.
         assert!(matches!(
             check_switch(SRC, &out, "other"),
-            Err(StoreError::BadBootFile(_))
+            Err(StoreError::BadBootFile(BootFileProblem::SwitchCheck(
+                SwitchCheckReason::WrongProfile
+            )))
         ));
         // 경로 리터럴 앞 바이트가 바뀌었다.
         let prefix = out.replacen("// c", "// x", 1);
         assert!(matches!(
             check_switch(SRC, &prefix, "alt"),
-            Err(StoreError::BadBootFile(_))
+            Err(StoreError::BadBootFile(BootFileProblem::SwitchCheck(
+                SwitchCheckReason::OutsideChanged
+            )))
         ));
         // 경로 리터럴 뒤 바이트가 바뀌었다.
         let suffix = out.replacen("\".\"", "\"..\"", 1);
         assert!(matches!(
             check_switch(SRC, &suffix, "alt"),
-            Err(StoreError::BadBootFile(_))
+            Err(StoreError::BadBootFile(BootFileProblem::SwitchCheck(
+                SwitchCheckReason::OutsideChanged
+            )))
         ));
     }
 }

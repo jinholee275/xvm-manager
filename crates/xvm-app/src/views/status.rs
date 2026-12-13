@@ -69,4 +69,15 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
                     this.after_change(window, cx);
                 })),
         )
+        .child(
+            Button::new("restore-backup")
+                .label(cat.ui("button_restore"))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.state.dialog.is_none() {
+                        let snapshot = this.commit_before_dialog(window, cx);
+                        this.state.open_restore(snapshot);
+                    }
+                    this.after_change(window, cx);
+                })),
+        )
 }

@@ -42,4 +42,5 @@ World of Tanks XVM 모드 설정(`.xc`)을 GUI로 편집하는 Windows 데스크
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
 ```

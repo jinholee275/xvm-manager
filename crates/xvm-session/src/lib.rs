@@ -5,9 +5,11 @@
 //! span 재조정이 필요 없다.
 
 mod error;
+mod restore;
 mod save;
 mod session;
 
 pub use error::SessionError;
+pub use restore::{RestoreCandidate, RestoreReport, RestoreState};
 pub use save::{FileSaveResult, SaveFailReason, SaveReport};
 pub use session::{FileDiff, LoadedFile, Session, ValueChange};

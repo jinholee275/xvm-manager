@@ -112,7 +112,7 @@
   ```
 - `begin(root)`는 `begin_with_kind(root, BackupKind::Save)`와 같다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(TempDir 루트와 TempDir 백업 폴더만 쓴다)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(TempDir 루트와 TempDir 백업 폴더만 쓴다)
   - `list_orders_newest_first_initial_last`: `ensure_initial_snapshot`을 한 뒤 저장 세션 두 개를 `finish`한다. 이름이 `[두번째, 첫번째, "initial"]` 순서이고, kind가 `Save, Save, Initial`이다.
   - `list_marks_broken_manifest_without_failing`: 타임스탬프 폴더 하나의 `manifest.json`을 `"{"`로 덮는다. `list()`는 `Ok`이고, 그 항목만 `error.is_some()`이며 `entries`가 비어 있다.
   - `list_reads_restore_kind_and_source`: `begin_with_kind(.., Restore { source: "20261213-010203-000".into() })`로 기록하고 `finish`한다. 목록의 kind가 같다.
@@ -121,13 +121,13 @@
   - `read_entry_rejects_hash_mismatch`: 백업 파일을 바꾸면 `Err(StoreError::BackupCorrupt(_))`다.
   - `read_entry_rejects_escape`: `"../x.xc"`는 `Err(StoreError::OutsideRoot(_))`다.
   - `list_on_missing_dir_is_empty`
-- [ ] **Step 2:** `cargo test -p xvm-store --test backup_list`가 컴파일 오류로 실패하는지 확인한다.
-- [ ] **Step 3:** 위 시그니처를 구현한다.
+- [x] **Step 2:** `cargo test -p xvm-store --test backup_list`가 컴파일 오류로 실패하는지 확인한다.
+- [x] **Step 3:** 위 시그니처를 구현한다.
   - manifest 읽기는 `serde_json`과 `#[derive(Deserialize)]`이고, `kind`와 `source`는 `Option`이다.
   - 정렬은 폴더 이름의 내림차순이다. 이름이 UTC 타임스탬프라 시간순과 같다.
   - `is_timestamp_dir`이 아닌 폴더는 건너뛴다(`initial.tmp` 등).
-- [ ] **Step 4:** `cargo test -p xvm-store`가 모두 통과한다.
-- [ ] **Step 5:** 커밋한다. `feat(xvm-store): 백업 목록 읽기와 복원 백업 종류`
+- [x] **Step 4:** `cargo test -p xvm-store`가 모두 통과한다.
+- [x] **Step 5:** 커밋한다. `feat(xvm-store): 백업 목록 읽기와 복원 백업 종류`
 
 ### Task 2: 복원 후보와 복원 실행(`xvm-session`)
 
@@ -181,7 +181,7 @@
 - `xvm.xc` 판단은 `xvm_store::active_profile(백업 텍스트)`로 하고, 그 이름이 `list_profiles(root)`에 있어야 한다.
 - 복원 뒤 `reload_discarding`은 디스크의 `xvm.xc`를 따르므로, 프로필이 바뀌면 새 프로필로 열린다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(TempDir에 fixture 루트를 복사하고, 백업 폴더도 TempDir에 둔다)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(TempDir에 fixture 루트를 복사하고, 백업 폴더도 TempDir에 둔다)
   - `candidates_mark_changed_and_same`: 값을 하나 바꿔 저장한다. 최신 백업 후보에서 그 파일이 `Changed`다. `initial` 후보에서 바꾸지 않은 파일은 `Same`이다.
   - `restore_writes_backup_bytes_and_reloads`: 복원 뒤 디스크 바이트가 백업 바이트와 같다. 세션 값도 이전 값이다.
   - `restore_creates_restore_kind_backup_with_pre_restore_bytes`: 복원으로 새 백업이 하나 생긴다. kind는 `Restore { source }`이고, 그 백업의 바이트는 복원 직전 내용이다.
@@ -191,10 +191,10 @@
   - `restore_other_root_is_not_selectable`: manifest root를 다른 경로로 바꾼 백업은 모두 `OtherRoot`다.
   - `restore_xvm_xc_switches_profile`: 루트에 프로필 `alt`를 둔다. `switch_profile("alt")`로 만든 백업의 `xvm.xc` 후보는 `profile_change == Some("default")`다. 복원 뒤 `session.profile() == "default"`다.
   - `restore_xvm_xc_to_missing_profile_is_blocked`: 백업 `xvm.xc`가 가리키는 프로필 폴더를 지운다. `ProfileBlocked(_)`다.
-- [ ] **Step 2:** `cargo test -p xvm-session --test restoring`이 실패하는지 확인한다.
-- [ ] **Step 3:** `restore.rs`를 구현한다.
-- [ ] **Step 4:** `cargo test -p xvm-session`이 모두 통과한다.
-- [ ] **Step 5:** 커밋한다. `feat(xvm-session): 백업 복원 후보와 복원`
+- [x] **Step 2:** `cargo test -p xvm-session --test restoring`이 실패하는지 확인한다.
+- [x] **Step 3:** `restore.rs`를 구현한다.
+- [x] **Step 4:** `cargo test -p xvm-session`이 모두 통과한다.
+- [x] **Step 5:** 커밋한다. `feat(xvm-session): 백업 복원 후보와 복원`
 
 ### Task 3: 시작·오류·코어 다듬기(다듬기 1, 4, 7, 8, 10)
 
@@ -242,7 +242,7 @@
   - `boot_not_utf8`, `boot_lex`, `boot_macro`, `boot_no_string`, `boot_unclosed`, `boot_not_profile_path`, `boot_switch_check`. 원문 상세는 `{detail}`로 받는다.
 - 다듬기 8: `save_not_loaded`의 5개 언어 문구에서 `{file}`을 뺀다. 파일 이름은 앞머리에만 남긴다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
   - `base_inside_root_is_rejected`: `root=T/xvm`, `base=T/xvm/sub`(없는 경로)면 `Err(BaseInsideRoot)`다.
   - `base_equal_root_is_rejected`
   - `base_outside_root_is_ok`: `base=T/home`이면 `Ok`다.
@@ -252,10 +252,10 @@
   - `prefs_not_written_when_base_inside_root`: `failed(BaseInsideRoot..)` 상태에서 `set_language(En)` 뒤 config 파일이 생기지 않고, 토스트가 있다.
   - `pending_input_committed_before_profile_switch`: 보류 입력이 있는 스냅샷으로 전환을 요청하면, 값이 먼저 기록되어 `pending_count()==1`이다. 전환 대화상자 대신 Dirty 알림이 뜬다.
   - `pending_input_committed_before_reload`
-- [ ] **Step 2:** 테스트가 실패하는지 확인한다.
-- [ ] **Step 3:** 구현한다. `root_backup.rs`는 `cargo fmt`만 한다. AGENTS.md 확인 명령에 `cargo fmt --all -- --check`를 더한다.
-- [ ] **Step 4:** 세 확인 명령이 모두 통과한다.
-- [ ] **Step 5:** 커밋한다. `fix: 시작 위치 검사·xvm.xc 오류 다국어화·보류 입력 확정`
+- [x] **Step 2:** 테스트가 실패하는지 확인한다.
+- [x] **Step 3:** 구현한다. `root_backup.rs`는 `cargo fmt`만 한다. AGENTS.md 확인 명령에 `cargo fmt --all -- --check`를 더한다.
+- [x] **Step 4:** 세 확인 명령이 모두 통과한다.
+- [x] **Step 5:** 커밋한다. `fix: 시작 위치 검사·xvm.xc 오류 다국어화·보류 입력 확정`
 
 ### Task 4: 화면 다듬기(다듬기 2, 3, 5, 6, 9, 11)
 
@@ -278,20 +278,20 @@
 - 다듬기 6: 오류 화면(`open_error`)에 [설정] 버튼을 둔다. 같은 `Dialog::Settings`를 연다.
 - 다듬기 11: 상속 행 description 조회는 `session.files()`에서 이름→`LoadedFile` 맵을 `Builder` 생성 때 한 번 만들어 쓴다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
   - `multiline_first_line_skips_quote_only_line`: `"\"\r\n  first\r\n  second\""` → `"first…"`
   - `multiline_first_line_single`: `"\"a\nb\""` → `"a…"`, `"\"only\""` → `"only"`
   - `same_color_ignores_prefix_and_case`: `("#ff00AA", "0xFF00aa")`면 true이고, `("#ff00aa", "#ff00ab")`면 false다.
   - `color_same_value_case_change_records_nothing`: commit_rules 수준에서 `pending_count`가 0으로 남는다.
   - `inherited_preview_uses_pending_source_value`: 원본 위치를 편집하면 상속 행 preview가 새 값이다.
   - `macro_preview_uses_pending_value`
-- [ ] **Step 2:** 실패를 확인한다.
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** 확인 명령을 돌린다. 샌드박스(`XVM_MANAGER_HOME=target/xvm-home-t4`)로 띄워 다음 스크린샷을 남기고 앱을 종료한다.
+- [x] **Step 2:** 실패를 확인한다.
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** 확인 명령을 돌린다. 샌드박스(`XVM_MANAGER_HOME=target/xvm-home-t4`)로 띄워 다음 스크린샷을 남기고 앱을 종료한다.
   - 색상 Esc 전후
   - 오류 화면의 [설정]: `XVM_MANAGER_HOME`을 일부러 깨진 config로 만든 scratch 폴더에서 띄운다.
   - 파일 이름: `target/task-4-*.png`
-- [ ] **Step 5:** 커밋한다. `fix(xvm-app): 색상 선택기·미리보기·여러 줄 표시 다듬기`
+- [x] **Step 5:** 커밋한다. `fix(xvm-app): 색상 선택기·미리보기·여러 줄 표시 다듬기`
 
 ### Task 5: 고를 값 드롭다운
 
@@ -329,7 +329,7 @@
   - 그 밖에 default fixture 주석에 문자열 값 목록이 적힌 항목을 `[[file]]` 패턴으로 넣는다.
   - 넣는 항목마다 근거 주석(fixture 파일과 줄)을 toml 주석으로 남긴다.
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
   - `align_and_valign_have_choices`
   - `file_pattern_beats_key_rule`: 같은 행에 둘 다 맞으면 파일 패턴이 이긴다.
   - `every_choice_pattern_hits_string_row_in_fixture`: 모든 `[[file]]` 패턴과 `[keys]`가 default fixture의 문자열 값 Editable 행에 하나 이상 맞는다.
@@ -337,10 +337,10 @@
   - `choice_items_keep_unknown_current_value_first`: `values=[left,center,right]`, `current="middle"`이면 `[middle(unknown), left, center, right]`다.
   - `choice_items_known_value_not_duplicated`
   - `macro_value_has_no_choices`
-- [ ] **Step 2:** 실패를 확인한다.
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t5`)에서 `align` 드롭다운이 열린 화면을 `target/task-5-*.png`로 라이트와 다크 각각 남기고 앱을 종료한다.
-- [ ] **Step 5:** 커밋한다. `feat(xvm-app): 고를 값 드롭다운`
+- [x] **Step 2:** 실패를 확인한다.
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t5`)에서 `align` 드롭다운이 열린 화면을 `target/task-5-*.png`로 라이트와 다크 각각 남기고 앱을 종료한다.
+- [x] **Step 5:** 커밋한다. `feat(xvm-app): 고를 값 드롭다운`
 
 ### Task 6: 백업 복원 대화상자
 
@@ -383,7 +383,7 @@
   - 상태 7개: `restore_state_changed`, `restore_state_same`, `restore_state_missing`, `restore_state_corrupt`, `restore_state_unsupported`, `restore_state_other_root`, `restore_state_profile_blocked`
   - `restore_profile_notice`, `restore_confirm_button`(`{n}`), `restore_result`(`{ok}`, `{failed}`), `restore_more_lines`(`{n}`), `restore_backup_unreadable`
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(TempDir 샌드박스 AppState)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(TempDir 샌드박스 AppState)
   - `open_restore_refused_while_dirty`: pending이 있으면 대화상자가 열리지 않고 토스트가 뜬다.
   - `select_backup_checks_only_selectable`
   - `toggle_ignores_unselectable`
@@ -392,19 +392,19 @@
   - `restore_profile_notice_when_xvm_xc_changes_profile`
   - `backup_label_marks_restore_and_initial`
   - `preview_lines_truncate_with_more_notice`
-- [ ] **Step 2:** 실패를 확인한다.
-- [ ] **Step 3:** 구현한다. 대화상자는 6.1절 스케치를 따르고, 두 칸이다. 왼쪽 목록은 스크롤된다. 다크 테마 카드 배경은 v1.1 설정 대화상자와 같은 토큰을 쓴다.
-- [ ] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t6`)에서 값을 바꿔 두 번 저장한 뒤 복원 대화상자를 연다. 아래 화면을 `target/task-6-*.png`로 남기고, 복원을 실행한 뒤 앱을 종료한다.
+- [x] **Step 2:** 실패를 확인한다.
+- [x] **Step 3:** 구현한다. 대화상자는 6.1절 스케치를 따르고, 두 칸이다. 왼쪽 목록은 스크롤된다. 다크 테마 카드 배경은 v1.1 설정 대화상자와 같은 토큰을 쓴다.
+- [x] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t6`)에서 값을 바꿔 두 번 저장한 뒤 복원 대화상자를 연다. 아래 화면을 `target/task-6-*.png`로 남기고, 복원을 실행한 뒤 앱을 종료한다.
   - 목록, 파일 상태, 미리보기, 프로필 변경 안내
   - 라이트·한국어, 다크·영어
-- [ ] **Step 5:** 커밋한다. `feat(xvm-app): 백업 복원 대화상자`
+- [x] **Step 5:** 커밋한다. `feat(xvm-app): 백업 복원 대화상자`
 
 ### Task 7: 수동 체크리스트와 문서
 
 **Files:**
 - Modify: `docs/manual-checklist.md`, `README.md`, 이 계획서
 
-- [ ] **Step 1:** `docs/manual-checklist.md` 끝에 "## v1.2" 절을 더한다. 항목마다 `- [ ]`를 쓰고, 첫머리에는 샌드박스 안내를 둔다. 적어도 다음을 넣는다.
+- [x] **Step 1:** `docs/manual-checklist.md` 끝에 "## v1.2" 절을 더한다. 항목마다 `- [ ]`를 쓰고, 첫머리에는 샌드박스 안내를 둔다. 적어도 다음을 넣는다.
   - [백업 복원]으로 저장 기록을 고르면 바뀐 파일만 체크되어 있다.
   - 미리보기에 바뀔 줄이 보인다.
   - 복원한 뒤 값이 돌아오고, 목록 맨 위에 "복원 전" 기록이 생긴다.
@@ -420,6 +420,27 @@
     - scratch 폴더 `S`에 `xvm.xc` 사본을 둔다.
     - `XVM_MANAGER_HOME=S\home`으로 하고, `S\home\config.toml`에 `root = 'S'`를 적는다.
     - 띄운 뒤 `S\home\logs`가 생기지 않았는지도 확인한다.
-- [ ] **Step 2:** README에 [백업 복원]과 드롭다운, `choices.toml` 기여 방법을 더한다.
-- [ ] **Step 3:** **사람 확인.** 사용자가 v1.2 절을 수행하고 결과를 표시한다.
-- [ ] **Step 4:** 커밋한다. `docs: v1.2 수동 체크리스트와 사용 안내`
+- [x] **Step 2:** README에 [백업 복원]과 드롭다운, `choices.toml` 기여 방법을 더한다.
+- [x] **Step 3:** **사람 확인.** 사용자가 v1.2 절을 수행하고 결과를 표시한다.
+- [x] **Step 4:** 커밋한다. `docs: v1.2 수동 체크리스트와 사용 안내`
+
+## 진행 결과와 v1.3 후보
+
+- 2026-12-13 사용자가 수동 체크리스트 v1.2 절 19개 항목을 모두 통과로 확인했다.
+  - 최종 리뷰 판정은 "수정 후 머지"였다. 권고된 수정은 `abaa160`에 반영했다.
+  - 테스트 381개가 통과하고 clippy 경고와 fmt 차이는 없다.
+- 실행 중 조정자가 내린 판단
+  - 복원 후보에 `RestoreState::Unreadable`(지금 파일을 읽을 수 없음)을 덧붙였다.
+  - 고를 수 없는 pick은 결과에 `Failed(untouched)`로 남긴다.
+  - 복원 뒤 다시 불러오기에 실패하면 앱을 다시 시작할 때까지 저장, 전환, 복원을 막는다.
+  - `BadBootFile`의 상세를 `BootFileProblem`과 `SwitchCheckReason`으로 구조화했다. Display는 그대로다.
+  - 설정 파일을 읽지 못하면 로그 초기화도 건너뛴다.
+  - 마지막 수정은 Codex가 새 hook 확인 화면에서 멈춰 Claude 워커가 맡았다.
+- v1.3 후보(이번 범위 밖, 리뷰에서 미룬 것)
+  - 고를 수 없는 pick의 실패 문구가 `NotLoaded`("해석하지 못한 파일…")로 나온다.
+  - 드롭다운의 deferred 선택이 대화상자에 막혔을 때 표시와 확정 값이 잠깐 어긋난다.
+  - `commit_before_dialog`가 Choice 편집기의 deferred를 확정하지 않는다.
+  - 오류 화면에서 언어를 바꿔도 본문 오류 문구는 처음 언어로 남는다.
+  - "저장해도 바이트가 바뀌지 않는다"(Review Focus 2)를 자동 테스트로 고정한다.
+  - 공통 `align`에 Flash `justify` 값을 허용할지 검토한다.
+  - 원래 v1.3 범위: 여러 줄 문자열 편집, 매크로를 고정값으로 바꾸기

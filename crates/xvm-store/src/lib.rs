@@ -6,8 +6,8 @@ mod profile;
 mod root;
 mod save;
 
-pub use backup::{BackupSession, BackupStore};
-pub use error::StoreError;
+pub use backup::{BackupEntry, BackupInfo, BackupKind, BackupSession, BackupStore};
+pub use error::{BootFileProblem, StoreError, SwitchCheckReason};
 pub use profile::{ProfileInfo, active_profile, list_profiles, plan_switch, switch_profile};
 pub use root::XvmRoot;
 pub use save::{Fingerprint, SaveError, read_with_fingerprint, save_file};

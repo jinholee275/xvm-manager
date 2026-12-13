@@ -3,8 +3,8 @@
 use xc_core::{Location, NodePath};
 use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::row_text::{
-    NULL_TEXT, color_rgb, display_value, inherited_text, macro_text, ref_source_text, rgb_hex,
-    row_label, usages_text,
+    NULL_TEXT, color_rgb, display_value, inherited_text, macro_text, multiline_first_line,
+    ref_source_text, rgb_hex, row_label, same_color, usages_text,
 };
 
 #[test]
@@ -68,4 +68,31 @@ fn single_line_check() {
     assert!(!is_single_line("a\nb"));
     assert!(!is_single_line("a\tb"));
     assert!(!is_single_line("a\rb"));
+}
+
+#[test]
+fn multiline_first_line_skips_quote_only_line() {
+    assert_eq!(
+        multiline_first_line("\"\r\n  first\r\n  second\""),
+        "first…"
+    );
+}
+
+#[test]
+fn multiline_first_line_single() {
+    assert_eq!(multiline_first_line("\"a\nb\""), "a…");
+    assert_eq!(multiline_first_line("\"only\""), "only");
+}
+
+#[test]
+fn multiline_first_line_ellipsis_only_with_more_text() {
+    assert_eq!(multiline_first_line("\"a\n\""), "a");
+    assert_eq!(multiline_first_line("\"a\r\n  \r\n\""), "a");
+    assert_eq!(multiline_first_line("\"a\nb\""), "a…");
+}
+
+#[test]
+fn same_color_ignores_prefix_and_case() {
+    assert!(same_color("#ff00AA", "0xFF00aa"));
+    assert!(!same_color("#ff00aa", "#ff00ab"));
 }

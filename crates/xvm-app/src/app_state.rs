@@ -4,20 +4,22 @@
 //! 확인했을 때 무엇을 할지(저장, 다시 불러오기, 프로필 전환, 닫기)도 여기서 정한다.
 //! XVM 파일은 세션이 쓰고, 앱 설정 파일은 `prefs`가 저장한다.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use chrono::{Local, NaiveDateTime};
+use similar::{ChangeTag, TextDiff};
 use xc_core::{Location, NewValue, NodePath, ValueType};
-use xvm_session::{Session, SessionError};
-use xvm_store::{BackupStore, XvmRoot, list_profiles};
+use xvm_session::{RestoreCandidate, Session, SessionError};
+use xvm_store::{BackupInfo, BackupKind, BackupStore, XvmRoot, list_profiles};
 
 use crate::describe::Descriptions;
-use crate::env::{AppConfig, AppPaths, EnvError, RunMode, resolve_root};
+use crate::env::{AppConfig, AppPaths, EnvError, RunMode, check_base_outside_root, resolve_root};
 use crate::i18n::{Catalog, Lang, detect_system_lang};
 use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
 use crate::prefs::{ThemePref, save_prefs};
-use crate::row_text::display_value;
+use crate::row_text::{display_value, same_color};
 use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help};
 
 /// 창 제목의 앱 이름.
@@ -31,11 +33,35 @@ const PARSE_FAILED_MARK: &str = "⚠";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
     DiffPreview,
+    Restore,
     SaveResult(String),
     Conflict,
     SwitchProfile(String),
     CloseConfirm,
     Settings,
+}
+
+#[derive(Default)]
+pub struct RestoreView {
+    pub backups: Vec<BackupInfo>,
+    pub selected: Option<usize>,
+    pub candidates: Vec<RestoreCandidate>,
+    pub checked: BTreeSet<String>,
+    pub focused: Option<String>,
+    preview_lines: Vec<String>,
+    preview_remaining: usize,
+}
+
+impl RestoreView {
+    fn focus_file(&mut self, rel: &str) {
+        if self.focused.as_deref() == Some(rel) {
+            return;
+        }
+        if let Some(file) = self.candidates.iter().find(|file| file.rel == rel) {
+            (self.preview_lines, self.preview_remaining) = restore_diff(file);
+            self.focused = Some(rel.to_string());
+        }
+    }
 }
 
 /// 창 닫기 요청에 대한 결정.
@@ -185,6 +211,7 @@ pub struct AppState {
     pub mode: RunMode,
     pub paths: AppPaths,
     pub config_path: PathBuf,
+    prefs_writable: bool,
     pub lang: Lang,
     language_is_explicit: bool,
     pub theme: ThemePref,
@@ -200,6 +227,8 @@ pub struct AppState {
     /// 다음 화면 갱신 때 한 번 보여 줄 알림.
     pub toast: Option<String>,
     pub dialog: Option<Dialog>,
+    pub restore: Option<RestoreView>,
+    restore_reload_failed: bool,
     /// 다음 화면 갱신 때 트리가 이 경로의 행으로 스크롤한다(`go_to`가 요청).
     pub scroll_to: Option<NodePath>,
     /// 편집기 입력 오류(파일, 경로별). 다음 편집까지 입력창 아래에 보인다.
@@ -218,9 +247,23 @@ pub struct AppState {
 
 impl AppState {
     /// 설정을 읽고 루트를 정해 세션을 연다. 실패하면 `open_error`에 메시지를 담는다.
-    /// 로그 초기화는 호출하는 쪽(`main`)이 먼저 한다.
     pub fn open(paths: AppPaths, args: &[String], debug_build: bool) -> AppState {
         let config = AppConfig::load(&paths.config_file);
+        if let Ok(config) = &config
+            && let Err(error) = check_base_outside_root(&paths.base, &config.root)
+        {
+            return AppState::failed(&error, paths, expected_mode(args, debug_build));
+        }
+        Self::open_with_config(paths, config, args, debug_build)
+    }
+
+    /// 위치 검사를 마친 뒤, 검사에 사용한 설정으로 세션을 연다.
+    pub fn open_with_config(
+        paths: AppPaths,
+        config: Result<AppConfig, EnvError>,
+        args: &[String],
+        debug_build: bool,
+    ) -> AppState {
         let lang = config
             .as_ref()
             .ok()
@@ -238,7 +281,11 @@ impl AppState {
                 app.root = Some(root);
                 app.session = Some(session);
             }
-            Err(OpenError::Env(e)) => app.open_error = Some(messages::env_error(app.cat(), &e)),
+            Err(OpenError::Env(e)) => {
+                app.prefs_writable =
+                    !matches!(e, EnvError::BadConfig { .. } | EnvError::BadRoot { .. });
+                app.open_error = Some(messages::env_error(app.cat(), &e));
+            }
             Err(OpenError::Session(e)) => {
                 app.open_error = Some(messages::session_error(app.cat(), &e))
             }
@@ -253,6 +300,14 @@ impl AppState {
     pub fn failed(error: &EnvError, paths: AppPaths, mode: RunMode) -> AppState {
         let lang = detect_system_lang(sys_locale::get_locale().as_deref());
         let mut app = AppState::empty(paths, mode, lang);
+        app.prefs_writable = !matches!(
+            error,
+            EnvError::BaseInsideRoot { .. }
+                | EnvError::BadConfig { .. }
+                | EnvError::BadRoot { .. }
+                | EnvError::NoAppData
+                | EnvError::Io { .. }
+        );
         app.open_error = Some(messages::env_error(app.cat(), error));
         app
     }
@@ -263,6 +318,7 @@ impl AppState {
             open_error: None,
             mode,
             config_path: paths.config_file.clone(),
+            prefs_writable: true,
             paths,
             lang,
             language_is_explicit: false,
@@ -275,6 +331,8 @@ impl AppState {
             game_running: false,
             toast: None,
             dialog: None,
+            restore: None,
+            restore_reload_failed: false,
             scroll_to: None,
             input_errors: HashMap::new(),
             last_save_text: None,
@@ -309,6 +367,14 @@ impl AppState {
     }
 
     fn persist_preferences(&mut self) {
+        if !self.prefs_writable {
+            let cat = self.cat();
+            self.toast = Some(cat.fmt(
+                "prefs_save_failed",
+                &[("detail", cat.ui("prefs_write_disabled"))],
+            ));
+            return;
+        }
         let language = self.language_is_explicit.then_some(self.lang);
         if let Err(error) = save_prefs(&self.config_path, self.theme, language) {
             self.toast = Some(messages::prefs_save_failed(self.cat(), &error));
@@ -539,7 +605,9 @@ impl AppState {
         input: &str,
     ) -> CommitOutcome {
         let key = (file.to_string(), path.clone());
-        if self.current_display(file, path).as_deref() == Some(input) {
+        if self.current_display(file, path).is_some_and(|display| {
+            display == input || (ty == ValueType::Color && same_color(&display, input))
+        }) {
             self.input_errors.remove(&key);
             return CommitOutcome::Unchanged;
         }
@@ -603,11 +671,20 @@ impl AppState {
     }
 
     /// 다른 프로필로 바꾸려는 요청. 변경이 남아 있으면 바꿀 수 없다는 알림만 띄운다.
-    pub fn request_profile_switch(&mut self, name: &str) {
+    pub fn request_profile_switch(&mut self, name: &str, snapshot: EditorSnapshot) {
+        if self.dialog.is_some()
+            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
+        {
+            return;
+        }
+        if self.restore_reload_failed {
+            self.toast = Some(self.cat().ui("restore_reload_failed").into());
+            return;
+        }
         let Some(session) = &self.session else {
             return;
         };
-        if session.profile() == name || self.dialog.is_some() {
+        if session.profile() == name {
             return;
         }
         if session.pending_count() > 0 {
@@ -655,6 +732,11 @@ impl AppState {
         }
         if self.pending_count() == 0 {
             self.toast = Some(self.cat().ui("no_changes").to_string());
+            return;
+        }
+        if self.restore_reload_failed {
+            self.last_save_text = Some(messages::restore_save_blocked(self.cat()));
+            self.dialog = Some(Dialog::Conflict);
             return;
         }
         self.dialog = Some(Dialog::DiffPreview);
@@ -709,21 +791,38 @@ impl AppState {
     /// 충돌 대화상자에서 [다시 불러오기(편집 버림)]를 눌렀을 때. 편집을 모두 버리고
     /// 디스크에서 다시 읽는다. 읽지 못하면 세션은 그대로이고 알림을 띄운다.
     /// 충돌 대화상자가 열려 있지 않으면 아무것도 하지 않는다.
-    pub fn reload_after_conflict(&mut self) {
+    pub fn reload_after_conflict(&mut self, snapshot: EditorSnapshot) {
         if self.dialog != Some(Dialog::Conflict) {
             return;
+        }
+        match self.gate_request(GateRequest::OpenDialog, snapshot) {
+            // 조합 중이면 gate_request가 이미 알림을 띄웠다.
+            GateDecision::RefuseComposing => return,
+            GateDecision::OpenDialog if !snapshot.uncommitted => {}
+            // 형식이 틀린 입력이나 아직 반영하지 않은 입력이 있으면 반응 없이 끝나지 않도록 알린다.
+            _ => {
+                self.toast = Some(self.cat().ui("finish_input_first").to_string());
+                return;
+            }
         }
         self.dialog = None;
         let Some(session) = self.session.as_mut() else {
             return;
         };
         match session.reload_discarding() {
-            Ok(()) => self.reset_view(),
+            Ok(()) => {
+                self.restore_reload_failed = false;
+                self.reset_view();
+            }
             Err(e) => {
                 tracing::warn!("Could not reload the session: {e}");
                 self.toast = Some(messages::session_error(self.cat(), &e));
             }
         }
+    }
+
+    pub fn conflict_body(&self) -> Option<&'static str> {
+        (!self.restore_reload_failed).then(|| self.cat().ui("dialog_conflict_body"))
     }
 
     /// 창 닫기 요청. 변경이 남아 있거나 아직 반영하지 않은 입력(`uncommitted`)이 있으면
@@ -749,6 +848,231 @@ impl AppState {
     /// 열린 대화상자를 취소로 닫는다(Esc, [취소], 결과 대화상자의 [확인]).
     pub fn cancel_dialog(&mut self) {
         self.dialog = None;
+        self.restore = None;
+    }
+
+    pub fn open_restore(&mut self, snapshot: EditorSnapshot) {
+        if self.dialog.is_some()
+            || self.gate_request(GateRequest::OpenDialog, snapshot) != GateDecision::OpenDialog
+        {
+            return;
+        }
+        let Some(session) = &self.session else {
+            return;
+        };
+        if self.restore_reload_failed {
+            self.toast = Some(self.cat().ui("restore_reload_failed").into());
+            return;
+        }
+        if session.pending_count() > 0 || snapshot.uncommitted {
+            self.toast = Some(self.cat().ui("restore_dirty").into());
+            return;
+        }
+        match session.backup_list() {
+            Ok(backups) => {
+                self.restore = Some(RestoreView {
+                    backups,
+                    ..RestoreView::default()
+                });
+                self.dialog = Some(Dialog::Restore);
+                let first = self.restore.as_ref().and_then(|view| {
+                    view.backups
+                        .iter()
+                        .position(|info| self.backup_unavailable(info).is_none())
+                });
+                if let Some(first) = first {
+                    self.select_backup(first);
+                }
+            }
+            Err(error) => self.toast = Some(messages::session_error(self.cat(), &error)),
+        }
+    }
+
+    pub fn backup_unavailable(&self, info: &BackupInfo) -> Option<&'static str> {
+        let key = if info.error.is_some() {
+            "restore_backup_unreadable"
+        } else if !self
+            .session
+            .as_ref()
+            .is_some_and(|session| session.backup_root_matches(info))
+        {
+            "restore_state_other_root"
+        } else {
+            return None;
+        };
+        Some(self.cat().ui(key))
+    }
+
+    pub fn select_backup(&mut self, index: usize) {
+        let Some(info) = self
+            .restore
+            .as_ref()
+            .and_then(|view| view.backups.get(index))
+        else {
+            return;
+        };
+        let Some(session) = &self.session else {
+            return;
+        };
+        if self.dialog != Some(Dialog::Restore) || self.backup_unavailable(info).is_some() {
+            return;
+        }
+        let mut candidates = session.restore_candidates(info);
+        let mut seen = BTreeSet::new();
+        candidates.retain(|file| seen.insert(file.rel.clone()));
+        // 바뀐 파일(고를 수 있는 파일)을 먼저 보여 준다. 안정 정렬이라 그 안의 순서는 유지된다.
+        candidates.sort_by_key(|file| !file.selectable());
+        let Some(view) = &mut self.restore else {
+            return;
+        };
+        view.selected = Some(index);
+        view.checked = candidates
+            .iter()
+            .filter(|file| file.selectable())
+            .map(|file| file.rel.clone())
+            .collect();
+        view.focused = None;
+        view.preview_lines.clear();
+        view.preview_remaining = 0;
+        view.candidates = candidates;
+        if let Some(rel) = view
+            .candidates
+            .iter()
+            .find(|file| file.selectable())
+            .map(|file| file.rel.clone())
+        {
+            view.focus_file(&rel);
+        }
+    }
+
+    pub fn toggle_restore_file(&mut self, rel: &str) {
+        let Some(view) = &mut self.restore else {
+            return;
+        };
+        if view
+            .candidates
+            .iter()
+            .any(|file| file.rel == rel && file.selectable())
+            && !view.checked.remove(rel)
+        {
+            view.checked.insert(rel.to_string());
+        }
+    }
+
+    pub fn focus_restore_file(&mut self, rel: &str) {
+        if let Some(view) = &mut self.restore {
+            view.focus_file(rel);
+        }
+    }
+
+    pub fn restore_preview_lines(&self) -> Vec<String> {
+        let Some(view) = &self.restore else {
+            return Vec::new();
+        };
+        let mut lines = view.preview_lines.clone();
+        if view.preview_remaining > 0 {
+            lines.push(self.cat().fmt(
+                "restore_more_lines",
+                &[("n", &view.preview_remaining.to_string())],
+            ));
+        }
+        lines
+    }
+
+    pub fn backup_label(&self, info: &BackupInfo) -> String {
+        let cat = self.cat();
+        let time = if info.kind == BackupKind::Initial {
+            cat.ui("restore_initial_label").to_string()
+        } else {
+            let stamp = info
+                .name
+                .get(..19)
+                .and_then(|stem| NaiveDateTime::parse_from_str(stem, "%Y%m%d-%H%M%S-%3f").ok());
+            let time = stamp.map_or_else(
+                || info.name.clone(),
+                |utc| {
+                    utc.and_utc()
+                        .with_timezone(&Local)
+                        .format("%m-%d %H:%M")
+                        .to_string()
+                },
+            );
+            if matches!(info.kind, BackupKind::Restore { .. }) {
+                format!("{} {time}", cat.ui("restore_pre_restore_tag"))
+            } else {
+                time
+            }
+        };
+        let count = cat.fmt(
+            "restore_files_count",
+            &[("n", &info.entries.len().to_string())],
+        );
+        if info.entries.is_empty() {
+            return format!("{time} · {count}");
+        }
+        let profiles: BTreeSet<_> = info
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                entry
+                    .rel
+                    .split_once(['/', '\\'])
+                    .map(|(profile, _)| profile)
+            })
+            .collect();
+        let profile = match profiles.len() {
+            0 => cat.ui("restore_profile_common"),
+            1 => profiles.first().copied().unwrap_or_default(),
+            _ => cat.ui("restore_profile_mixed"),
+        };
+        format!("{time} · {profile} · {count}")
+    }
+
+    pub fn restore_profile_notice(&self) -> Option<String> {
+        let view = self.restore.as_ref()?;
+        let name = view
+            .candidates
+            .iter()
+            .filter(|file| view.checked.contains(&file.rel))
+            .find_map(|file| file.profile_change.as_deref())?;
+        Some(self.cat().fmt("restore_profile_notice", &[("name", name)]))
+    }
+
+    pub fn confirm_restore(&mut self) {
+        if self.dialog != Some(Dialog::Restore) {
+            return;
+        }
+        let Some(view) = &self.restore else {
+            return;
+        };
+        let Some(info) = view.selected.and_then(|index| view.backups.get(index)) else {
+            return;
+        };
+        let picks: Vec<_> = view
+            .candidates
+            .iter()
+            .filter(|file| view.checked.contains(&file.rel))
+            .cloned()
+            .collect();
+        if picks.is_empty() {
+            return;
+        }
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let result = session.restore(info, &picks);
+        self.cancel_dialog();
+        match result {
+            Ok(report) => {
+                self.toast = Some(messages::restore_result(self.cat(), &report));
+                if let Err(error) = report.reloaded {
+                    tracing::warn!("Could not reload after restoring a backup: {error}");
+                    self.restore_reload_failed = true;
+                }
+                self.refresh_after_profile_change();
+            }
+            Err(error) => self.toast = Some(messages::session_error(self.cat(), &error)),
+        }
     }
 
     /// 지금 실행 모드의 백업 폴더(`AppPaths::backups_dir_for`). 세션도 이 폴더에 백업한다.
@@ -802,6 +1126,34 @@ impl AppState {
     pub fn take_toast(&mut self) -> Option<String> {
         self.toast.take()
     }
+}
+
+fn restore_diff(file: &RestoreCandidate) -> (Vec<String>, usize) {
+    const LIMIT: usize = 200;
+    let (Some(current), Some(backup)) = (&file.current_bytes, &file.backup_bytes) else {
+        return (Vec::new(), 0);
+    };
+    let current = String::from_utf8_lossy(current.strip_prefix(b"\xef\xbb\xbf").unwrap_or(current));
+    let backup = String::from_utf8_lossy(backup.strip_prefix(b"\xef\xbb\xbf").unwrap_or(backup));
+    let diff = TextDiff::from_lines(&current[..], &backup[..]);
+    let mut lines = Vec::new();
+    let mut remaining = 0;
+    for change in diff.iter_all_changes() {
+        let prefix = match change.tag() {
+            ChangeTag::Equal => continue,
+            ChangeTag::Delete => '-',
+            ChangeTag::Insert => '+',
+        };
+        if lines.len() < LIMIT {
+            lines.push(format!(
+                "{prefix} {}",
+                change.value().trim_end_matches(['\r', '\n'])
+            ));
+        } else {
+            remaining += 1;
+        }
+    }
+    (lines, remaining)
 }
 
 /// `resolve_root`와 같은 규칙으로 정한 실행 모드. 루트를 정하기 전에 실패해도 제목에 쓴다.

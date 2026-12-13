@@ -12,6 +12,7 @@ use xc_core::{
 };
 use xvm_session::{LoadedFile, Session};
 
+use crate::choices::Choices;
 use crate::describe::Descriptions as HelpCatalog;
 use crate::i18n::Catalog;
 use crate::messages;
@@ -66,6 +67,7 @@ pub struct Row {
     pub help: Option<Arc<str>>,
     /// `Editable` 행에서만 다른 곳이 이 값을 참조하는 수다. 나머지 행은 0이다.
     pub usages: usize,
+    pub choices: Option<&'static [String]>,
 }
 
 /// 파일 하나의 펼침 상태. 컨테이너는 기본으로 접혀 있다.
@@ -156,14 +158,19 @@ pub(crate) fn rows_with_help(
             };
         }
     };
+    let files = session
+        .files()
+        .map(|file| (file.name.as_str(), file))
+        .collect();
     let filter = filter
         .filter(|q| !q.is_empty())
-        .map(|q| Filter::new(session, loaded, doc, help, cat, q));
+        .map(|q| Filter::new(session, &files, loaded, doc, help, cat, q));
     let b = Builder {
         cat,
         session,
         workspace: session.workspace(),
         file,
+        files,
         doc,
         descriptions: &loaded.descriptions,
         help,
@@ -240,6 +247,7 @@ struct Filter {
 impl Filter {
     fn new(
         session: &Session,
+        files: &HashMap<&str, &LoadedFile>,
         file: &LoadedFile,
         doc: &Document,
         help: &FileHelp,
@@ -265,9 +273,9 @@ impl Filter {
                 for (key, source) in inherited_sources(workspace, &file.name, &path) {
                     let inherited_path = path.child(Seg::Key(key.clone()));
                     if matches(&key)
-                        || source_comment(session, &source).is_some_and(matches)
+                        || source_comment(files, &source).is_some_and(matches)
                         || help.matches(&inherited_path, &query)
-                        || value_matches(&inherited_preview(cat, workspace, &source))
+                        || value_matches(&inherited_preview(cat, session, &source))
                     {
                         filter.add(inherited_path);
                     }
@@ -316,6 +324,7 @@ struct Builder<'a> {
     session: &'a Session,
     workspace: &'a Workspace,
     file: &'a str,
+    files: HashMap<&'a str, &'a LoadedFile>,
     doc: &'a Document,
     descriptions: &'a Descriptions,
     help: &'a FileHelp,
@@ -425,6 +434,19 @@ impl Builder<'_> {
                 }
             }
         };
+        let choices = match &kind {
+            RowKind::Editable {
+                ty: ValueType::Text,
+                text,
+                ..
+            } => Choices::builtin().lookup(self.file, &path).filter(|_| {
+                let display = display_value(text);
+                !display
+                    .split_once("{{")
+                    .is_some_and(|(_, tail)| tail.contains("}}"))
+            }),
+            _ => None,
+        };
         out.push(Row {
             help: self.help.text(&path),
             path: path.clone(),
@@ -433,6 +455,7 @@ impl Builder<'_> {
             kind,
             description,
             usages,
+            choices,
         });
         // `Some(걸러 낼지)`: 펼친 컨테이너면 자식 행을 붙인다.
         if let Some(filter_children) = expand {
@@ -443,7 +466,7 @@ impl Builder<'_> {
     fn macro_kind(&self, path: &NodePath) -> RowKind {
         match self.workspace.resolve(&self.loc(path)) {
             Ok((target, node)) => RowKind::Macro {
-                preview: preview(self.cat, self.workspace, &target, node),
+                preview: preview(self.cat, self.session, &target, node),
                 target: Some(target),
                 error: None,
             },
@@ -486,6 +509,7 @@ impl Builder<'_> {
             label: REF_KEY.to_string(),
             kind,
             usages: 0,
+            choices: None,
         }
     }
 
@@ -502,15 +526,16 @@ impl Builder<'_> {
             if filter.is_some_and(|filter| !filter.visible(&path)) {
                 continue;
             }
-            let preview = inherited_preview(self.cat, self.workspace, &source);
+            let preview = inherited_preview(self.cat, self.session, &source);
             out.push(Row {
                 help: self.help.text(&path),
                 path,
                 depth,
                 label: key,
-                description: source_comment(self.session, &source).map(str::to_owned),
+                description: source_comment(&self.files, &source).map(str::to_owned),
                 kind: RowKind::Inherited { source, preview },
                 usages: 0,
+                choices: None,
             });
         }
     }
@@ -520,19 +545,18 @@ fn has_ref(node: &Node) -> bool {
     matches!(&node.value, Value::Object(members) if members.iter().any(|member| member.key == REF_KEY))
 }
 
-fn source_comment<'a>(session: &'a Session, source: &Location) -> Option<&'a str> {
-    session
-        .files()
-        .find(|file| file.name == source.file)?
+fn source_comment<'a>(files: &HashMap<&str, &'a LoadedFile>, source: &Location) -> Option<&'a str> {
+    files
+        .get(source.file.as_str())?
         .descriptions
         .by_path
         .get(&source.path)
         .map(String::as_str)
 }
 
-fn inherited_preview(cat: &Catalog, workspace: &Workspace, source: &Location) -> String {
-    match workspace.resolve(source) {
-        Ok((loc, node)) => preview(cat, workspace, &loc, node),
+fn inherited_preview(cat: &Catalog, session: &Session, source: &Location) -> String {
+    match session.workspace().resolve(source) {
+        Ok((loc, node)) => preview(cat, session, &loc, node),
         Err(e) => messages::resolve_error(cat, &e),
     }
 }
@@ -556,12 +580,16 @@ fn inherited_sources(
 }
 
 /// 해석된(매크로가 아닌) 노드의 한 줄 미리보기.
-/// 스칼라는 토큰 원문, 객체는 `"{…} N개"`, 배열은 `"[…] N개"`다.
-fn preview(cat: &Catalog, ws: &Workspace, loc: &Location, node: &Node) -> String {
+/// 스칼라는 편집값 또는 토큰 원문, 객체는 `"{…} N개"`, 배열은 `"[…] N개"`다.
+fn preview(cat: &Catalog, session: &Session, loc: &Location, node: &Node) -> String {
+    if let Some(pending) = session.pending_text(&loc.file, &loc.path) {
+        return pending.to_owned();
+    }
     match &node.value {
         Value::Object(ms) => messages::container_preview(cat, "{…}", ms.len()),
         Value::Array(items) => messages::container_preview(cat, "[…]", items.len()),
-        Value::Scalar(_) | Value::Macro(_) => ws
+        Value::Scalar(_) | Value::Macro(_) => session
+            .workspace()
             .docs
             .get(&loc.file)
             .map(|d| d.text(node.span).to_string())

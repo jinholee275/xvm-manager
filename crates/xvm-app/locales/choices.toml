@@ -1,0 +1,91 @@
+[keys]
+# default/markersAliveNormal.xc:94
+align = ["left", "center", "right"]
+# default/camera.xc:100, default/minimapLabelsTemplates.xc:21,34,37, default/widgetsTemplates.xc:53
+valign = ["top", "center", "bottom"]
+
+[[file]]
+name = "@xvm.xc"
+[[file.entry]]
+# default/@xvm.xc:40-46
+path = ["region"]
+values = ["auto", "RU", "EU", "NA", "ASIA", "KR", "CN"]
+
+[[file]]
+name = "carousel.xc"
+[[file.entry]]
+# default/carousel.xc:10-12
+path = ["carousel", "cellType"]
+values = ["default", "normal", "small"]
+[[file.entry]]
+# default/carousel.xc:82-88
+path = ["carousel", "sorting_criteria", "*"]
+values = [
+    "nation", "type", "level", "-level", "maxBattleTier", "-maxBattleTier", "premium", "-premium",
+    "battles", "-battles", "winRate", "-winRate", "markOfMastery", "-markOfMastery", "xtdb", "-xtdb",
+    "xte", "-xte", "wtr", "-wtr", "damageRating", "-damageRating", "marksOnGun", "-marksOnGun",
+    "battlePassPoints", "-battlePassPoints",
+]
+
+[[file]]
+name = "hangar.xc"
+[[file.entry]]
+# default/hangar.xc:206-208,315-317
+path = ["hangar", "*", "hAlign"]
+values = ["left", "center", "right"]
+[[file.entry]]
+# default/hangar.xc:209-211,318-320
+path = ["hangar", "*", "vAlign"]
+values = ["top", "center", "bottom"]
+[[file.entry]]
+# default/hangar.xc:231-233,340-342
+path = ["hangar", "*", "layer"]
+values = ["bottom", "normal", "top"]
+
+[[file]]
+name = "login.xc"
+[[file.entry]]
+# default/login.xc:33-35,134-136
+path = ["login", "*", "hAlign"]
+values = ["left", "center", "right"]
+[[file.entry]]
+# default/login.xc:36-38,137-139
+path = ["login", "*", "vAlign"]
+values = ["top", "center", "bottom"]
+
+[[file]]
+name = "playersPanel.xc"
+[[file.entry]]
+# default/playersPanel.xc:101-103
+path = ["playersPanel", "startMode"]
+values = ["none", "short", "medium", "medium2", "large"]
+[[file.entry]]
+# default/playersPanel.xc:116-118
+path = ["playersPanel", "none", "layout"]
+values = ["vertical", "horizontal"]
+[[file.entry]]
+# default/playersPanel.xc:175-178,308-311,435-438,566-569
+path = ["playersPanel", "*", "standardFields", "*"]
+values = ["frags", "badge", "nick", "vehicle", "prestige"]
+
+[[file]]
+name = "userInfo.xc"
+[[file.entry]]
+# default/userInfo.xc:7-23
+path = ["userInfo", "profileStartPage"]
+values = ["summary", "achievements", "awards", "statistics", "vehicles", "hof"]
+[[file.entry]]
+# default/userInfo.xc:24-38
+path = ["userInfo", "contactsStartPage"]
+values = ["summary", "achievements", "awards", "statistics", "vehicles"]
+
+[[file]]
+name = "widgetsTemplates.xc"
+[[file.entry]]
+# default/widgetsTemplates.xc:12-14,62
+path = ["*", "layer"]
+values = ["bottom", "normal", "top"]
+[[file.entry]]
+# default/widgetsTemplates.xc:39-41
+path = ["*", "formats", "*", "screenHAlign"]
+values = ["left", "center", "right"]
