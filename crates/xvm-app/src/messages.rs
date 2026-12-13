@@ -4,7 +4,9 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use xc_core::{EncodeError, NodePath, ParseError, ParseErrorKind, ResolveError, ValueType};
-use xvm_session::{FileSaveResult, SaveFailReason, SaveReport, SessionError};
+use xvm_session::{
+    FileSaveResult, RestoreReport, RestoreState, SaveFailReason, SaveReport, SessionError,
+};
 use xvm_store::{BootFileProblem, SaveError, StoreError};
 
 use crate::env::EnvError;
@@ -123,12 +125,58 @@ pub fn save_summary(cat: &Catalog, r: &SaveReport) -> String {
             ("failed", &failed.to_string()),
         ],
     );
-    if let Some(e) = &r.backup_error_source {
-        let reason = store_error(cat, e);
-        let detail = cat.fmt("save_backup_failed", &[("detail", &reason)]);
-        s.push_str(&cat.fmt("save_backup_warning", &[("detail", &detail)]));
-    }
+    append_backup_warning(cat, &mut s, r.backup_error_source.as_ref());
     s
+}
+
+fn append_backup_warning(cat: &Catalog, text: &mut String, error: Option<&StoreError>) {
+    if let Some(error) = error {
+        let reason = store_error(cat, error);
+        let detail = cat.fmt("save_backup_failed", &[("detail", &reason)]);
+        text.push_str(&cat.fmt("save_backup_warning", &[("detail", &detail)]));
+    }
+}
+
+pub fn restore_result(cat: &Catalog, report: &RestoreReport) -> String {
+    let ok = report
+        .results
+        .iter()
+        .filter(|(_, result)| matches!(result, FileSaveResult::Saved))
+        .count();
+    let failed = report.results.len() - ok;
+    let mut text = cat.fmt(
+        "restore_result",
+        &[("ok", &ok.to_string()), ("failed", &failed.to_string())],
+    );
+    for (file, result) in &report.results {
+        if !matches!(result, FileSaveResult::Saved) {
+            text.push('\n');
+            text.push_str(&save_result(cat, file, result));
+        }
+    }
+    append_backup_warning(cat, &mut text, report.backup_error_source.as_ref());
+    if report.reloaded.is_err() {
+        text.push('\n');
+        text.push_str(cat.ui("restore_reload_failed"));
+    }
+    text
+}
+
+pub fn restore_save_blocked(cat: &Catalog) -> String {
+    with_untouched(cat, cat.ui("restore_reload_failed"))
+}
+
+pub fn restore_state<'a>(cat: &'a Catalog, state: &RestoreState) -> &'a str {
+    cat.ui(match state {
+        RestoreState::Changed => "restore_state_changed",
+        RestoreState::Same => "restore_state_same",
+        RestoreState::Missing => "restore_state_missing",
+        RestoreState::Corrupt => "restore_state_corrupt",
+        RestoreState::Unsupported => "restore_state_unsupported",
+        RestoreState::OtherRoot => "restore_state_other_root",
+        RestoreState::ProfileBlocked(_) => "restore_state_profile_blocked",
+        RestoreState::Unreadable => "restore_state_unreadable",
+    })
 }
 
 fn store_error(cat: &Catalog, e: &StoreError) -> String {

@@ -1368,3 +1368,200 @@ fn save_button_enabled_with_pending_or_uncommitted_input() {
     assert!(save_button_enabled(1, false));
     assert!(save_button_enabled(3, true));
 }
+
+const HANGAR_REL: &str = "default/hangar.xc";
+
+fn save_premium_change(app: &mut AppState) {
+    edit_premium(app);
+    app.open_diff_preview();
+    app.confirm_save();
+    assert!(matches!(app.dialog, Some(Dialog::SaveResult(_))));
+    app.cancel_dialog();
+}
+
+fn select_initial_backup(app: &mut AppState) {
+    app.open_restore(snap(false, true, false));
+    assert_eq!(app.dialog, Some(Dialog::Restore));
+    let initial = app
+        .restore
+        .as_ref()
+        .unwrap()
+        .backups
+        .iter()
+        .position(|info| info.name == "initial")
+        .unwrap();
+    app.select_backup(initial);
+}
+
+#[test]
+fn open_restore_refused_while_dirty() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    app.open_restore(snap(false, true, false));
+    assert_eq!(app.dialog, None);
+    assert!(app.restore.is_none());
+    assert_eq!(
+        app.toast,
+        Some(messages::session_error(app.cat(), &SessionError::Dirty))
+    );
+}
+
+#[test]
+fn select_backup_checks_only_selectable() {
+    let (_tmp, _src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    let view = app.restore.as_ref().unwrap();
+    assert_eq!(
+        view.checked.iter().map(String::as_str).collect::<Vec<_>>(),
+        [HANGAR_REL]
+    );
+    assert!(view.candidates.iter().any(|file| !file.selectable()));
+}
+
+#[test]
+fn toggle_ignores_unselectable() {
+    let (_tmp, _src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    app.toggle_restore_file("xvm.xc");
+    app.toggle_restore_file("unknown.xc");
+    let view = app.restore.as_ref().unwrap();
+    assert_eq!(
+        view.checked.iter().map(String::as_str).collect::<Vec<_>>(),
+        [HANGAR_REL]
+    );
+    app.toggle_restore_file(HANGAR_REL);
+    assert!(app.restore.as_ref().unwrap().checked.is_empty());
+}
+
+#[test]
+fn confirm_restore_restores_and_reloads() {
+    let (_tmp, src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    let generation = app.view_generation;
+    app.confirm_restore();
+    assert_eq!(
+        app.current_display("hangar.xc", &p(PREMIUM)).as_deref(),
+        Some("true")
+    );
+    assert_eq!(app.dialog, None);
+    assert!(app.restore.is_none());
+    assert!(app.view_generation > generation);
+    assert_eq!(
+        fs::read(sandbox_file(&app, HANGAR_REL)).unwrap(),
+        fs::read(src.join(HANGAR_REL)).unwrap()
+    );
+    assert!(
+        app.toast
+            .as_deref()
+            .unwrap()
+            .starts_with("1개 파일 복원, 0개 실패")
+    );
+}
+
+#[test]
+fn confirm_restore_reports_conflict_with_untouched_once() {
+    let (_tmp, _src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    let path = sandbox_file(&app, HANGAR_REL);
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.push(b' ');
+    fs::write(&path, &bytes).unwrap();
+    app.confirm_restore();
+    let toast = app.toast.as_deref().unwrap();
+    assert!(toast.starts_with("0개 파일 복원, 1개 실패"), "{toast}");
+    assert!(toast.contains(HANGAR_REL), "{toast}");
+    assert_eq!(toast.matches(app.cat().ui("untouched")).count(), 1);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn restore_profile_notice_when_xvm_xc_changes_profile() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    app.request_profile_switch("alt", snap(false, true, false));
+    app.confirm_switch();
+    select_initial_backup(&mut app);
+    assert_eq!(
+        app.restore_profile_notice().as_deref(),
+        Some("프로필이 default(으)로 바뀝니다.")
+    );
+    app.toggle_restore_file("xvm.xc");
+    assert_eq!(app.restore_profile_notice(), None);
+    app.toggle_restore_file("xvm.xc");
+    app.confirm_restore();
+    assert_eq!(app.session.as_ref().unwrap().profile(), "default");
+}
+
+#[test]
+fn backup_label_marks_restore_and_initial() {
+    let (_tmp, _src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    let view = app.restore.as_ref().unwrap();
+    let label = app.backup_label(&view.backups[view.selected.unwrap()]);
+    assert!(
+        label.contains(app.cat().ui("restore_initial_label")),
+        "{label}"
+    );
+    app.confirm_restore();
+    app.open_restore(snap(false, true, false));
+    let backup = &app.restore.as_ref().unwrap().backups[0];
+    let label = app.backup_label(backup);
+    assert!(
+        label.contains(app.cat().ui("restore_pre_restore_tag")),
+        "{label}"
+    );
+    assert!(label.ends_with("default · 1개"), "{label}");
+}
+
+#[test]
+fn preview_lines_truncate_with_more_notice() {
+    let (_tmp, _src, mut app) = open_app();
+    let path = sandbox_file(&app, HANGAR_REL);
+    let mut bytes = fs::read(&path).unwrap();
+    assert!(bytes.ends_with(b"\r\n"));
+    bytes.extend("// 새 줄\r\n".repeat(205).as_bytes());
+    fs::write(path, bytes).unwrap();
+    select_initial_backup(&mut app);
+    app.focus_restore_file(HANGAR_REL);
+    let lines = app.restore_preview_lines();
+    assert_eq!(lines.len(), 201);
+    assert_eq!(lines[0], "- // 새 줄");
+    assert_eq!(lines[200], "5줄 더");
+}
+
+#[test]
+fn confirm_restore_reports_reload_failure() {
+    let (_tmp, src, mut app) = open_app();
+    save_premium_change(&mut app);
+    select_initial_backup(&mut app);
+    let boot = sandbox_file(&app, "xvm.xc");
+    fs::write(&boot, b"broken").unwrap();
+    app.confirm_restore();
+    let toast = app.toast.as_deref().unwrap();
+    assert!(toast.starts_with("1개 파일 복원, 0개 실패"), "{toast}");
+    assert!(toast.contains("앱을 다시 시작하세요"), "{toast}");
+    let restored = fs::read(src.join(HANGAR_REL)).unwrap();
+    assert_eq!(fs::read(sandbox_file(&app, HANGAR_REL)).unwrap(), restored);
+    assert_eq!(
+        app.current_display("hangar.xc", &p(PREMIUM)).as_deref(),
+        Some("false")
+    );
+
+    // 복원하지 않은 파일도 이전 세션의 상태로 저장할 수 없어야 한다.
+    let other = sandbox_file(&app, "default/hitLog.xc");
+    let other_before = fs::read(&other).unwrap();
+    app.select_file("hitLog.xc");
+    let other_value = p("hitLog.showSelfDamage");
+    let new_value = app.current_display("hitLog.xc", &other_value).as_deref() == Some("false");
+    app.set_value(&other_value, NewValue::Bool(new_value));
+    assert_eq!(app.pending_count(), 1);
+    app.open_diff_preview();
+    app.confirm_save();
+    assert_eq!(app.dialog, Some(Dialog::Conflict));
+    assert_eq!(fs::read(other).unwrap(), other_before);
+    assert_eq!(fs::read(sandbox_file(&app, HANGAR_REL)).unwrap(), restored);
+}

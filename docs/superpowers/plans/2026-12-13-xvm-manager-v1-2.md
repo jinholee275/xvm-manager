@@ -383,7 +383,7 @@
   - 상태 7개: `restore_state_changed`, `restore_state_same`, `restore_state_missing`, `restore_state_corrupt`, `restore_state_unsupported`, `restore_state_other_root`, `restore_state_profile_blocked`
   - `restore_profile_notice`, `restore_confirm_button`(`{n}`), `restore_result`(`{ok}`, `{failed}`), `restore_more_lines`(`{n}`), `restore_backup_unreadable`
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**(TempDir 샌드박스 AppState)
+- [x] **Step 1: 실패하는 테스트를 쓴다**(TempDir 샌드박스 AppState)
   - `open_restore_refused_while_dirty`: pending이 있으면 대화상자가 열리지 않고 토스트가 뜬다.
   - `select_backup_checks_only_selectable`
   - `toggle_ignores_unselectable`
@@ -392,12 +392,12 @@
   - `restore_profile_notice_when_xvm_xc_changes_profile`
   - `backup_label_marks_restore_and_initial`
   - `preview_lines_truncate_with_more_notice`
-- [ ] **Step 2:** 실패를 확인한다.
-- [ ] **Step 3:** 구현한다. 대화상자는 6.1절 스케치를 따르고, 두 칸이다. 왼쪽 목록은 스크롤된다. 다크 테마 카드 배경은 v1.1 설정 대화상자와 같은 토큰을 쓴다.
-- [ ] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t6`)에서 값을 바꿔 두 번 저장한 뒤 복원 대화상자를 연다. 아래 화면을 `target/task-6-*.png`로 남기고, 복원을 실행한 뒤 앱을 종료한다.
+- [x] **Step 2:** 실패를 확인한다.
+- [x] **Step 3:** 구현한다. 대화상자는 6.1절 스케치를 따르고, 두 칸이다. 왼쪽 목록은 스크롤된다. 다크 테마 카드 배경은 v1.1 설정 대화상자와 같은 토큰을 쓴다.
+- [x] **Step 4:** 확인 명령을 돌린다. 샌드박스(`target/xvm-home-t6`)에서 값을 바꿔 두 번 저장한 뒤 복원 대화상자를 연다. 아래 화면을 `target/task-6-*.png`로 남기고, 복원을 실행한 뒤 앱을 종료한다.
   - 목록, 파일 상태, 미리보기, 프로필 변경 안내
   - 라이트·한국어, 다크·영어
-- [ ] **Step 5:** 커밋한다. `feat(xvm-app): 백업 복원 대화상자`
+- [x] **Step 5:** 커밋한다. `feat(xvm-app): 백업 복원 대화상자`
 
 ### Task 7: 수동 체크리스트와 문서
 

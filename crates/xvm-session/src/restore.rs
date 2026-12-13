@@ -64,7 +64,8 @@ impl Session {
             .collect()
     }
 
-    fn backup_root_matches(&self, info: &BackupInfo) -> bool {
+    /// 백업이 현재 세션의 XVM 루트에서 만들어졌는지 확인한다.
+    pub fn backup_root_matches(&self, info: &BackupInfo) -> bool {
         info.root
             .as_deref()
             .and_then(|root| fs::canonicalize(root).ok())
