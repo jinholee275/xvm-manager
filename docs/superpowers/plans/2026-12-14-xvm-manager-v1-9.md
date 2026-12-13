@@ -70,8 +70,8 @@
 
 ### Task 2: 수동 확인과 기록
 
-- [ ] **Step 1:** `docs/manual-checklist.md`에 `## v1.9` 절을 쓴다(샌드박스 `target\xvm-fixture-v19`, `target\xvm-home-v19`).
-- [ ] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
+- [x] **Step 1:** `docs/manual-checklist.md`에 `## v1.9` 절을 쓴다(샌드박스 `target\xvm-fixture-v19`, `target\xvm-home-v19`).
+- [x] **Step 2:** Claude가 샌드박스 앱을 화면 조작해 확인하고, 결과를 이 계획의 "진행 결과"에 적는다.
 
 ## 진행 결과
 
