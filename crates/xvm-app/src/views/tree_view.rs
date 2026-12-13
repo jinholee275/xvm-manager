@@ -13,18 +13,20 @@ use gpui::{
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::scroll::ScrollableElement;
+use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme, Sizable, h_flex, v_flex};
 use xc_core::Location;
 use xvm_app::messages;
+
 use xvm_app::row_text::{
-    GO_TO_SOURCE, NULL_TEXT, inherited_text, macro_text, ref_source_text, row_label, usages_text,
+    NULL_TEXT, inherited_text, macro_text, ref_source_text, row_label, usages_text,
 };
-use xvm_app::tree_model::{FileView, Row, RowKind, rows};
+use xvm_app::tree_model::{FileView, Row, RowKind};
 
 use super::MainView;
 
-/// 트리 행 높이. 편집기와 그 아래 오류 문구가 들어가는 높이다.
-pub const ROW_HEIGHT: f32 = 44.;
+/// 트리 행 높이. 편집기, 오류 문구와 설명 한 줄을 담는다.
+pub const ROW_HEIGHT: f32 = 64.;
 /// 깊이 한 단계의 들여쓰기.
 const INDENT: f32 = 16.;
 /// 이름 칸 너비.
@@ -41,16 +43,19 @@ impl MainView {
             return;
         }
         self.tree_dirty = false;
-        let (Some(session), Some(file)) = (&self.state.session, &self.state.selected_file) else {
+        let view = self.state.file_view();
+        let (Some(file), Some(view)) = (&self.state.selected_file, view) else {
             self.tree = None;
             self.shown_file = None;
+            self.file_comment_expanded = false;
             return;
         };
-        let state = self.state.trees.get(file).cloned().unwrap_or_default();
-        let filter = Some(self.state.filter.as_str()).filter(|f| !f.is_empty());
-        let view = Rc::new(rows(session, file, &state, filter));
+        let view = Rc::new(view);
         let file_changed = self.shown_file.as_deref() != Some(file.as_str());
         self.shown_file = Some(file.clone());
+        if file_changed {
+            self.file_comment_expanded = false;
+        }
         let target = self.state.take_scroll_to();
         let index = match (&*view, &target) {
             (FileView::Rows(rows), Some(path)) => rows.iter().position(|r| &r.path == path),
@@ -77,13 +82,13 @@ impl MainView {
         let border = theme.border;
         let danger = theme.danger;
 
-        let Some(file) = self.state.selected_file.clone() else {
+        let Some(heading) = self.state.file_heading() else {
             return div()
                 .flex_1()
                 .h_full()
                 .p_4()
                 .text_color(muted)
-                .child(messages::TREE_PLACEHOLDER)
+                .child(self.state.cat().ui("tree_placeholder"))
                 .into_any_element();
         };
 
@@ -94,17 +99,48 @@ impl MainView {
             .gap_1()
             .border_b_1()
             .border_color(border)
-            .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(file));
+            .child(
+                div()
+                    .w_full()
+                    .truncate()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(heading),
+            );
+        if let Some(summary) = self.state.file_summary() {
+            header = header.child(div().w_full().truncate().text_sm().child(summary));
+        }
         if let Some(desc) = self.state.file_description() {
+            let chevron = if self.file_comment_expanded {
+                "▾"
+            } else {
+                "▸"
+            };
             header = header.child(
                 div()
-                    .id("file-description")
-                    .max_h(px(HEADER_MAX_HEIGHT))
-                    .overflow_y_scroll()
+                    .id("toggle-file-description")
+                    .cursor_pointer()
                     .text_sm()
                     .text_color(muted)
-                    .child(desc),
+                    .child(format!(
+                        "{chevron} {}",
+                        self.state.cat().ui("file_original_comment")
+                    ))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.file_comment_expanded = !this.file_comment_expanded;
+                        cx.notify();
+                    })),
             );
+            if self.file_comment_expanded {
+                header = header.child(
+                    div()
+                        .id("file-description")
+                        .max_h(px(HEADER_MAX_HEIGHT))
+                        .overflow_y_scroll()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(desc),
+                );
+            }
         }
 
         let body = match self.tree.as_deref() {
@@ -112,6 +148,11 @@ impl MainView {
                 .p_4()
                 .text_color(danger)
                 .child(message.clone())
+                .into_any_element(),
+            Some(FileView::Rows(rows)) if rows.is_empty() && !self.state.filter.is_empty() => div()
+                .p_4()
+                .text_color(muted)
+                .child(self.state.cat().ui("tree_no_matches"))
                 .into_any_element(),
             Some(FileView::Rows(rows)) => {
                 let count = rows.len();
@@ -190,7 +231,14 @@ impl MainView {
         let danger = theme.danger;
         let hover_bg = theme.list_hover;
 
-        let base = h_flex()
+        let inherited_from = match &row.kind {
+            RowKind::Inherited { source, .. } => Some(inherited_text(self.state.cat(), source)),
+            _ => None,
+        };
+        let help = row.help.as_deref();
+        let original = row.description.as_deref();
+        let second_line = help.or(inherited_from.as_deref()).or(original);
+        let mut base = v_flex()
             .id(ElementId::NamedInteger(
                 SharedString::from("tree-row"),
                 ix as u64,
@@ -198,10 +246,22 @@ impl MainView {
             .h(px(ROW_HEIGHT))
             .w_full()
             .overflow_hidden()
-            .gap_2()
+            .justify_center()
             .pr_3()
             .pl(px(8. + INDENT * row.depth as f32))
             .hover(move |s| s.bg(hover_bg));
+        if second_line.is_some() {
+            let tooltip = [help, inherited_from.as_deref(), original]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            base = base.tooltip(move |window, cx| {
+                let tooltip = tooltip.clone();
+                Tooltip::element(move |_, _| div().max_w(px(430.)).child(tooltip.clone()))
+                    .build(window, cx)
+            });
+        }
         let label = |text: String| {
             div()
                 .w(px(LABEL_WIDTH))
@@ -211,41 +271,38 @@ impl MainView {
                 .text_ellipsis()
                 .child(text)
         };
-        let description = row.description.clone().map(|d| {
+        let description = second_line.map(|text| {
             div()
-                .flex_1()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
+                .w_full()
+                .truncate()
                 .text_sm()
                 .text_color(muted)
-                .child(first_line(&d))
+                .child(first_line(text))
         });
 
-        match &row.kind {
+        let line = h_flex().w_full().min_h(px(30.)).gap_2();
+        let line = match &row.kind {
             RowKind::Object { expanded, len } | RowKind::Array { expanded, len } => {
-                let (open, close) = if matches!(row.kind, RowKind::Object { .. }) {
-                    ("{", "}")
+                let shape = if matches!(row.kind, RowKind::Object { .. }) {
+                    "{…}"
                 } else {
-                    ("[", "]")
+                    "[…]"
                 };
                 let chevron = if *expanded { "▾" } else { "▸" };
                 let path = row.path.clone();
-                base.cursor_pointer()
+                base = base
+                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.state.toggle(&path);
                         this.after_change(window, cx);
-                    }))
-                    .child(label(format!("{chevron} {}", row.label)))
-                    .child(
-                        div()
-                            .w(px(EDITOR_WIDTH))
-                            .flex_none()
-                            .text_color(muted)
-                            .child(format!("{open}…{close} {len}개")),
-                    )
-                    .children(description)
-                    .into_any_element()
+                    }));
+                line.child(label(format!("{chevron} {}", row.label))).child(
+                    div()
+                        .w(px(EDITOR_WIDTH))
+                        .flex_none()
+                        .text_color(muted)
+                        .child(messages::container_preview(self.state.cat(), shape, *len)),
+                )
             }
             RowKind::Editable { ty, text, dirty } => {
                 let editor = self.render_editor(file, row, *ty, text, window, cx);
@@ -254,31 +311,25 @@ impl MainView {
                         .flex_none()
                         .text_sm()
                         .text_color(muted)
-                        .child(usages_text(row.usages))
+                        .child(usages_text(self.state.cat(), row.usages))
                 });
-                base.child(label(row_label(&row.label, *dirty)))
+                line.child(label(row_label(&row.label, *dirty)))
                     .child(div().w(px(EDITOR_WIDTH)).flex_none().child(editor))
                     .children(usages)
-                    .children(description)
-                    .into_any_element()
             }
-            RowKind::Null => base
-                .child(label(row.label.clone()))
-                .child(
-                    div()
-                        .w(px(EDITOR_WIDTH))
-                        .flex_none()
-                        .text_color(muted)
-                        .child(NULL_TEXT),
-                )
-                .children(description)
-                .into_any_element(),
+            RowKind::Null => line.child(label(row.label.clone())).child(
+                div()
+                    .w(px(EDITOR_WIDTH))
+                    .flex_none()
+                    .text_color(muted)
+                    .child(NULL_TEXT),
+            ),
             RowKind::Macro {
                 target,
                 preview,
                 error,
             } => {
-                let mut line = base.child(
+                let mut line = line.text_color(muted).child(
                     div()
                         .flex_none()
                         .max_w(px(LABEL_WIDTH + EDITOR_WIDTH))
@@ -288,7 +339,12 @@ impl MainView {
                         .child(macro_text(&row.label, preview)),
                 );
                 if let Some(target) = target.clone() {
-                    line = line.child(go_to_button(ix, target, cx));
+                    line = line.child(go_to_button(
+                        ix,
+                        target,
+                        self.state.cat().ui("button_go_to_source"),
+                        cx,
+                    ));
                 }
                 if let Some(error) = error {
                     line = line.child(
@@ -299,9 +355,32 @@ impl MainView {
                             .child(error.clone()),
                     );
                 }
-                line.children(description).into_any_element()
+                line
             }
-            RowKind::Inherited { source, preview } => base
+            RowKind::Inherited { source, preview } => line
+                .text_color(muted)
+                .child(label(row.label.clone()))
+                .child(
+                    div()
+                        .w(px(EDITOR_WIDTH))
+                        .flex_none()
+                        .min_w_0()
+                        .truncate()
+                        .child(first_line(preview)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_xs()
+                        .child(self.state.cat().ui("inherited_tag")),
+                )
+                .child(go_to_button(
+                    ix,
+                    source.clone(),
+                    self.state.cat().ui("button_go_to_source"),
+                    cx,
+                )),
+            RowKind::RefSource { file, path } => line
                 .text_color(muted)
                 .child(label(row.label.clone()))
                 .child(
@@ -310,36 +389,34 @@ impl MainView {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(format!("{preview}  {}", inherited_text(source))),
-                )
-                .into_any_element(),
-            RowKind::RefSource { file, path } => base
-                .text_color(muted)
-                .child(label(row.label.clone()))
-                .child(
-                    div()
-                        .flex_1()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(ref_source_text(file.as_deref(), path)),
-                )
-                .into_any_element(),
-        }
+                        .child(ref_source_text(self.state.cat(), file.as_deref(), path)),
+                ),
+        };
+        base.child(line).children(description).into_any_element()
     }
 }
 
-/// 매크로 행의 [원본으로 이동] 버튼.
-fn go_to_button(ix: usize, target: Location, cx: &mut Context<MainView>) -> impl IntoElement {
+/// 매크로와 상속 행의 [원본으로 이동] 버튼.
+fn go_to_button(
+    ix: usize,
+    target: Location,
+    label: &'static str,
+    cx: &mut Context<MainView>,
+) -> impl IntoElement {
     Button::new(ElementId::NamedInteger(
         SharedString::from("go-to"),
         ix as u64,
     ))
     .ghost()
     .xsmall()
-    .label(GO_TO_SOURCE)
+    .label(label)
     .on_click(cx.listener(move |this, _, window, cx| {
+        let was_filtered = !this.state.filter.is_empty();
         this.state.go_to(&target);
+        if was_filtered && this.state.filter.is_empty() {
+            this.search
+                .update(cx, |search, cx| search.set_value("", window, cx));
+        }
         this.after_change(window, cx);
     }))
 }

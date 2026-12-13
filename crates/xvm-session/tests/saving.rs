@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, Scalar, Value};
-use xvm_session::{FileSaveResult, Session, SessionError};
+use xvm_session::{FileSaveResult, SaveFailReason, Session, SessionError};
 use xvm_store::{BackupStore, XvmRoot};
 
 const BOOL_KEY: &str = "hangar.showBuyPremiumButton";
@@ -205,12 +205,14 @@ fn locked_file_reports_failed_untouched() {
             (
                 f,
                 FileSaveResult::Failed {
+                    reason: SaveFailReason::Locked { rel },
                     message,
                     original_untouched,
                 },
             ),
         ] => {
             assert_eq!(f, "hangar.xc");
+            assert_eq!(rel, "default/hangar.xc");
             assert!(*original_untouched);
             assert!(
                 message.contains("원본 파일은 변경되지 않았습니다"),
@@ -446,6 +448,13 @@ fn backup_finish_failure_is_reported_neutrally() {
     drop(lock);
 
     assert!(report.all_saved(), "{report:?}");
+    assert!(
+        matches!(
+            report.backup_error_source,
+            Some(xvm_store::StoreError::Io { .. })
+        ),
+        "{report:?}"
+    );
     let msg = report.backup_error.expect("정리 실패가 보고돼야 한다");
     assert!(msg.contains("백업 기록을 마무리하지 못했습니다"), "{msg}");
     assert!(!msg.contains("manifest"), "{msg}");

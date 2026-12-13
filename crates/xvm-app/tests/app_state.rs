@@ -2,6 +2,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, ValueType};
@@ -9,9 +11,12 @@ use xvm_app::app_state::{
     AppState, CloseDecision, CommitOutcome, Dialog, EditOutcome, EditorSnapshot, FileEntry,
     GateDecision, GateRequest, close_guard, file_label, gate, save_button_enabled, window_title,
 };
-use xvm_app::env::{AppPaths, RunMode};
+use xvm_app::env::{AppConfig, AppPaths, EnvError, RunMode};
+use xvm_app::i18n::{Catalog, Lang, detect_system_lang};
 use xvm_app::input_rules::parse_number_input;
-use xvm_app::messages::{self, GAME_RUNNING_BANNER};
+use xvm_app::messages;
+use xvm_app::prefs::ThemePref;
+use xvm_app::tree_model::FileView;
 use xvm_session::SessionError;
 
 fn fixtures() -> PathBuf {
@@ -40,7 +45,11 @@ fn home_with(prepare: impl FnOnce(&Path)) -> (TempDir, PathBuf, AppPaths) {
     prepare(&src);
     let paths = AppPaths::new(tmp.path().join("home"));
     fs::create_dir_all(&paths.base).unwrap();
-    fs::write(&paths.config_file, format!("root = '{}'\n", src.display())).unwrap();
+    fs::write(
+        &paths.config_file,
+        format!("root = '{}'\nlanguage = 'ko'\n", src.display()),
+    )
+    .unwrap();
     (tmp, src, paths)
 }
 
@@ -59,20 +68,142 @@ fn entry<'a>(entries: &'a [FileEntry], name: &str) -> &'a FileEntry {
 }
 
 #[test]
+fn file_entries_title_and_subtitle() {
+    let (_tmp, _src, mut app) = open_app();
+    let entries = app.file_entries();
+    let hit_log = entry(&entries, "hitLog.xc");
+    assert_eq!(hit_log.title, "준 피해 기록");
+    assert_eq!(hit_log.subtitle.as_deref(), Some("hitLog.xc"));
+    app.select_file("hitLog.xc");
+    assert_eq!(
+        app.file_summary().as_deref(),
+        Some("전투에서 내가 준 피해를 기록하는 목록을 설정합니다.")
+    );
+}
+
+#[test]
+fn file_entries_unknown_file_title_is_name() {
+    let (_tmp, _src, paths) = home_with(|src| {
+        fs::write(src.join("default/myCustom.xc"), "{}").unwrap();
+    });
+    let app = AppState::open(paths, &[], true);
+    let entries = app.file_entries();
+    let custom = entry(&entries, "myCustom.xc");
+    assert_eq!(custom.title, "myCustom.xc");
+    assert_eq!(custom.subtitle, None);
+}
+
+#[test]
+fn sidebar_filter_by_title() {
+    let (_tmp, _src, mut app) = open_app();
+    app.filter = "준 피해 기록".into();
+    let entries = app.sidebar_entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "hitLog.xc");
+}
+
+#[test]
+fn sidebar_keeps_selected_file_without_matching_rows() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hitLog.xc");
+    app.filter = "매치되지 않는 검색어".into();
+    let view = app.file_view().unwrap();
+    assert!(matches!(&view, FileView::Rows(rows) if rows.is_empty()));
+    let entries = app.sidebar_entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "hitLog.xc");
+}
+
+#[test]
+fn row_help_is_reused_until_language_or_session_changes() {
+    let (_tmp, _src, mut app) = open_app();
+    app.select_file("hitLog.xc");
+    let path = p("hitLog.showSelfDamage");
+    let help = |app: &mut AppState| -> Arc<str> {
+        let Some(FileView::Rows(rows)) = app.file_view() else {
+            panic!("expected rows");
+        };
+        rows.into_iter()
+            .find(|row| row.path == path)
+            .unwrap()
+            .help
+            .unwrap()
+    };
+    app.filter = "showsel".into();
+    let first = help(&mut app);
+    app.filter.push_str("fDamage");
+    assert!(Arc::ptr_eq(&first, &help(&mut app)));
+    assert_eq!(&*first, "내 전차가 스스로 입힌 피해를 기록에 표시합니다.");
+
+    app.set_language(Lang::En);
+    let english = help(&mut app);
+    assert_eq!(&*english, "Shows damage dealt to your own vehicle.");
+    app.dialog = Some(Dialog::Conflict);
+    app.reload_after_conflict();
+    app.select_file("hitLog.xc");
+    let reloaded = help(&mut app);
+    assert_eq!(reloaded, english);
+    assert!(!Arc::ptr_eq(&reloaded, &english));
+}
+
+#[test]
+fn fully_expanded_vehicle_names_filter_timing() {
+    let (_tmp, _src, mut app) = open_app();
+    let file = "vehicleNames.xc";
+    app.select_file(file);
+    app.trees
+        .get_mut(file)
+        .unwrap()
+        .expand_all(app.session.as_ref().unwrap(), file);
+    let Some(FileView::Rows(all)) = app.file_view() else {
+        panic!("expected vehicle rows");
+    };
+    assert!(all.len() > 1_000);
+
+    app.filter = "type59".into();
+    let start = Instant::now();
+    let filtered = app.file_view();
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(500),
+        "vehicleNames.xc 필터에 {elapsed:?} 걸렸습니다"
+    );
+    let Some(FileView::Rows(matches)) = filtered else {
+        panic!("expected filtered rows");
+    };
+    assert!(matches.iter().any(|row| row.label == "china-Ch01_Type59"));
+    eprintln!(
+        "vehicleNames.xc: {}행에서 {}행을 표시, 캐시 준비 후 필터 1회 {elapsed:?}",
+        all.len(),
+        matches.len()
+    );
+}
+
+#[test]
+fn language_switch_changes_titles() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::En);
+    assert_eq!(entry(&app.file_entries(), "hitLog.xc").title, "Hit log");
+}
+
+#[test]
 fn title_has_profile_and_sandbox_suffix() {
     assert_eq!(
-        window_title(Some("default"), RunMode::Sandbox),
+        window_title(Catalog::get(Lang::Ko), Some("default"), RunMode::Sandbox),
         "XVM Manager — default (샌드박스)"
     );
     assert_eq!(
-        window_title(Some("default"), RunMode::Real),
+        window_title(Catalog::get(Lang::Ko), Some("default"), RunMode::Real),
         "XVM Manager — default (실제 폴더)"
     );
     assert_eq!(
-        window_title(None, RunMode::Sandbox),
+        window_title(Catalog::get(Lang::Ko), None, RunMode::Sandbox),
         "XVM Manager (샌드박스)"
     );
-    assert_eq!(window_title(None, RunMode::Real), "XVM Manager (실제 폴더)");
+    assert_eq!(
+        window_title(Catalog::get(Lang::Ko), None, RunMode::Real),
+        "XVM Manager (실제 폴더)"
+    );
 }
 
 #[test]
@@ -84,8 +215,14 @@ fn file_label_markers() {
 
 #[test]
 fn pending_status_text() {
-    assert_eq!(messages::pending_status(0), "변경 0건");
-    assert_eq!(messages::pending_status(12), "변경 12건");
+    assert_eq!(
+        messages::pending_status(Catalog::get(Lang::Ko), 0),
+        "변경 0건"
+    );
+    assert_eq!(
+        messages::pending_status(Catalog::get(Lang::Ko), 12),
+        "변경 12건"
+    );
 }
 
 #[test]
@@ -101,7 +238,7 @@ fn open_debug_uses_sandbox_and_lists_files() {
     assert_eq!(app.title(), "XVM Manager — default (샌드박스)");
     let entries = app.file_entries();
     assert_eq!(entries.len(), 46);
-    assert!(entries.iter().all(|e| e.label == e.name));
+    assert!(entries.iter().all(|e| e.label == e.title));
     assert_eq!(app.profiles, vec!["default".to_string()]);
     assert_eq!(app.pending_count(), 0);
     assert!(!app.can_save());
@@ -123,10 +260,13 @@ fn open_bad_config_shows_error_and_writes_nothing() {
     let app = AppState::open(paths.clone(), &[], true);
     assert!(app.session.is_none());
     let msg = app.open_error.clone().unwrap();
-    assert!(msg.contains("설정 파일 형식이 올바르지 않습니다"), "{msg}");
+    assert!(
+        msg.starts_with(app.cat().ui("env_bad_config").split('{').next().unwrap()),
+        "{msg}"
+    );
     assert!(!paths.sandbox_root.exists());
     assert!(!paths.backups_dir.exists());
-    assert_eq!(app.title(), "XVM Manager (샌드박스)");
+    assert_eq!(app.title(), window_title(app.cat(), None, RunMode::Sandbox));
     assert!(app.file_entries().is_empty());
 }
 
@@ -139,7 +279,7 @@ fn open_missing_root_shows_error() {
     fs::create_dir_all(&empty).unwrap();
     fs::write(
         &paths.config_file,
-        format!("root = '{}'\n", empty.display()),
+        format!("root = '{}'\nlanguage = 'ko'\n", empty.display()),
     )
     .unwrap();
     let app = AppState::open(paths.clone(), &[], true);
@@ -173,13 +313,139 @@ fn edit_marks_file_dirty_and_undo_redo() {
     assert!(app.toast.is_none(), "{:?}", app.toast);
     assert_eq!(app.pending_count(), 1);
     assert!(app.can_save());
-    assert_eq!(entry(&app.file_entries(), "hangar.xc").label, "hangar.xc ●");
+    let entries = app.file_entries();
+    let hangar = entry(&entries, "hangar.xc");
+    assert_eq!(hangar.label, format!("{} ●", hangar.title));
     assert!(app.can_undo());
     app.undo();
     assert_eq!(app.pending_count(), 0);
     assert!(app.can_redo());
     app.redo();
     assert_eq!(app.pending_count(), 1);
+}
+
+#[test]
+fn set_language_keeps_session_state() {
+    let (_tmp, _src, mut app) = open_app();
+    edit_premium(&mut app);
+    let selected_file = app.selected_file.clone();
+
+    app.set_language(Lang::En);
+
+    assert_eq!(app.pending_count(), 1);
+    assert!(app.can_undo());
+    assert_eq!(app.selected_file, selected_file);
+    assert_eq!(app.title(), "XVM Manager — default (Sandbox)");
+}
+
+#[test]
+fn set_language_persists() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::Ja);
+    let config = AppConfig::load(&app.paths.config_file).unwrap();
+    assert_eq!(config.language, Some(Lang::Ja));
+}
+
+#[test]
+fn set_theme_persists() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_theme(ThemePref::Dark);
+    let config = AppConfig::load(&app.paths.config_file).unwrap();
+    assert_eq!(config.theme, ThemePref::Dark);
+    assert_eq!(config.language, Some(Lang::Ko));
+}
+
+#[test]
+fn set_theme_does_not_pin_detected_language() {
+    let (_tmp, src, paths) = home_with(|_| {});
+    fs::write(&paths.config_file, format!("root = '{}'\n", src.display())).unwrap();
+    let mut app = AppState::open(paths.clone(), &[], true);
+    let detected = detect_system_lang(sys_locale::get_locale().as_deref());
+    assert_eq!(app.lang, detected);
+
+    app.set_theme(ThemePref::Dark);
+
+    let config = AppConfig::load(&paths.config_file).unwrap();
+    assert_eq!(config.theme, ThemePref::Dark);
+    assert_eq!(config.language, None);
+    let saved = fs::read_to_string(&paths.config_file).unwrap();
+    let document = saved.parse::<toml_edit::DocumentMut>().unwrap();
+    assert!(!document.contains_key("language"));
+
+    app.set_language(detected);
+    assert_eq!(
+        AppConfig::load(&paths.config_file).unwrap().language,
+        Some(detected)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn prefs_save_failure_shows_toast_and_applies() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::En);
+    let path = app.paths.config_file.clone();
+    let writable = fs::metadata(&path).unwrap().permissions();
+    let mut readonly = writable.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&path, readonly).unwrap();
+
+    app.set_theme(ThemePref::Light);
+
+    fs::set_permissions(&path, writable).unwrap();
+    assert_eq!(app.theme, ThemePref::Light);
+    let toast = app.take_toast().unwrap();
+    assert!(toast.starts_with("Could not save settings:"), "{toast}");
+    assert!(
+        toast.contains("Changes apply only for this session."),
+        "{toast}"
+    );
+    assert!(
+        toast.contains("The settings file was not changed."),
+        "{toast}"
+    );
+    assert!(
+        !toast.contains(Catalog::get(Lang::En).ui("untouched")),
+        "{toast}"
+    );
+    assert_eq!(AppConfig::load(&path).unwrap().theme, ThemePref::System);
+}
+
+#[test]
+fn settings_dialog_goes_through_gate() {
+    let (_tmp, _src, mut app) = open_app();
+    app.set_language(Lang::En);
+    app.request_settings(snap(true, true, true));
+    assert_eq!(app.dialog, None);
+    assert_eq!(
+        app.take_toast().as_deref(),
+        Some(Catalog::get(Lang::En).ui("finish_input_first"))
+    );
+
+    app.request_settings(snap(false, false, true));
+    assert_eq!(app.dialog, None);
+    app.request_settings(snap(false, true, false));
+    assert_eq!(app.dialog, Some(Dialog::Settings));
+}
+
+#[test]
+fn language_from_config_or_system() {
+    let (_tmp, _src, paths) = home_with(|_| {});
+    let original = fs::read_to_string(&paths.config_file).unwrap();
+    fs::write(
+        &paths.config_file,
+        original.replace("language = 'ko'", "language = 'ru'"),
+    )
+    .unwrap();
+    assert_eq!(AppState::open(paths.clone(), &[], true).lang, Lang::Ru);
+
+    fs::write(
+        &paths.config_file,
+        original.replace("language = 'ko'\n", ""),
+    )
+    .unwrap();
+    let system = detect_system_lang(sys_locale::get_locale().as_deref());
+    assert_eq!(AppState::open(paths, &[], true).lang, system);
 }
 
 #[test]
@@ -197,10 +463,13 @@ fn set_value_error_goes_to_toast() {
     app.select_file("hangar.xc");
     let path = p("hangar.noSuchKey");
     app.set_value(&path, NewValue::Bool(false));
-    let expected = messages::session_error(&SessionError::NoSuchPath(Location {
-        file: "hangar.xc".into(),
-        path,
-    }));
+    let expected = messages::session_error(
+        Catalog::get(Lang::Ko),
+        &SessionError::NoSuchPath(Location {
+            file: "hangar.xc".into(),
+            path,
+        }),
+    );
     assert_eq!(app.toast.as_deref(), Some(expected.as_str()));
     assert_eq!(app.pending_count(), 0);
 }
@@ -220,7 +489,7 @@ fn profile_switch_request() {
     assert_eq!(app.dialog, None);
     assert_eq!(
         app.toast.as_deref(),
-        Some(messages::session_error(&SessionError::Dirty).as_str())
+        Some(messages::session_error(Catalog::get(Lang::Ko), &SessionError::Dirty).as_str())
     );
 }
 
@@ -233,9 +502,12 @@ fn diff_preview_request_and_banner() {
     assert_eq!(app.dialog, Some(Dialog::DiffPreview));
     assert_eq!(app.banner(), None);
     app.game_running = true;
-    assert_eq!(app.banner(), Some(GAME_RUNNING_BANNER));
     assert_eq!(
-        GAME_RUNNING_BANNER,
+        app.banner(),
+        Some(Catalog::get(Lang::Ko).ui("game_running_banner"))
+    );
+    assert_eq!(
+        Catalog::get(Lang::Ko).ui("game_running_banner"),
         "⚠ 게임 실행 중: 저장하면 게임이 설정을 바로 다시 읽습니다"
     );
 }
@@ -251,13 +523,16 @@ fn take_toast_clears() {
 #[test]
 fn failed_state_has_no_session() {
     let app = AppState::failed(
-        "오류".into(),
+        &EnvError::NoAppData,
         AppPaths::new(PathBuf::from("h")),
         RunMode::Sandbox,
     );
     assert!(app.session.is_none());
-    assert_eq!(app.open_error.as_deref(), Some("오류"));
-    assert_eq!(app.title(), "XVM Manager (샌드박스)");
+    assert_eq!(
+        app.open_error.as_deref(),
+        Some(app.cat().ui("env_no_app_data"))
+    );
+    assert_eq!(app.title(), window_title(app.cat(), None, RunMode::Sandbox));
 }
 
 fn find_path(app: &AppState, file: &str, key: &str) -> NodePath {
@@ -275,12 +550,14 @@ fn find_path(app: &AppState, file: &str, key: &str) -> NodePath {
 fn go_to_selects_reveals_and_requests_scroll() {
     let (_tmp, _src, mut app) = open_app();
     app.select_file("@xvm.xc");
+    app.filter = "source-only search".into();
     let target = Location {
         file: "hangar.xc".into(),
         path: p("hangar.showBuyPremiumButton"),
     };
     app.go_to(&target);
     assert_eq!(app.selected_file.as_deref(), Some("hangar.xc"));
+    assert!(app.filter.is_empty());
     assert!(app.trees["hangar.xc"].is_expanded(&p("hangar")));
     assert_eq!(app.take_scroll_to(), Some(target.path.clone()));
     assert_eq!(app.take_scroll_to(), None);
@@ -337,7 +614,7 @@ fn commit_number_valid_and_invalid() {
     assert_eq!(app.pending_count(), 0);
     assert_eq!(
         app.input_error(&path),
-        Some(parse_number_input("abc").unwrap_err().as_str())
+        Some(parse_number_input("abc").unwrap_err().message(app.cat()))
     );
     app.commit_input(&path, ValueType::Number { quoted: false }, " 55 ");
     assert_eq!(app.pending_count(), 1);
@@ -471,8 +748,14 @@ fn diff_preview_without_changes_shows_toast() {
     let (_tmp, _src, mut app) = open_app();
     app.open_diff_preview();
     assert_eq!(app.dialog, None);
-    assert_eq!(app.toast.as_deref(), Some(messages::NO_CHANGES));
-    assert_eq!(messages::NO_CHANGES, "저장할 변경이 없습니다.");
+    assert_eq!(
+        app.toast.as_deref(),
+        Some(Catalog::get(Lang::Ko).ui("no_changes"))
+    );
+    assert_eq!(
+        Catalog::get(Lang::Ko).ui("no_changes"),
+        "저장할 변경이 없습니다."
+    );
 }
 
 #[test]
@@ -495,7 +778,10 @@ fn diff_sections_group_by_file() {
 
 #[test]
 fn diff_line_format() {
-    assert_eq!(messages::diff_line(&p("a.b"), "1", "2"), "a.b: 1 → 2");
+    assert_eq!(
+        messages::diff_line(Catalog::get(Lang::Ko), &p("a.b"), "1", "2"),
+        "a.b: 1 → 2"
+    );
 }
 
 #[test]
@@ -541,8 +827,13 @@ fn confirm_save_writes_only_sandbox_and_backs_up() {
     let expected = "1개 파일 저장, 0개 실패\nhangar.xc: 저장했습니다.";
     assert_eq!(app.dialog, Some(Dialog::SaveResult(expected.into())));
     assert_eq!(app.pending_count(), 0);
-    assert_eq!(entry(&app.file_entries(), "hangar.xc").label, "hangar.xc");
-    assert_eq!(messages::pending_status(app.pending_count()), "변경 0건");
+    let entries = app.file_entries();
+    let hangar = entry(&entries, "hangar.xc");
+    assert_eq!(hangar.label, hangar.title);
+    assert_eq!(
+        messages::pending_status(Catalog::get(Lang::Ko), app.pending_count()),
+        "변경 0건"
+    );
 
     let sandbox_after = fs::read(&sandbox).unwrap();
     assert_ne!(sandbox_after, sandbox_before);
@@ -613,7 +904,7 @@ fn reload_after_conflict_discards_edits_and_resets_view() {
 #[test]
 fn switch_prompt_text() {
     assert_eq!(
-        messages::switch_profile_prompt("alt"),
+        messages::switch_profile_prompt(Catalog::get(Lang::Ko), "alt"),
         "'alt' 프로필로 전환합니다. xvm.xc를 바꾸기 전에 백업합니다."
     );
 }
@@ -626,7 +917,7 @@ fn switch_dirty_shows_toast_without_dialog() {
     assert_eq!(app.dialog, None);
     assert_eq!(
         app.toast.as_deref(),
-        Some(messages::session_error(&SessionError::Dirty).as_str())
+        Some(messages::session_error(Catalog::get(Lang::Ko), &SessionError::Dirty).as_str())
     );
 }
 
@@ -660,6 +951,33 @@ fn switch_clean_confirms_and_changes_profile() {
 }
 
 #[test]
+fn profile_switch_rebuilds_row_help_cache() {
+    let (_tmp, _src, mut app) = open_app_with_alt();
+    let help = |app: &mut AppState| {
+        app.select_file("hitLog.xc");
+        app.filter = "showSelfDamage".into();
+        let Some(FileView::Rows(rows)) = app.file_view() else {
+            panic!("expected rows");
+        };
+        rows.into_iter()
+            .find(|row| row.path == p("hitLog.showSelfDamage"))
+            .unwrap()
+            .help
+            .unwrap()
+    };
+    let before = help(&mut app);
+
+    app.request_profile_switch("alt");
+    app.confirm_switch();
+
+    assert_eq!(app.session.as_ref().unwrap().profile(), "alt");
+    let after = help(&mut app);
+    assert_eq!(before, after);
+    assert!(!Arc::ptr_eq(&before, &after));
+    assert!(Arc::ptr_eq(&after, &help(&mut app)));
+}
+
+#[test]
 fn switch_unknown_profile_keeps_session() {
     let (_tmp, _src, mut app) = open_app_with_alt();
     app.request_profile_switch("nope");
@@ -675,8 +993,10 @@ fn switch_backup_incomplete_keeps_switch_and_warns() {
     app.select_file("hangar.xc");
     app.dialog = Some(Dialog::SwitchProfile("alt".into()));
     let generation = app.view_generation;
-    let err = SessionError::SwitchedBackupIncomplete("manifest".into());
-    let expected = messages::session_error(&err);
+    let err = SessionError::SwitchedBackupIncomplete(xvm_store::StoreError::OutsideRoot(
+        "manifest.json".into(),
+    ));
+    let expected = messages::session_error(Catalog::get(Lang::Ko), &err);
     app.finish_switch(Err(err));
     assert_eq!(app.dialog, None);
     assert_eq!(app.toast.as_deref(), Some(expected.as_str()));
@@ -778,11 +1098,11 @@ fn gate_close_branches() {
 #[test]
 fn gate_messages() {
     assert_eq!(
-        messages::FINISH_INPUT_FIRST,
+        Catalog::get(Lang::Ko).ui("finish_input_first"),
         "입력을 마친 뒤 다시 시도하세요."
     );
     assert_eq!(
-        messages::APPLIED_AFTER_DIALOG,
+        Catalog::get(Lang::Ko).ui("applied_after_dialog"),
         "대화상자를 닫은 뒤 반영됩니다."
     );
 }
@@ -795,7 +1115,10 @@ fn set_value_at_reports_blocked_while_dialog_open() {
     let alpha = find_path(&app, "hangar.xc", "shadow.alpha");
     let r = app.set_value_at("hangar.xc", &alpha, NewValue::Number("55".into()));
     assert_eq!(r, EditOutcome::BlockedByDialog);
-    assert_eq!(app.toast.as_deref(), Some(messages::APPLIED_AFTER_DIALOG));
+    assert_eq!(
+        app.toast.as_deref(),
+        Some(Catalog::get(Lang::Ko).ui("applied_after_dialog"))
+    );
     assert_eq!(app.pending_count(), 1);
     assert_eq!(
         app.current_display("hangar.xc", &alpha).as_deref(),
@@ -845,7 +1168,7 @@ fn close_with_uncommitted_buffer_asks_even_without_pending() {
     assert_eq!(app.dialog, Some(Dialog::CloseConfirm));
     assert_eq!(
         app.close_confirm_text(),
-        messages::close_confirm_body(0, true)
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 0, true)
     );
     app.cancel_dialog();
     assert_eq!(app.request_close(false), CloseDecision::CloseNow);
@@ -855,12 +1178,15 @@ fn close_with_uncommitted_buffer_asks_even_without_pending() {
 #[test]
 fn close_confirm_body_mentions_uncommitted_input() {
     assert_eq!(
-        messages::close_confirm_body(2, false),
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 2, false),
         "저장하지 않은 변경 2건이 있습니다. 저장하지 않고 닫으면 변경 내용을 잃습니다."
     );
-    assert!(messages::close_confirm_body(0, true).contains("아직 반영하지 않은 입력"));
+    assert!(
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 0, true)
+            .contains("아직 반영하지 않은 입력")
+    );
     assert_eq!(
-        messages::close_confirm_body(0, true),
+        messages::close_confirm_body(Catalog::get(Lang::Ko), 0, true),
         "아직 반영하지 않은 입력이 있습니다. 저장하지 않고 닫으면 입력 내용을 잃습니다."
     );
 }
@@ -913,7 +1239,7 @@ fn backup_folder_target_existing_and_missing() {
 
     let tmp = TempDir::new().unwrap();
     let paths = AppPaths::new(tmp.path().join("home"));
-    let failed = AppState::failed("x".into(), paths.clone(), RunMode::Sandbox);
+    let failed = AppState::failed(&EnvError::NoAppData, paths.clone(), RunMode::Sandbox);
     let msg = failed.backup_folder_target().unwrap_err();
     assert!(msg.contains("백업 폴더가 아직 없습니다"), "{msg}");
     assert!(!paths.base.exists());

@@ -2,14 +2,13 @@
 
 use xc_core::{Location, unescape};
 
+use crate::i18n::Catalog;
 use crate::input_rules::normalize_color_input;
 
 /// 변경된 행 표시.
 const DIRTY_MARK: &str = "●";
 /// null 행에 보일 글자.
 pub const NULL_TEXT: &str = "null";
-/// 매크로 행의 [원본으로 이동] 버튼 글자.
-pub const GO_TO_SOURCE: &str = "원본으로 이동";
 
 /// 편집기에 보일 값. 문자열 토큰은 이스케이프를 풀고(따옴표 제외), 나머지는 원문 그대로다.
 /// 풀 수 없는 문자열 토큰은 원문을 그대로 보인다.
@@ -35,22 +34,23 @@ pub fn macro_text(label: &str, preview: &str) -> String {
     format!("⤷ {label} = {preview}")
 }
 
-/// `"(상속됨 · $ref {source.path})"`
-pub fn inherited_text(source: &Location) -> String {
-    format!("(상속됨 · $ref {})", source.path)
+/// 값의 원본 파일과 경로를 표시한다.
+pub fn inherited_text(cat: &Catalog, source: &Location) -> String {
+    cat.fmt(
+        "inherited_from",
+        &[("file", &source.file), ("path", &source.path.to_string())],
+    )
 }
 
 /// `"$ref → {file:}{path}"`. 파일이 있으면 `파일:` 접두를 붙인다.
-pub fn ref_source_text(file: Option<&str>, path: &str) -> String {
-    match file {
-        Some(f) => format!("$ref → {f}:{path}"),
-        None => format!("$ref → {path}"),
-    }
+pub fn ref_source_text(cat: &Catalog, file: Option<&str>, path: &str) -> String {
+    let location = file.map_or_else(|| path.to_owned(), |file| format!("{file}:{path}"));
+    cat.fmt("ref_source", &[("location", &location)])
 }
 
 /// `"영향받는 곳 {n}개"`
-pub fn usages_text(n: usize) -> String {
-    format!("영향받는 곳 {n}개")
+pub fn usages_text(cat: &Catalog, n: usize) -> String {
+    cat.fmt("row_usages", &[("n", &n.to_string())])
 }
 
 /// 색상 표시값(`0xRRGGBB`/`#RRGGBB`)을 견본용 `0xRRGGBB` 정수로 바꾼다.

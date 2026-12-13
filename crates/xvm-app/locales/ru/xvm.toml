@@ -1,0 +1,1961 @@
+[glossary]
+"align" = "Задаёт выравнивание по горизонтали."
+"alpha" = "Задаёт непрозрачность."
+"antiAliasType" = "Выбирает режим сглаживания текста."
+"bgColor" = "Задаёт цвет фона."
+"bindToIcon" = "Задаёт, отсчитывать ли положение по горизонтали от иконки техники."
+"blowupMessage" = "Задаёт текст при взрыве боеукладки машины."
+"blur" = "Задаёт размытие тени."
+"bold" = "Управляет жирным начертанием текста."
+"borderColor" = "Задаёт цвет рамки."
+"damageMessage" = "Задаёт текст при получении урона машиной."
+"dx" = "Задаёт смещение по горизонтали."
+"dy" = "Задаёт смещение по вертикали."
+"enabled" = "Включает или выключает функцию."
+"font" = "Выбирает шрифт."
+"height" = "Задаёт высоту."
+"HT" = "Задаёт значение для тяжёлых танков."
+"italic" = "Управляет курсивным начертанием текста."
+"keyCode" = "Задаёт код клавиши для быстрого вызова."
+"layer" = "Задаёт порядок отрисовки перекрывающихся элементов."
+"LT" = "Задаёт значение для лёгких танков."
+"moveInBattle" = "Позволяет перемещать элемент в бою."
+"MT" = "Задаёт значение для средних танков."
+"offsetX" = "Задаёт смещение от точки привязки по горизонтали."
+"offsetY" = "Задаёт смещение от точки привязки по вертикали."
+"onHold" = "Активирует функцию только при удержании клавиши."
+"removeSquadIcon" = "Задаёт, скрывать ли иконки взводов."
+"scale" = "Задаёт масштаб отображения."
+"scaleX" = "Задаёт масштаб по горизонтали."
+"scaleY" = "Задаёт масштаб по вертикали."
+"screenHAlign" = "Задаёт точку привязки к экрану по горизонтали."
+"screenVAlign" = "Задаёт точку привязки к экрану по вертикали."
+"shadow" = "Определяет параметры тени."
+"showSpeaker" = "Задаёт, показывать ли индикатор говорящего в голосовом чате."
+"SPG" = "Задаёт значение для САУ."
+"src" = "Задаёт путь к изображению."
+"strength" = "Задаёт интенсивность тени."
+"TD" = "Задаёт значение для ПТ-САУ."
+"textFormat" = "Определяет стиль и выравнивание текста."
+"thickness" = "Задаёт толщину линии."
+"updateEvent" = "Выбирает событие, обновляющее отображение."
+"valign" = "Задаёт выравнивание по вертикали."
+"vehicleIconOffsetXLeft" = "Задаёт смещение иконок техники левой команды по горизонтали."
+"vehicleIconOffsetXRight" = "Задаёт смещение иконок техники правой команды по горизонтали."
+"width" = "Задаёт ширину."
+"x" = "Задаёт положение по горизонтали."
+"y" = "Задаёт положение по вертикали."
+
+[[file]]
+name = "@xvm.xc"
+title = "Профиль XVM"
+summary = "Определяет сведения о профиле и ссылки на другие файлы настроек."
+
+[[file.entry]]
+path = ["configVersion"]
+text = "Указывает версию формата конфигурации XVM."
+
+[[file.entry]]
+path = ["autoReloadConfig"]
+text = "Включает автоматическую перезагрузку конфигурации."
+
+[[file.entry]]
+path = ["language"]
+text = "Выбирает язык XVM в игре."
+
+[[file.entry]]
+path = ["userLanguageFolder"]
+text = "Задаёт папку пользовательских переводов относительно профиля."
+
+[[file.entry]]
+path = ["region"]
+text = "Выбирает игровой регион для XVM."
+
+[[file.entry]]
+path = ["definition", "author"]
+text = "Указывает автора или команду, создавших профиль."
+
+[[file.entry]]
+path = ["definition", "description"]
+text = "Описывает этот профиль конфигурации."
+
+[[file.entry]]
+path = ["definition", "url"]
+text = "Задаёт адрес публикации обновлений профиля."
+
+[[file]]
+name = "alpha.xc"
+title = "Динамическая прозрачность"
+summary = "Задаёт непрозрачность в зависимости от засвета, статистики и прочности машины."
+
+[[file.entry]]
+path = ["alpha", "*", "*", "value"]
+text = "Задаёт верхнюю границу диапазона непрозрачности."
+
+[[file.entry]]
+path = ["alpha", "*", "*", "alpha"]
+text = "Задаёт непрозрачность для диапазона статистики или прочности."
+
+[[file.entry]]
+path = ["alpha", "x"]
+text = "Задаёт непрозрачность по диапазонам шкалы XVM."
+
+[[file.entry]]
+path = ["alpha", "spotted", "*"]
+text = "Задаёт непрозрачность для этого статуса засвета машины."
+
+[[file.entry]]
+path = ["def", "alphaRating", "*"]
+text = "Задаёт повторно используемую непрозрачность для диапазона статистики."
+
+[[file.entry]]
+path = ["def", "alphaHP", "*"]
+text = "Задаёт повторно используемую непрозрачность для диапазона прочности."
+
+[[file]]
+name = "battle.xc"
+title = "Боевой интерфейс"
+summary = "Настраивает боевой интерфейс и индикатор «Шестое чувство»."
+
+[[file.entry]]
+path = ["battle", "mirroredVehicleIcons"]
+text = "Зеркально отражает иконки техники на одной стороне интерфейса."
+
+[[file.entry]]
+path = ["battle", "showPostmortemTips"]
+text = "Показывает нижнюю панель подсказок после уничтожения вашей машины."
+
+[[file.entry]]
+path = ["battle", "showPrebattleDogTags"]
+text = "Показывает анимацию жетонов союзников перед началом боя."
+
+[[file.entry]]
+path = ["battle", "showPostmortemDogTag"]
+text = "Показывает жетон противника после уничтожения вашей машины."
+
+[[file.entry]]
+path = ["battle", "showBattleHint"]
+text = "Показывает подсказки во время боя."
+
+[[file.entry]]
+path = ["battle", "highlightVehicleIcon"]
+text = "Подсвечивает иконки вашей техники и техники совзводных."
+
+[[file.entry]]
+path = ["battle", "clockFormat"]
+text = "Задаёт формат часов рядом со счётчиком FPS."
+
+[[file.entry]]
+path = ["battle", "clanIconsFolder"]
+text = "Задаёт папку иконок кланов относительно папки ресурсов XVM."
+
+[[file.entry]]
+path = ["battle", "sixthSense", "icon"]
+text = "Задаёт путь к изображению иконки «Шестое чувство»."
+
+[[file.entry]]
+path = ["battle", "sixthSense", "duration"]
+text = "Задаёт длительность индикации «Шестого чувства» в миллисекундах."
+
+[[file.entry]]
+path = ["battle", "minimapDeadSwitch"]
+text = "Переключает наблюдаемую машину на миникарте после уничтожения вашей машины."
+
+[[file.entry]]
+path = ["fragCorrelation", "showAliveNotFrags"]
+text = "Показывает число оставшихся в бою машин вместо числа уничтоженных."
+
+[[file]]
+name = "battleLabels.xc"
+title = "Боевые надписи"
+summary = "Выбирает информационные элементы, видимые в бою."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "Подключает шаблон информационного элемента для показа в бою."
+
+[[file]]
+name = "battleLabelsTemplates.xc"
+title = "Шаблоны боевых надписей"
+summary = "Настраивает вид боевых элементов, например логов урона и прочности команд."
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "Задаёт содержимое и разметку этого боевого элемента."
+
+[[file.entry]]
+path = ["def", "hitLogBackground", "format"]
+text = "Задаёт разметку подложки лога нанесённого урона."
+
+[[file.entry]]
+path = ["def", "damageLogBackground", "format"]
+text = "Задаёт разметку подложки лога полученного урона."
+
+[[file.entry]]
+path = ["def", "lastHitBackground", "format"]
+text = "Задаёт разметку подложки последнего попадания."
+
+[[file.entry]]
+path = ["def", "totalHP", "format"]
+text = "Задаёт формат суммарной прочности союзников и противников."
+
+[[file.entry]]
+path = ["def", "avgDamage", "format"]
+text = "Задаёт формат отображения нанесённого урона относительно среднего."
+
+[[file.entry]]
+path = ["def", "mainGun", "format"]
+text = "Задаёт формат прогресса по урону для медали «Основной калибр»."
+
+[[file.entry]]
+path = ["def", "fire", "format"]
+text = "Задаёт текст, отображаемый при пожаре на машине."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseDown"]
+text = "Задаёт событие нажатия кнопки мыши на элементе."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseUp"]
+text = "Задаёт событие отпускания кнопки мыши на элементе."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseMove"]
+text = "Задаёт событие движения мыши над элементом."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseWheel"]
+text = "Задаёт событие прокрутки колеса мыши над элементом."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта."
+
+[[file]]
+name = "battleLoading.xc"
+title = "Экран загрузки боя"
+summary = "Настраивает списки команд и статистику на экране загрузки боя."
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "Задаёт формат часов на экране загрузки боя."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "Скрывает иконку класса, освобождая место для форматированного поля техники."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "Задаёт формат имён игроков и статистики левой команды."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "Задаёт формат имён игроков и статистики правой команды."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "Задаёт формат колонки названий техники левой команды."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "Задаёт формат колонки названий техники правой команды."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "Показывает рамку вокруг имени игрока."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "Показывает рамку вокруг названия техники."
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "Затемняет иконки игроков, ещё загружающихся в бой."
+
+[[file]]
+name = "battleLoadingTips.xc"
+title = "Экран загрузки боя с подсказками"
+summary = "Настраивает списки команд на экране загрузки с подсказками."
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "Задаёт формат часов на экране загрузки боя."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "Скрывает иконку класса, освобождая место для форматированного поля техники."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "Задаёт формат имён игроков и статистики левой команды."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "Задаёт формат имён игроков и статистики правой команды."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "Задаёт формат колонки названий техники левой команды."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "Задаёт формат колонки названий техники правой команды."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "Показывает рамку вокруг имени игрока."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "Показывает рамку вокруг названия техники."
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "Затемняет иконки игроков, ещё загружающихся в бой."
+
+[[file]]
+name = "battleResults.xc"
+title = "Результаты боя"
+summary = "Настраивает награды и сведения в окне результатов боя."
+
+[[file.entry]]
+path = ["battleResults", "startPage"]
+text = "Выбирает страницу, открывающуюся первой в окне результатов боя."
+
+[[file.entry]]
+path = ["battleResults", "showTotalExperience"]
+text = "Показывает общий опыт на первой странице результатов боя."
+
+[[file.entry]]
+path = ["battleResults", "showCrewExperience"]
+text = "Показывает опыт экипажа на первой странице результатов боя."
+
+[[file.entry]]
+path = ["battleResults", "showNetIncome"]
+text = "Показывает чистый доход в кредитах на первой странице результатов боя."
+
+[[file.entry]]
+path = ["battleResults", "showExtendedInfo"]
+text = "Показывает процент попаданий и урон на первой странице результатов боя."
+
+[[file.entry]]
+path = ["battleResults", "showStandardFrontLineInterface"]
+text = "Использует стандартный экран результатов для боёв «Линия фронта»."
+
+[[file.entry]]
+path = ["battleResults", "showPlayerSatisfactionWidget"]
+text = "Показывает элемент для оценки боя игроком."
+
+[[file.entry]]
+path = ["battleResults", "bonusState", "backgroundAlpha"]
+text = "Задаёт непрозрачность фона панели статуса бонуса в процентах."
+
+[[file]]
+name = "camera.xc"
+title = "Боевая камера"
+summary = "Настраивает кратность и перемещение камеры для каждого режима обзора."
+
+[[file.entry]]
+path = ["camera", "*", "shotRecoilEffect"]
+text = "Показывает эффект отдачи при выстреле, если включена динамическая камера."
+
+[[file.entry]]
+path = ["camera", "sniper", "zooms", "*"]
+text = "Задаёт одну из доступных кратностей снайперского прицела."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "format"]
+text = "Задаёт вид индикации кратности в снайперском режиме."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "size"]
+text = "Задаёт размер шрифта индикатора кратности."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "color"]
+text = "Задаёт цвет текста индикатора кратности."
+
+[[file]]
+name = "captureBar.xc"
+title = "Полоса захвата базы"
+summary = "Настраивает вид хода захвата базы, числа машин и оставшегося времени."
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "format"]
+text = "Задаёт формат заголовка для текущего состояния захвата."
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "done"]
+text = "Задаёт формат заголовка по завершении захвата."
+
+[[file.entry]]
+path = ["captureBar", "*", "players", "format"]
+text = "Задаёт формат отображения числа захватывающих машин."
+
+[[file.entry]]
+path = ["captureBar", "*", "timer", "format"]
+text = "Задаёт формат отображения времени до завершения захвата."
+
+[[file.entry]]
+path = ["captureBar", "*", "background", "format"]
+text = "Задаёт разметку подложки полосы захвата базы."
+
+[[file]]
+name = "carousel.xc"
+title = "Карусель техники"
+summary = "Настраивает вид карусели техники, фильтры и сортировку."
+
+[[file.entry]]
+path = ["carousel", "rows"]
+text = "Задаёт число рядов. При нуле используются настройки игры."
+
+[[file.entry]]
+path = ["carousel", "showTotalSlots"]
+text = "Показывает общее число слотов на плитке покупки техники."
+
+[[file.entry]]
+path = ["carousel", "showUsedSlots"]
+text = "Показывает число занятых слотов на плитке покупки слота."
+
+[[file.entry]]
+path = ["carousel", "types_order", "*"]
+text = "Задаёт класс техники на этой позиции в порядке сортировки."
+
+[[file.entry]]
+path = ["carousel", "sorting_criteria", "*"]
+text = "Выбирает критерий сортировки техники с этим приоритетом."
+
+[[file]]
+name = "carouselNormal.xc"
+title = "Стандартные карточки техники"
+summary = "Настраивает вид полей стандартных карточек техники в ангаре."
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "Задаёт содержимое и разметку дополнительного поля карточки техники."
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "Задаёт цвет тени текста карточек техники."
+
+[[file]]
+name = "carouselSmall.xc"
+title = "Компактные карточки техники"
+summary = "Настраивает вид полей компактных карточек техники в ангаре."
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "Задаёт содержимое и разметку дополнительного поля карточки техники."
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "Задаёт цвет тени текста карточек техники."
+
+[[file]]
+name = "colors.xc"
+title = "Динамические цвета"
+summary = "Задаёт цвета по команде, причине урона, статистике и прочности."
+
+[[file.entry]]
+path = ["colors", "*", "*", "value"]
+text = "Задаёт верхнюю границу диапазона цвета."
+
+[[file.entry]]
+path = ["colors", "*", "*", "color"]
+text = "Задаёт цвет для диапазона статистики или прочности."
+
+[[file.entry]]
+path = ["colors", "x"]
+text = "Задаёт цвета по диапазонам шкалы XVM."
+
+[[file.entry]]
+path = ["def", "colorRating", "*"]
+text = "Задаёт повторно используемый цвет для диапазона статистики."
+
+[[file.entry]]
+path = ["def", "colorHP", "*"]
+text = "Задаёт повторно используемый цвет для диапазона прочности."
+
+[[file.entry]]
+path = ["colors", "system", "*"]
+text = "Задаёт системный цвет для команды и состояния техники."
+
+[[file.entry]]
+path = ["colors", "dmg_kind", "*"]
+text = "Задаёт цвет отображения для этого вида урона."
+
+[[file.entry]]
+path = ["colors", "damage", "*"]
+text = "Задаёт цвет для сочетания атакующего, цели и результата урона."
+
+[[file.entry]]
+path = ["colors", "spotted", "*"]
+text = "Задаёт цвет отображения для этого статуса засвета машины."
+
+[[file.entry]]
+path = ["colors", "totalHP", "*"]
+text = "Задаёт цвет для этого соотношения прочности команд."
+
+[[file.entry]]
+path = ["colors", "vtype", "premium"]
+text = "Задаёт цвет отображения премиум техники."
+
+[[file.entry]]
+path = ["colors", "vtype", "usePremiumColor"]
+text = "Задаёт, использовать ли отдельный цвет для премиум техники."
+
+[[file.entry]]
+path = ["def", "al"]
+text = "Задаёт повторно используемый цвет для союзников."
+
+[[file.entry]]
+path = ["def", "sq"]
+text = "Задаёт повторно используемый цвет для совзводных."
+
+[[file.entry]]
+path = ["def", "tk"]
+text = "Задаёт повторно используемый цвет для тимкиллеров."
+
+[[file.entry]]
+path = ["def", "en"]
+text = "Задаёт повторно используемый цвет для противников."
+
+[[file.entry]]
+path = ["def", "pl"]
+text = "Задаёт повторно используемый цвет для игрока."
+
+[[file.entry]]
+path = ["def", "self"]
+text = "Задаёт повторно используемый цвет урона по собственной машине."
+
+[[file]]
+name = "damageLog.xc"
+title = "Лог полученного урона"
+summary = "Показывает полученный урон и сведения о последнем попадании."
+
+[[file.entry]]
+path = ["damageLog", "disabledDetailStats"]
+text = "Скрывает стандартный подробный индикатор урона."
+
+[[file.entry]]
+path = ["damageLog", "disabledSummaryStats"]
+text = "Скрывает стандартную сводку урона."
+
+[[file.entry]]
+path = ["damageLog", "*", "showHitNoDamage"]
+text = "Показывает попадания без урона."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromFire"]
+text = "Объединяет полученный урон от пожара."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromRamming_WorldCollision"]
+text = "Объединяет повреждения от тарана, столкновений или падений за одну секунду."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromShots"]
+text = "Объединяет попадания от выстрелов, полученные за одну секунду."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromArtAndAirstrike"]
+text = "Объединяет попадания от артобстрела или авиаудара за одну секунду."
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "timeDisplayLastHit"]
+text = "Задаёт время показа последнего попадания в секундах."
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "formatLastHit"]
+text = "Задаёт содержимое и вид индикатора последнего попадания."
+
+[[file.entry]]
+path = ["damageLog", "lastHitBackground", "formatLastHit"]
+text = "Задаёт разметку подложки индикатора последнего попадания."
+
+[[file.entry]]
+path = ["damageLog", "*", "formatHistory"]
+text = "Задаёт разметку каждой строки лога полученного урона."
+
+[[file.entry]]
+path = ["damageLog", "logBackground", "formatHistory"]
+text = "Задаёт разметку подложки строк лога полученного урона."
+
+[[file.entry]]
+path = ["damageLog", "logAltBackground", "formatHistory"]
+text = "Задаёт разметку подложки строк альтернативного лога полученного урона."
+
+[[file.entry]]
+path = ["damageLog", "*", "dmg-kind", "*"]
+text = "Задаёт текст или иконку для этой причины полученного урона."
+
+[[file.entry]]
+path = ["damageLog", "log", "splash-hit", "*"]
+text = "Задаёт текст или иконку в зависимости от наличия урона от осколков снаряда."
+
+[[file.entry]]
+path = ["damageLog", "log", "hit-effects", "*"]
+text = "Задаёт текст или иконку для этого исхода попадания."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:hit-effects", "*"]
+text = "Задаёт цвет отображения для этого исхода попадания."
+
+[[file.entry]]
+path = ["damageLog", "log", "critical-hit", "*"]
+text = "Задаёт значок наличия попадания в модуль или члена экипажа."
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "*"]
+text = "Задаёт обозначение повреждённого модуля или раненого члена экипажа."
+
+[[file.entry]]
+path = ["damageLog", "log", "team-dmg", "*"]
+text = "Задаёт текст или иконку по команде атакующего."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:team-dmg", "*"]
+text = "Задаёт цвет отображения по команде атакующего."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:dmg-kind", "*"]
+text = "Задаёт цвет отображения для этого вида урона."
+
+[[file.entry]]
+path = ["damageLog", "log", "type-shell", "*"]
+text = "Задаёт текст или иконку для этого типа снаряда."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:type-shell", "*"]
+text = "Задаёт цвет отображения для этого типа снаряда."
+
+[[file.entry]]
+path = ["damageLog", "log", "vtype", "*"]
+text = "Задаёт текст или иконку для этого класса техники."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:vtype", "*"]
+text = "Задаёт цвет отображения для этого класса техники."
+
+[[file.entry]]
+path = ["damageLog", "log", "comp-name", "*"]
+text = "Задаёт текст для поражённой части машины."
+
+[[file.entry]]
+path = ["damageLog", "log", "costShell", "*"]
+text = "Задаёт текст для валюты покупки снаряда."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:costShell", "*"]
+text = "Задаёт цвет отображения по валюте покупки снаряда."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "color"]
+text = "Задаёт цвет тени текста в индикации урона."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "angle"]
+text = "Задаёт направление тени текста урона."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "distance"]
+text = "Задаёт расстояние от текста до его тени."
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "no-critical"]
+text = "Задаёт отображение при отсутствии повреждений модулей и ранений экипажа."
+
+[[file]]
+name = "elements.xc"
+title = "Элементы боевого интерфейса"
+summary = "Задаёт свойства отдельных элементов боевого интерфейса."
+
+[[file.entry]]
+path = ["elements"]
+text = "Перечисляет свойства, применяемые к элементам боевого интерфейса."
+
+[[file]]
+name = "hangar.xc"
+title = "Ангар"
+summary = "Настраивает элементы ангара и сведения о серверах."
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "Задаёт выравнивание блока серверов по горизонтали экрана."
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "Задаёт выравнивание блока серверов по вертикали экрана."
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "Задаёт интервал обновления пинга в миллисекундах."
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "Задаёт разделитель между названием сервера и пингом."
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "Задаёт разделитель между названием сервера и числом игроков."
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "Задаёт максимальное число строк в колонке списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "Задаёт промежуток между колонками списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "Задаёт интервал между строками списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "Показывает заголовок списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "Показывает имя сервера в каждой строке."
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "Задаёт минимальную длину отображаемого имени сервера."
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "Задаёт минимальную длину отображаемых значений сервера."
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "Задаёт текст при отсутствии сведений о сервере."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "Задаёт шрифт списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "Задаёт размер шрифта списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "Задаёт цвет названий серверов и разделителей."
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "Задаёт цвет текста для диапазона пинга."
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "Задаёт цвет текста для диапазона числа игроков."
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "Задаёт порог диапазона пинга сервера."
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "Задаёт порог диапазона числа игроков на сервере."
+
+[[file.entry]]
+path = ["*", "*", "currentServerFormat"]
+text = "Задаёт формат текущего сервера в списке."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "Задаёт цвет тени текста в списке серверов."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "Задаёт направление тени текста в списке серверов."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "Задаёт смещение тени текста в списке серверов."
+
+[[file.entry]]
+path = ["hangar", "notificationCounter", "*"]
+text = "Показывает число уведомлений для этого пункта меню ангара."
+
+[[file.entry]]
+path = ["hangar", "*", "rotation"]
+text = "Задаёт угол поворота элемента ангара в градусах."
+
+[[file.entry]]
+path = ["hangar", "lowAmmoPercentage"]
+text = "Задаёт порог остатка боекомплекта в процентах, ниже которого его не хватает."
+
+[[file.entry]]
+path = ["hangar", "blockVehicleIfLowAmmo"]
+text = "Помечает машину как не готовую к бою при нехватке снарядов."
+
+[[file]]
+name = "hitLog.xc"
+title = "Лог нанесённого урона"
+summary = "Настраивает боевой лог нанесённого вами урона."
+
+[[file.entry]]
+path = ["hitLog", "showSelfDamage"]
+text = "Показывает урон, нанесённый собственной машине."
+
+[[file.entry]]
+path = ["hitLog", "showAllyDamage"]
+text = "Показывает урон, нанесённый союзным машинам."
+
+[[file.entry]]
+path = ["hitLog", "log", "scrollLog"]
+text = "Позволяет прокручивать лог нанесённого урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "groupHitsByPlayer"]
+text = "Группирует попадания по имени игрока, в которого попали."
+
+[[file.entry]]
+path = ["hitLog", "log", "lines"]
+text = "Задаёт число видимых строк лога нанесённого урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "addToEnd"]
+text = "Добавляет новые попадания в конец списка."
+
+[[file.entry]]
+path = ["hitLog", "*", "formatHistory"]
+text = "Задаёт разметку каждой строки лога нанесённого урона."
+
+[[file.entry]]
+path = ["hitLog", "logBackground", "formatHistory"]
+text = "Задаёт разметку подложки строк лога нанесённого урона."
+
+[[file.entry]]
+path = ["hitLog", "logAltBackground", "formatHistory"]
+text = "Задаёт разметку подложки строк альтернативного лога нанесённого урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind", "*"]
+text = "Задаёт текст или иконку для этой причины нанесённого урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind-player", "*"]
+text = "Задаёт вид этого типа урона в итогах по каждой цели."
+
+[[file.entry]]
+path = ["hitLog", "log", "team-dmg", "*"]
+text = "Задаёт текст в зависимости от команды поражённой машины."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:team-dmg", "*"]
+text = "Задаёт цвет отображения по команде поражённой машины."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind"]
+text = "Настраивает цвета по типам урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind", "*"]
+text = "Задаёт цвет отображения для этого вида урона."
+
+[[file.entry]]
+path = ["hitLog", "log", "type-shell", "*"]
+text = "Задаёт текст или иконку для этого типа снаряда."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:type-shell", "*"]
+text = "Задаёт цвет отображения для этого типа снаряда."
+
+[[file.entry]]
+path = ["hitLog", "log", "vtype", "*"]
+text = "Задаёт текст или иконку для этого класса техники."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:vtype", "*"]
+text = "Задаёт цвет отображения для этого класса техники."
+
+[[file.entry]]
+path = ["hitLog", "log", "comp-name", "*"]
+text = "Задаёт текст для поражённой части машины."
+
+[[file.entry]]
+path = ["hitLog", "log", "costShell", "*"]
+text = "Задаёт текст для валюты покупки снаряда."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:costShell", "*"]
+text = "Задаёт цвет отображения по валюте покупки снаряда."
+
+[[file]]
+name = "hotkeys.xc"
+title = "Горячие клавиши"
+summary = "Настраивает клавиши масштаба карты и альтернативных боевых элементов."
+
+[[file.entry]]
+path = ["hotkeys", "minimapZoom"]
+text = "Настраивает клавишу масштабирования миникарты."
+
+[[file.entry]]
+path = ["hotkeys", "minimapAltMode"]
+text = "Настраивает клавишу альтернативной миникарты."
+
+[[file.entry]]
+path = ["hotkeys", "markersAltMode"]
+text = "Настраивает клавишу расширенных маркеров техники."
+
+[[file.entry]]
+path = ["hotkeys", "playersPanelAltMode"]
+text = "Настраивает клавишу альтернативных панелей игроков."
+
+[[file.entry]]
+path = ["hotkeys", "hitLogAltMode"]
+text = "Настраивает клавишу альтернативного лога нанесённого урона."
+
+[[file.entry]]
+path = ["hotkeys", "damageLogAltMode"]
+text = "Настраивает клавишу альтернативного лога полученного урона."
+
+[[file]]
+name = "iconset.xc"
+title = "Наборы иконок"
+summary = "Задаёт пути к наборам иконок техники для каждого экрана."
+
+[[file.entry]]
+path = ["iconset", "battleLoadingLeftAtlas"]
+text = "Выбирает атлас иконок левой команды на экране загрузки боя."
+
+[[file.entry]]
+path = ["iconset", "battleLoadingRightAtlas"]
+text = "Выбирает атлас иконок правой команды на экране загрузки боя."
+
+[[file.entry]]
+path = ["iconset", "playersPanelLeftAtlas"]
+text = "Выбирает атлас иконок для левой панели игроков."
+
+[[file.entry]]
+path = ["iconset", "playersPanelRightAtlas"]
+text = "Выбирает атлас иконок для правой панели игроков."
+
+[[file.entry]]
+path = ["iconset", "fullStatsLeftAtlas"]
+text = "Выбирает атлас иконок левой команды на экране статистики боя."
+
+[[file.entry]]
+path = ["iconset", "fullStatsRightAtlas"]
+text = "Выбирает атлас иконок правой команды на экране статистики боя."
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerAllyAtlas"]
+text = "Выбирает атлас иконок маркеров над техникой союзников."
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerEnemyAtlas"]
+text = "Выбирает атлас иконок маркеров над техникой противников."
+
+[[file]]
+name = "login.xc"
+title = "Экран входа"
+summary = "Настраивает сведения о серверах и параметры запуска на экране входа."
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "Задаёт выравнивание блока серверов по горизонтали экрана."
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "Задаёт выравнивание блока серверов по вертикали экрана."
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "Задаёт интервал обновления пинга в миллисекундах."
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "Задаёт разделитель между названием сервера и пингом."
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "Задаёт разделитель между названием сервера и числом игроков."
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "Задаёт максимальное число строк в колонке списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "Задаёт промежуток между колонками списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "Задаёт интервал между строками списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "Показывает заголовок списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "Показывает имя сервера в каждой строке."
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "Задаёт минимальную длину отображаемого имени сервера."
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "Задаёт минимальную длину отображаемых значений сервера."
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "Задаёт текст при отсутствии сведений о сервере."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "Задаёт шрифт списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "Задаёт размер шрифта списка серверов."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "Задаёт цвет названий серверов и разделителей."
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "Задаёт цвет текста для диапазона пинга."
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "Задаёт цвет текста для диапазона числа игроков."
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "Задаёт порог диапазона пинга сервера."
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "Задаёт порог диапазона числа игроков на сервере."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "Задаёт цвет тени текста в списке серверов."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "Задаёт направление тени текста в списке серверов."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "Задаёт смещение тени текста в списке серверов."
+
+[[file.entry]]
+path = ["login", "autologin"]
+text = "Включает автоматический вход."
+
+[[file.entry]]
+path = ["login", "confirmOldReplays"]
+text = "Автоматически подтверждает воспроизведение старых реплеев."
+
+[[file]]
+name = "markers.xc"
+title = "Маркеры техники"
+summary = "Настраивает маркеры над техникой и индикаторы стоковых башен."
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "highVulnerability"]
+text = "Задаёт значок стоковой башни, на которую нельзя поставить топовое орудие."
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "lowVulnerability"]
+text = "Задаёт значок стоковой башни, на которую можно поставить топовое орудие."
+
+[[file]]
+name = "markersAliveExtended.xc"
+title = "Расширенные маркеры уцелевшей техники"
+summary = "Настраивает вид надписей и полос прочности уцелевшей техники в расширенном режиме."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "Задаёт текст и разметку маркера над техникой."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "Задаёт имя маркера для его идентификации в конфигурации."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Задаёт высоту подъёма всплывающего текста урона."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Задаёт максимальный масштаб иконки класса техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Задаёт оттенок контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Задаёт интенсивность тонировки контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Показывает текст рядом с иконкой результата урона."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Задаёт размер рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Задаёт цвет рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Задаёт основной цвет полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Задаёт второй цвет градиента полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Задаёт цвет анимации потери прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Задаёт длительность затухания анимации потери прочности в секундах."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Задаёт цвет текста маркера над техникой."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта маркера над техникой."
+
+[[file]]
+name = "markersAliveNormal.xc"
+title = "Стандартные маркеры уцелевшей техники"
+summary = "Настраивает вид стандартных надписей и полос прочности уцелевшей техники."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "Задаёт текст и разметку маркера над техникой."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "Задаёт имя маркера для его идентификации в конфигурации."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Задаёт высоту подъёма всплывающего текста урона."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Задаёт максимальный масштаб иконки класса техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Задаёт оттенок контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Задаёт интенсивность тонировки контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Показывает текст рядом с иконкой результата урона."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Задаёт размер рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Задаёт цвет рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Задаёт основной цвет полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Задаёт второй цвет градиента полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Задаёт цвет анимации потери прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Задаёт длительность затухания анимации потери прочности в секундах."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Задаёт цвет текста маркера над техникой."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта маркера над техникой."
+
+[[file]]
+name = "markersDeadExtended.xc"
+title = "Расширенные маркеры уничтоженной техники"
+summary = "Настраивает вид маркеров над уничтоженной техникой в расширенном режиме."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "Задаёт текст и разметку маркера над техникой."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "Задаёт имя маркера для его идентификации в конфигурации."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Задаёт высоту подъёма всплывающего текста урона."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Задаёт максимальный масштаб иконки класса техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Задаёт оттенок контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Задаёт интенсивность тонировки контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Показывает текст рядом с иконкой результата урона."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Задаёт размер рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Задаёт цвет рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Задаёт основной цвет полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Задаёт второй цвет градиента полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Задаёт цвет анимации потери прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Задаёт длительность затухания анимации потери прочности в секундах."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Задаёт цвет текста маркера над техникой."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта маркера над техникой."
+
+[[file]]
+name = "markersDeadNormal.xc"
+title = "Стандартные маркеры уничтоженной техники"
+summary = "Настраивает вид стандартных маркеров над уничтоженной техникой."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "Задаёт высоту подъёма всплывающего текста урона."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "Задаёт максимальный масштаб иконки класса техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "Задаёт оттенок контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "Задаёт интенсивность тонировки контурной иконки техники."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "Показывает текст рядом с иконкой результата урона."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "Задаёт размер рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "Задаёт цвет рамки полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "Задаёт основной цвет полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "Задаёт второй цвет градиента полосы прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "Задаёт цвет анимации потери прочности."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "Задаёт длительность затухания анимации потери прочности в секундах."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "Задаёт цвет текста маркера над техникой."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта маркера над техникой."
+
+[[file]]
+name = "minimap.xc"
+title = "Миникарта"
+summary = "Настраивает маркеры, увеличение, линии направления и дальности на миникарте."
+
+[[file.entry]]
+path = ["minimap", "mapBackgroundImageAlpha"]
+text = "Задаёт непрозрачность фонового изображения миникарты."
+
+[[file.entry]]
+path = ["minimap", "selfIconColor"]
+text = "Задаёт цвет стрелки вашей машины на миникарте."
+
+[[file.entry]]
+path = ["minimap", "selfIconAlpha"]
+text = "Задаёт непрозрачность стрелки вашей машины на миникарте."
+
+[[file.entry]]
+path = ["minimap", "selfIconScale"]
+text = "Задаёт масштаб стрелки вашей машины на миникарте."
+
+[[file.entry]]
+path = ["minimap", "iconAlpha"]
+text = "Задаёт непрозрачность иконок классов техники на миникарте."
+
+[[file.entry]]
+path = ["minimap", "deadAnimationAlpha"]
+text = "Задаёт непрозрачность анимации уничтожения техники на миникарте."
+
+[[file.entry]]
+path = ["minimap", "iconScale"]
+text = "Задаёт масштаб иконок техники на миникарте."
+
+[[file.entry]]
+path = ["minimap", "directionTriangleAlpha"]
+text = "Задаёт непрозрачность зелёного треугольника направления камеры."
+
+[[file.entry]]
+path = ["minimap", "directionLineAlpha"]
+text = "Задаёт непрозрачность стандартной линии направления камеры."
+
+[[file.entry]]
+path = ["minimap", "showDirectionLineAfterDeath"]
+text = "Показывает линию направления камеры после уничтожения вашей машины."
+
+[[file.entry]]
+path = ["minimap", "showCellClickAnimation"]
+text = "Анимирует щелчки по квадратам миникарты."
+
+[[file.entry]]
+path = ["minimap", "minimapAimIcon"]
+text = "Задаёт путь к иконке артиллерийского прицела на миникарте."
+
+[[file.entry]]
+path = ["minimap", "minimapAimIconScale"]
+text = "Задаёт масштаб иконки артиллерийского прицела на миникарте в процентах."
+
+[[file.entry]]
+path = ["minimap", "zoom", "index"]
+text = "Выбирает шаг увеличения миникарты (0–5) для горячей клавиши."
+
+[[file.entry]]
+path = ["minimap", "zoom", "centered"]
+text = "Размещает увеличенную миникарту в центре экрана."
+
+[[file.entry]]
+path = ["minimap", "circlesEnabled"]
+text = "Использует круги дальности XVM на миникарте."
+
+[[file.entry]]
+path = ["minimap", "labelsEnabled"]
+text = "Использует надписи XVM на миникарте."
+
+[[file.entry]]
+path = ["minimap", "linesEnabled"]
+text = "Использует линии направления XVM на миникарте."
+
+[[file.entry]]
+path = ["minimap", "healthPointsEnabled"]
+text = "Использует индикаторы прочности XVM на миникарте."
+
+[[file]]
+name = "minimapAlt.xc"
+title = "Альтернативная миникарта"
+summary = "Подключает настройки альтернативного режима миникарты."
+
+[[file.entry]]
+path = ["minimap", "labels"]
+text = "Подключает надписи для альтернативного режима миникарты."
+
+[[file]]
+name = "minimapCircles.xc"
+title = "Круги дальности на миникарте"
+summary = "Настраивает вид кругов обзора, дальности снарядов и других границ."
+
+[[file.entry]]
+path = ["circles", "view", "*", "distance"]
+text = "Выбирает дистанцию обзора или тип дальности для этого круга."
+
+[[file.entry]]
+path = ["circles", "view", "*", "scale"]
+text = "Задаёт множитель радиуса круга обзора."
+
+[[file.entry]]
+path = ["circles", "view", "*", "color"]
+text = "Задаёт цвет круга обзора."
+
+[[file.entry]]
+path = ["circles", "artillery"]
+text = "Настраивает круг максимальной дальности артиллерии."
+
+[[file.entry]]
+path = ["circles", "artillery", "color"]
+text = "Задаёт цвет круга дальности артиллерии."
+
+[[file.entry]]
+path = ["circles", "shell"]
+text = "Настраивает круг максимальной дальности пулемётного снаряда."
+
+[[file.entry]]
+path = ["circles", "shell", "color"]
+text = "Задаёт цвет круга дальности пулемётного снаряда."
+
+[[file]]
+name = "minimapLabels.xc"
+title = "Стандартные надписи на миникарте"
+summary = "Выбирает надписи техники для стандартной миникарты."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "Подключает шаблон надписи для показа на миникарте."
+
+[[file]]
+name = "minimapLabelsAlt.xc"
+title = "Альтернативные надписи на миникарте"
+summary = "Выбирает надписи техники для альтернативной миникарты."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "Подключает шаблон надписи для показа на миникарте."
+
+[[file]]
+name = "minimapLabelsData.xc"
+title = "Цвета и символы надписей на миникарте"
+summary = "Задаёт цвета надписей по команде и состоянию, а символы — по классу техники."
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt", "*"]
+text = "Задаёт цвет текста надписи для команды и состояния машины."
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot", "*"]
+text = "Задаёт цвет маркера на карте для команды и состояния машины."
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot", "*"]
+text = "Задаёт цвет маркера последней позиции для команды и состояния машины."
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt"]
+text = "Настраивает цвета текста надписей техники на миникарте."
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot"]
+text = "Настраивает цвета маркеров техники на миникарте."
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot"]
+text = "Настраивает цвета маркеров последних известных позиций."
+
+[[file]]
+name = "minimapLabelsTemplates.xc"
+title = "Шаблоны надписей на миникарте"
+summary = "Настраивает вид надписей с названием, классом и статусом засвета техники."
+
+[[file.entry]]
+path = ["def", "*", "flags"]
+text = "Настраивает команды и состояния техники, для которых видна надпись."
+
+[[file.entry]]
+path = ["def", "*", "flags", "*"]
+text = "Задаёт условие показа надписи по команде или состоянию машины."
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "Задаёт содержимое и разметку этой надписи на миникарте."
+
+[[file.entry]]
+path = ["def", "*", "textFormat", "color"]
+text = "Задаёт цвет текста надписи на миникарте."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта."
+
+[[file]]
+name = "minimapLines.xc"
+title = "Линии направления на миникарте"
+summary = "Настраивает вид линий направления машины, камеры и углов горизонтальной наводки."
+
+[[file.entry]]
+path = ["def", "*", "color"]
+text = "Задаёт цвет линии направления или точки на миникарте."
+
+[[file.entry]]
+path = ["def", "*", "inmeters"]
+text = "Задаёт, измерять ли расстояния для линий в метрах."
+
+[[file.entry]]
+path = ["lines", "*", "*"]
+text = "Настраивает отрезок линии направления на миникарте."
+
+[[file.entry]]
+path = ["lines", "*", "*", "from"]
+text = "Задаёт расстояние от машины до начала отрезка."
+
+[[file.entry]]
+path = ["lines", "*", "*", "to"]
+text = "Задаёт расстояние от машины до конца отрезка."
+
+[[file.entry]]
+path = ["lines", "vehicle"]
+text = "Настраивает линию направления корпуса вашей машины."
+
+[[file.entry]]
+path = ["lines", "camera"]
+text = "Настраивает линию направления вашей камеры."
+
+[[file.entry]]
+path = ["lines", "traverseAngle"]
+text = "Настраивает линии углов горизонтальной наводки орудия."
+
+[[file]]
+name = "minimapMapSize.xc"
+title = "Размер карты на миникарте"
+summary = "Настраивает вид размеров карты на миникарте."
+
+[[file.entry]]
+path = ["mapSize", "format"]
+text = "Задаёт текст и разметку размеров карты на миникарте."
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "size"]
+text = "Задаёт размер шрифта размеров карты."
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "color"]
+text = "Задаёт цвет текста размеров карты."
+
+[[file]]
+name = "playersPanel.xc"
+title = "Панели игроков в бою"
+summary = "Настраивает вид колонок, маркеров и прочности в панелях обеих команд."
+
+[[file.entry]]
+path = ["playersPanel", "iconAlpha"]
+text = "Задаёт непрозрачность иконок на панелях игроков."
+
+[[file.entry]]
+path = ["playersPanel", "removeSelectedBackground"]
+text = "Скрывает фоновую подсветку выбранного игрока."
+
+[[file.entry]]
+path = ["playersPanel", "removePanelsModeSwitcher"]
+text = "Скрывает кнопки изменения размера панелей игроков."
+
+[[file.entry]]
+path = ["playersPanel", "removeHealthPoints"]
+text = "Скрывает стандартные числа прочности техники."
+
+[[file.entry]]
+path = ["playersPanel", "startMode"]
+text = "Выбирает режим панелей игроков при начале боя."
+
+[[file.entry]]
+path = ["playersPanel", "*", "standardFields", "*"]
+text = "Выбирает стандартную колонку для этого режима панели."
+
+[[file.entry]]
+path = ["playersPanel", "*", "squadIconAlpha"]
+text = "Задаёт непрозрачность иконок взводов."
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleLevelAlpha"]
+text = "Задаёт непрозрачность обозначений уровня техники."
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeAlpha"]
+text = "Задаёт непрозрачность нашивок игроков."
+
+[[file.entry]]
+path = ["playersPanel", "*", "fragsWidth"]
+text = "Задаёт ширину колонки числа уничтоженных машин."
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeWidth"]
+text = "Задаёт ширину колонки нашивок игроков."
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMinWidth"]
+text = "Задаёт минимальную ширину колонки имён игроков."
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMaxWidth"]
+text = "Задаёт максимальную ширину колонки имён игроков."
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleWidth"]
+text = "Задаёт ширину колонки названий техники."
+
+[[file.entry]]
+path = ["playersPanel", "*", "removeSpottedIndicator"]
+text = "Скрывает иконки статуса засвета противников."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorAlpha"]
+text = "Задаёт непрозрачность иконок статуса засвета противников."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetX"]
+text = "Задаёт смещение иконок засвета противников по горизонтали."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetY"]
+text = "Задаёт смещение иконок засвета противников по вертикали."
+
+[[file.entry]]
+path = ["playersPanel", "*", "fixedPosition"]
+text = "Сохраняет позицию игрока в списке после уничтожения его машины."
+
+[[file.entry]]
+path = ["def", "*", "hotKeyCode"]
+text = "Задаёт код клавиши переключения отображения прочности."
+
+[[file.entry]]
+path = ["def", "*", "visibleOnHotKey"]
+text = "Задаёт, показывает ли горячая клавиша поле прочности."
+
+[[file.entry]]
+path = ["def", "enemySpottedMarker", "format"]
+text = "Задаёт формат отображения маркера засвета противника."
+
+[[file.entry]]
+path = ["def", "xmqpServiceMarker", "format"]
+text = "Задаёт формат отображения маркера состояния XMQP."
+
+[[file.entry]]
+path = ["def", "hp", "format"]
+text = "Задаёт формат чисел прочности на панелях игроков."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта."
+
+[[file]]
+name = "sounds.xc"
+title = "Игровые звуки"
+summary = "Назначает звуковые банки и события для боя и ангара."
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "battle", "*"]
+text = "Задаёт путь к звуковому банку, загружаемому в бою."
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "hangar", "*"]
+text = "Задаёт путь к звуковому банку, загружаемому в ангаре."
+
+[[file.entry]]
+path = ["sounds", "soundMapping", "*"]
+text = "Назначает замену звукового события. Пустое значение отключает звук."
+
+[[file.entry]]
+path = ["sounds", "logSoundEvents"]
+text = "Записывает звуковые события в лог XVM."
+
+[[file.entry]]
+path = ["sounds", "remote_communication"]
+text = "Включает удалённую связь между WoT и Wwise Authoring Tools."
+
+[[file]]
+name = "statisticForm.xc"
+title = "Статистика команд в бою"
+summary = "Настраивает списки команд и статистику на экране статистики в бою."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "Задаёт размер шрифта."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "Скрывает иконку класса, освобождая место для форматированного поля техники."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "Задаёт формат имён игроков и статистики левой команды."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "Задаёт формат имён игроков и статистики правой команды."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "Задаёт формат колонки названий техники левой команды."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "Задаёт формат колонки названий техники правой команды."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "Показывает рамку вокруг имени игрока."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "Показывает рамку вокруг названия техники."
+
+[[file.entry]]
+path = ["statisticForm", "formatLeftFrags"]
+text = "Задаёт формат колонки числа уничтоженных машин левой команды."
+
+[[file.entry]]
+path = ["statisticForm", "formatRightFrags"]
+text = "Задаёт формат колонки числа уничтоженных машин правой команды."
+
+[[file]]
+name = "texts.xc"
+title = "Текстовые подстановки макросов"
+summary = "Задаёт текст, который макросы выводят на разных экранах."
+
+[[file.entry]]
+path = ["texts", "battletype", "*"]
+text = "Задаёт текст макроса для этого типа боя."
+
+[[file.entry]]
+path = ["texts", "spotted", "*"]
+text = "Задаёт текст отображения для этого статуса засвета."
+
+[[file.entry]]
+path = ["texts", "marksOnGun", "*"]
+text = "Задаёт текст отображения для этого числа отметок на стволе."
+
+[[file.entry]]
+path = ["texts", "topclan", "*"]
+text = "Задаёт текст отображения для этой категории клана."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "on"]
+text = "Задаёт текст для пользователей XVM с включённой статистикой."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "off"]
+text = "Задаёт текст для пользователей XVM с выключенной статистикой."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "none"]
+text = "Задаёт текст для игроков без XVM."
+
+[[file]]
+name = "tooltips.xc"
+title = "Подсказки по технике в ангаре"
+summary = "Выбирает характеристики техники и подсказки, видимые в ангаре."
+
+[[file.entry]]
+path = ["tooltips", "lightTank", "*"]
+text = "Характеристика или заголовок в подсказке лёгкого танка."
+
+[[file.entry]]
+path = ["tooltips", "mediumTank", "*"]
+text = "Характеристика или заголовок в подсказке среднего танка."
+
+[[file.entry]]
+path = ["tooltips", "heavyTank", "*"]
+text = "Характеристика или заголовок в подсказке тяжёлого танка."
+
+[[file.entry]]
+path = ["tooltips", "TD", "*"]
+text = "Характеристика или заголовок в подсказке ПТ-САУ."
+
+[[file.entry]]
+path = ["tooltips", "SPG", "*"]
+text = "Характеристика или заголовок в подсказке САУ."
+
+[[file.entry]]
+path = ["tooltips", "hideTooltips", "*"]
+text = "Задаёт ID скрываемой подсказки."
+
+[[file.entry]]
+path = ["tooltips", "tooltipsDelay"]
+text = "Задаёт задержку появления подсказки в секундах."
+
+[[file.entry]]
+path = ["tooltips", "combineIcons"]
+text = "Объединяет иконки снаряжения и дополнительного оборудования в одну строку."
+
+[[file.entry]]
+path = ["tooltips", "hideSimplifiedVehParams"]
+text = "Скрывает упрощённые характеристики техники."
+
+[[file.entry]]
+path = ["tooltips", "hideCrystalBlock"]
+text = "Скрывает недельный лимит заработка бон."
+
+[[file.entry]]
+path = ["tooltips", "hideBottomText"]
+text = "Скрывает количество оборудования и членов экипажа внизу подсказки."
+
+[[file.entry]]
+path = ["tooltips", "showXpToUnlockVeh"]
+text = "Показывает, сколько опыта ещё нужно для исследования техники в дереве развития."
+
+[[file.entry]]
+path = ["tooltips", "fontSize"]
+text = "Задаёт размер шрифта подсказки по технике."
+
+[[file.entry]]
+path = ["tooltips", "fontName"]
+text = "Задаёт шрифт подсказки по технике."
+
+[[file.entry]]
+path = ["tooltips", "goldColor"]
+text = "Задаёт цвет премиум снарядов и подобных предметов в подсказках."
+
+[[file.entry]]
+path = ["tooltips", "logLocalization"]
+text = "Записывает ключи локализации в лог XVM."
+
+[[file]]
+name = "tweaks.xc"
+title = "Дополнительные настройки игры"
+summary = "Настраивает дополнительные параметры поведения игры."
+
+[[file.entry]]
+path = ["tweaks", "allowMultipleWotInstances"]
+text = "Позволяет запускать несколько клиентов WoT одновременно."
+
+[[file]]
+name = "userInfo.xc"
+title = "Статистика игрока"
+summary = "Настраивает статистику техники и фильтры в окне достижений игрока."
+
+[[file.entry]]
+path = ["userInfo", "profileStartPage"]
+text = "Выбирает первую страницу в окне ваших достижений."
+
+[[file.entry]]
+path = ["userInfo", "contactsStartPage"]
+text = "Выбирает первую страницу в окне достижений другого игрока."
+
+[[file.entry]]
+path = ["userInfo", "showXTEColumn"]
+text = "Показывает колонку xTE в списке техники."
+
+[[file.entry]]
+path = ["userInfo", "inHangarFilterEnabled"]
+text = "По умолчанию включает фильтр по технике в ангаре."
+
+[[file.entry]]
+path = ["userInfo", "showFilters"]
+text = "Показывает фильтры техники в окне достижений."
+
+[[file.entry]]
+path = ["userInfo", "filterFocused"]
+text = "Переводит фокус в поле фильтра при открытии окна достижений."
+
+[[file.entry]]
+path = ["userInfo", "defaultFilterValue"]
+text = "Задаёт исходный текст фильтра техники."
+
+[[file]]
+name = "vehicleNames.xc"
+title = "Названия техники"
+summary = "Задаёт отображаемые и сокращённые названия техники."
+
+[[file.entry]]
+path = ["vehicleNames", "*"]
+text = "Настраивает отображаемое и сокращённое названия этой машины."
+
+[[file.entry]]
+path = ["vehicleNames", "*", "name"]
+text = "Задаёт отображаемое название. Null сохраняет название по умолчанию."
+
+[[file.entry]]
+path = ["vehicleNames", "*", "short"]
+text = "Задаёт сокращённое название. Null сохраняет название по умолчанию."
+
+[[file]]
+name = "widgets.xc"
+title = "Виджеты ангара"
+summary = "Выбирает виджеты для показа в ангаре."
+
+[[file.entry]]
+path = ["widgets", "*", "*"]
+text = "Подключает шаблон виджета для показа на этом экране."
+
+[[file]]
+name = "widgetsTemplates.xc"
+title = "Шаблоны виджетов ангара"
+summary = "Настраивает вид часов и статистики сессии в ангаре."
+
+[[file.entry]]
+path = ["*", "formats", "*", "format"]
+text = "Задаёт содержимое и разметку элемента виджета ангара."
+
+[[file.entry]]
+path = ["clock", "formats", "0", "format"]
+text = "Задаёт разметку фонового изображения часов в ангаре."
+
+[[file.entry]]
+path = ["clock", "formats", "1", "format"]
+text = "Задаёт формат даты и времени на часах в ангаре."
+
+[[file.entry]]
+path = ["statistics", "formats", "2", "format"]
+text = "Задаёт форматы текста и чисел в виджете статистики сессии в ангаре."
+
+[[file]]
+name = "xmqp.xc"
+title = "Обмен боевыми данными XMQP"
+summary = "Настраивает обмен боевыми данными с союзниками через XMQP."
+
+[[file.entry]]
+path = ["xmqp", "spottedTime"]
+text = "Задаёт время показа статуса засвета XMQP в секундах."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawTime"]
+text = "Задаёт время показа рисунков на миникарте в секундах."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawLineThickness"]
+text = "Задаёт толщину линий, нарисованных на миникарте."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawColor"]
+text = "Задаёт цвет линий, нарисованных на миникарте."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawAlpha"]
+text = "Задаёт непрозрачность линий, нарисованных на миникарте."

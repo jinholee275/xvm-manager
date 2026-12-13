@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use xc_core::{Location, NewValue, NodePath, Seg, Value, ValueType};
-use xvm_app::messages::UNTOUCHED;
+use xvm_app::describe::Descriptions;
+use xvm_app::i18n::{Catalog, Lang};
+
 use xvm_app::tree_model::{FileView, Row, RowKind, TreeState, rows};
 use xvm_session::Session;
 use xvm_store::{BackupStore, XvmRoot};
@@ -48,7 +50,7 @@ fn p(s: &str) -> NodePath {
 }
 
 fn rows_of(s: &Session, file: &str, st: &TreeState, filter: Option<&str>) -> Vec<Row> {
-    match rows(s, file, st, filter) {
+    match rows(s, file, st, filter, Descriptions::get(Lang::Ko)) {
         FileView::Rows(r) => r,
         FileView::ParseFailed { message } => panic!("parse failed: {message}"),
     }
@@ -58,6 +60,127 @@ fn find<'a>(rows: &'a [Row], path: &NodePath) -> &'a Row {
     rows.iter()
         .find(|r| &r.path == path)
         .unwrap_or_else(|| panic!("row {path} not found"))
+}
+
+#[test]
+fn help_from_file_path_layer() {
+    let (_tmp, s) = open();
+    let mut state = TreeState::default();
+    state.toggle(&p("hitLog"));
+    let rows = rows_of(&s, "hitLog.xc", &state, None);
+    assert_eq!(
+        find(&rows, &p("hitLog.showSelfDamage")).help.as_deref(),
+        Some("내 전차가 스스로 입힌 피해를 기록에 표시합니다.")
+    );
+}
+
+#[test]
+fn help_from_glossary_layer() {
+    let (_tmp, s) = open();
+    let file = "battleLabelsTemplates.xc";
+    let mut state = TreeState::default();
+    let path = p("def.hitLogBody.x");
+    state.reveal(&path);
+    let rows = rows_of(&s, file, &state, None);
+    assert_eq!(
+        find(&rows, &path).help.as_deref(),
+        Some("가로 위치를 지정합니다.")
+    );
+}
+
+#[test]
+fn comment_kept_separately() {
+    let (_tmp, s) = open();
+    let mut state = TreeState::default();
+    state.toggle(&p("hitLog"));
+    let rows = rows_of(&s, "hitLog.xc", &state, None);
+    let row = find(&rows, &p("hitLog.showSelfDamage"));
+    assert!(row.help.is_some());
+    assert_eq!(
+        row.description.as_deref(),
+        Some("true - show damage by oneself.\ntrue - отображать урон по себе.")
+    );
+}
+
+#[test]
+fn inherited_row_help_uses_source() {
+    let (_tmp, s) = open();
+    let file = "battleLabelsTemplates.xc";
+    let path = p("def.hitLogBackground.width");
+    let mut state = TreeState::default();
+    state.reveal(&path);
+    let desc = Descriptions::from_toml(
+        Lang::Ko,
+        r#"
+            [[file]]
+            name = "battleLabelsTemplates.xc"
+            [[file.entry]]
+            path = ["def", "hitLogBody", "width"]
+            text = "원본 너비 설명"
+            [[file.entry]]
+            path = ["def", "hitLogBackground", "width"]
+            text = "상속 위치의 너비 설명"
+        "#,
+        "",
+        "",
+    );
+    let FileView::Rows(rows) = rows(&s, file, &state, Some("원본 너비"), &desc) else {
+        panic!("expected rows");
+    };
+    let row = find(&rows, &path);
+    let RowKind::Inherited { source, .. } = &row.kind else {
+        panic!("expected inherited row");
+    };
+    assert_eq!(source.path, p("def.hitLogBody.width"));
+    assert_eq!(row.help.as_deref(), Some("원본 너비 설명"));
+}
+
+#[test]
+fn filter_matches_inherited_source_comment() {
+    let (_tmp, s) = open_with(|xvm| {
+        let profile = xvm.join("default");
+        fs::write(
+            profile.join("source.xc"),
+            "{\n  // Original source comment\n  \"setting\": true\n}",
+        )
+        .unwrap();
+        fs::write(
+            profile.join("target.xc"),
+            r#"{"group": {"$ref": {"file": "source.xc", "path": "."}}}"#,
+        )
+        .unwrap();
+    });
+    let path = p("group.setting");
+    let state = TreeState::default();
+    let by_key = rows_of(&s, "target.xc", &state, Some("setting"));
+    let inherited = find(&by_key, &path);
+    assert_eq!(
+        inherited.description.as_deref(),
+        Some("Original source comment")
+    );
+
+    let filtered = rows_of(&s, "target.xc", &state, Some("SOURCE COMMENT"));
+    assert!(matches!(
+        find(&filtered, &path).kind,
+        RowKind::Inherited { .. }
+    ));
+}
+
+#[test]
+fn filter_matches_help_text() {
+    let (_tmp, s) = open();
+    let rows = rows_of(
+        &s,
+        "hitLog.xc",
+        &TreeState::default(),
+        Some("스스로 입힌 피해"),
+    );
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.label.as_str())
+            .collect::<Vec<_>>(),
+        ["hitLog", "showSelfDamage"]
+    );
 }
 
 #[test]
@@ -249,17 +372,27 @@ fn parse_failed_file_view() {
         )
         .unwrap();
     });
-    match rows(&s, "parse_fail_truncated.xc", &TreeState::default(), None) {
+    let desc = Descriptions::get(Lang::Ko);
+    match rows(
+        &s,
+        "parse_fail_truncated.xc",
+        &TreeState::default(),
+        None,
+        desc,
+    ) {
         FileView::ParseFailed { message } => {
             assert!(message.contains("parse_fail_truncated.xc"), "{message}");
             assert!(message.contains("행"), "{message}");
-            assert!(message.contains(UNTOUCHED), "{message}");
+            assert!(
+                message.contains(Catalog::get(Lang::Ko).ui("untouched")),
+                "{message}"
+            );
         }
         other => panic!("{other:?}"),
     }
     // 로드되지 않은 파일은 빈 행 목록이다.
     assert_eq!(
-        rows(&s, "nope.xc", &TreeState::default(), None),
+        rows(&s, "nope.xc", &TreeState::default(), None, desc),
         FileView::Rows(Vec::new())
     );
 }
@@ -291,7 +424,7 @@ fn filter_keeps_match_and_ancestors_only() {
 }
 
 #[test]
-fn filter_hides_inherited_rows() {
+fn filter_shows_inherited_children_of_matching_expanded_container() {
     let (_tmp, s) = open();
     let obj = p("def.hitLogBackground");
     let mut st = TreeState::default();
@@ -301,12 +434,58 @@ fn filter_hides_inherited_rows() {
         &s,
         "battleLabelsTemplates.xc",
         &st,
-        Some("hitLogBackground"),
+        Some("Background of the log of applied damage."),
     );
     assert!(r.iter().any(|row| row.path == obj));
     assert!(
         r.iter()
-            .all(|row| !matches!(row.kind, RowKind::Inherited { .. }))
+            .any(|row| matches!(row.kind, RowKind::Inherited { .. }))
+    );
+}
+
+#[test]
+fn filter_matches_inherited_key_and_preview() {
+    let (_tmp, s) = open();
+    let file = "battleLabelsTemplates.xc";
+    let path = p("def.hitLogBackground.updateEvent");
+    for query in ["UPDATEEVENT", "on_hit_log"] {
+        let rows = rows_of(&s, file, &TreeState::default(), Some(query));
+        assert!(matches!(find(&rows, &path).kind, RowKind::Inherited { .. }));
+    }
+}
+
+#[test]
+fn filter_matches_display_value_without_token_quotes() {
+    let (_tmp, s) = open_with(|xvm| {
+        fs::write(
+            xvm.join("default/quotes.xc"),
+            r#"{"plain":"normal","quoted":"a\"b"}"#,
+        )
+        .unwrap();
+    });
+    let rows = rows_of(&s, "quotes.xc", &TreeState::default(), Some("\""));
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.label.as_str())
+            .collect::<Vec<_>>(),
+        ["quoted"]
+    );
+}
+
+#[test]
+fn filter_finds_folded_ref_fields() {
+    let (_tmp, s) = open();
+    let rows = rows_of(
+        &s,
+        "battleLabelsTemplates.xc",
+        &TreeState::default(),
+        Some("def.hitLogBackground.$ref.path"),
+    );
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.label.as_str())
+            .collect::<Vec<_>>(),
+        ["def", "hitLogBackground", "$ref"]
     );
 }
 

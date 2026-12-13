@@ -9,5 +9,5 @@ mod save;
 mod session;
 
 pub use error::SessionError;
-pub use save::{FileSaveResult, SaveReport};
+pub use save::{FileSaveResult, SaveFailReason, SaveReport};
 pub use session::{FileDiff, LoadedFile, Session, ValueChange};

@@ -4,24 +4,29 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
+use crate::i18n::Lang;
+use crate::prefs::ThemePref;
+
 /// 설정 파일이 없을 때 쓰는 기본 XVM 루트. 경로 값으로만 쓴다.
 pub const DEFAULT_ROOT: &str = r"C:\Games\World_of_Tanks_ASIA\res_mods\configs\xvm";
 
 #[derive(Debug, Error)]
 pub enum EnvError {
-    #[error("APPDATA 환경 변수를 찾을 수 없습니다")]
+    #[error("APPDATA environment variable is missing")]
     NoAppData,
-    #[error("설정 파일 형식이 올바르지 않습니다: {path}: {message}")]
+    #[error("Invalid config at {path}: {message}")]
     BadConfig { path: PathBuf, message: String },
-    #[error("XVM 루트에서 xvm.xc를 찾을 수 없습니다: {0}")]
+    #[error("Invalid config at {path}: root must be a non-empty absolute path: '{value}'")]
+    BadRoot { path: PathBuf, value: String },
+    #[error("xvm.xc not found in XVM root: {0}")]
     MissingRoot(PathBuf),
-    #[error("파일 처리에 실패했습니다: {path}: {source}")]
+    #[error("File operation failed at {path}: {source}")]
     Io {
         path: PathBuf,
         #[source]
         source: std::io::Error,
     },
-    #[error("로그 초기화에 실패했습니다: {0}")]
+    #[error("Could not initialize logging: {0}")]
     Logging(String),
 }
 
@@ -69,11 +74,15 @@ impl AppPaths {
 #[derive(serde::Deserialize)]
 struct RawConfig {
     root: Option<String>,
+    theme: Option<toml::Value>,
+    language: Option<toml::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppConfig {
     pub root: PathBuf,
+    pub theme: ThemePref,
+    pub language: Option<Lang>,
 }
 
 impl AppConfig {
@@ -84,6 +93,8 @@ impl AppConfig {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(AppConfig {
                     root: PathBuf::from(DEFAULT_ROOT),
+                    theme: ThemePref::System,
+                    language: None,
                 });
             }
             Err(source) => {
@@ -102,16 +113,33 @@ impl AppConfig {
             Some(r) => {
                 let root = PathBuf::from(&r);
                 if r.trim().is_empty() || !root.is_absolute() {
-                    return Err(EnvError::BadConfig {
+                    return Err(EnvError::BadRoot {
                         path: path.to_path_buf(),
-                        message: format!("root는 비어 있지 않은 절대 경로여야 합니다: '{r}'"),
+                        value: r,
                     });
                 }
                 root
             }
         };
-        Ok(AppConfig { root })
+        Ok(AppConfig {
+            root,
+            theme: read_preference(raw.theme, "theme", ThemePref::from_code).unwrap_or_default(),
+            language: read_preference(raw.language, "language", Lang::from_code),
+        })
     }
+}
+
+fn read_preference<T>(
+    value: Option<toml::Value>,
+    key: &str,
+    from_code: impl FnOnce(&str) -> Option<T>,
+) -> Option<T> {
+    let value = value?;
+    let preference = value.as_str().and_then(from_code);
+    if preference.is_none() {
+        tracing::warn!(key, %value, "Unknown setting value, using the default");
+    }
+    preference
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,7 +299,11 @@ mod tests {
     fn setup() -> (TempDir, PathBuf, AppPaths, AppConfig) {
         let (tmp, root) = fixture_copy();
         let paths = AppPaths::new(tmp.path().join("app"));
-        let config = AppConfig { root: root.clone() };
+        let config = AppConfig {
+            root: root.clone(),
+            theme: ThemePref::System,
+            language: None,
+        };
         (tmp, root, paths, config)
     }
 
@@ -356,6 +388,8 @@ mod tests {
         let paths = AppPaths::new(tmp.path().join("app"));
         let config = AppConfig {
             root: tmp.path().join("empty"),
+            theme: ThemePref::System,
+            language: None,
         };
         std::fs::create_dir_all(&config.root).unwrap();
         assert!(matches!(
@@ -422,9 +456,7 @@ mod tests {
         for text in ["root = ''\n", "root = '   '\n", "root = 'relative\\xvm'\n"] {
             std::fs::write(&f, text).unwrap();
             match AppConfig::load(&f) {
-                Err(EnvError::BadConfig { message, .. }) => {
-                    assert!(message.contains("절대 경로"), "{text}: {message}");
-                }
+                Err(EnvError::BadRoot { path, .. }) => assert_eq!(path, f),
                 other => panic!("{text}: {other:?}"),
             }
         }

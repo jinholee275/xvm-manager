@@ -25,6 +25,7 @@ gpui-component = { git = "https://github.com/longbridge/gpui-kit", rev = "c21e75
 gpui-kit-assets = { git = "https://github.com/longbridge/gpui-kit", rev = "c21e755cb4af6e97a74315eea2a9c40884eb2abc" }
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"
+toml_edit = "0.25.21"
 thiserror = "2.0.21"
 xc-core = { path = "../xc-core" }
 xvm-store = { path = "../xvm-store" }
@@ -33,6 +34,5 @@ tracing = "0.1.44"
 tracing-subscriber = "0.3"
 tracing-appender = "0.2"
 sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
-
-[dev-dependencies]
+sys-locale = "0.3.2"
 tempfile = "3.27.0"

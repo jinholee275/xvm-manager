@@ -20,6 +20,8 @@ cargo run -p xvm-app --release  # 릴리스 빌드: 항상 실제 폴더를 연�
 
 ## 설정과 데이터 위치
 
+테마와 언어는 앱 상단의 [설정]에서 바꾼다. 테마는 시스템, 라이트, 다크 중 고를 수 있다.
+
 `<base>`는 환경 변수 `XVM_MANAGER_HOME`이 있으면 그 값이고, 없으면 `%APPDATA%\XvmManager`다.
 
 | 항목 | 위치 |
@@ -37,6 +39,17 @@ root = 'C:\Games\World_of_Tanks_ASIA\res_mods\configs\xvm'
 ```
 
 기본 루트는 위의 경로다. 루트에는 `xvm.xc`가 있어야 한다.
+
+| 키 | 값 | 기본값 |
+| --- | --- | --- |
+| `theme` | `"system"`, `"light"`, `"dark"` | `"system"` (Windows의 라이트·다크 설정을 따름) |
+| `language` | `"ko"`, `"en"`, `"ru"`, `"ja"`, `"zh-CN"` | Windows 언어를 따름 (지원 언어를 고를 수 없으면 영어) |
+
+두 키를 생략하거나 알 수 없는 값을 넣으면 각 키의 기본값을 쓴다.
+
+## 설명 수정 기여
+
+파일 제목과 요약, 설정 항목 설명은 `crates/xvm-app/locales/<lang>/xvm.toml`에 있다. 해당 언어의 파일에서 `name`과 `path`로 항목을 찾아 `title`, `summary`, `text` 중 해당 문구를 수정하고 풀 리퀘스트를 연다.
 
 ## 단축키
 

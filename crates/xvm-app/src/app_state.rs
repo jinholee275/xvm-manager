@@ -2,7 +2,7 @@
 //!
 //! GPUI 뷰(`main.rs`, `views/`)는 이 상태를 감싸서 그리기만 한다. 대화상자(`Dialog`)를 열지,
 //! 확인했을 때 무엇을 할지(저장, 다시 불러오기, 프로필 전환, 닫기)도 여기서 정한다.
-//! 파일 쓰기는 세션(`Session::save`, `switch_profile`)만 한다.
+//! XVM 파일은 세션이 쓰고, 앱 설정 파일은 `prefs`가 저장한다.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,18 +11,17 @@ use xc_core::{Location, NewValue, NodePath, ValueType};
 use xvm_session::{Session, SessionError};
 use xvm_store::{BackupStore, XvmRoot, list_profiles};
 
+use crate::describe::Descriptions;
 use crate::env::{AppConfig, AppPaths, EnvError, RunMode, resolve_root};
-use crate::input_rules::{normalize_color_input, parse_number_input};
+use crate::i18n::{Catalog, Lang, detect_system_lang};
+use crate::input_rules::{InputError, normalize_color_input, parse_number_input};
 use crate::messages;
+use crate::prefs::{ThemePref, save_prefs};
 use crate::row_text::display_value;
-use crate::tree_model::TreeState;
+use crate::tree_model::{FileHelp, FileView, TreeState, rows_with_help};
 
 /// 창 제목의 앱 이름.
 const APP_NAME: &str = "XVM Manager";
-/// 샌드박스로 실행할 때 제목 뒤에 붙는 표시.
-const SANDBOX_SUFFIX: &str = " (샌드박스)";
-/// 실제 폴더를 편집할 때 제목 뒤에 붙는 표시.
-const REAL_SUFFIX: &str = " (실제 폴더)";
 /// 변경된 파일 표시.
 const DIRTY_MARK: &str = "●";
 /// 파싱에 실패한(읽기 전용) 파일 표시.
@@ -36,6 +35,7 @@ pub enum Dialog {
     Conflict,
     SwitchProfile(String),
     CloseConfirm,
+    Settings,
 }
 
 /// 창 닫기 요청에 대한 결정.
@@ -137,24 +137,25 @@ pub fn gate(req: GateRequest, s: EditorSnapshot, pending_count: usize) -> GateDe
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub name: String,
-    /// 이름 뒤에 변경(`●`)이나 파싱 실패(`⚠`) 표시를 붙인 글자.
+    pub title: String,
+    pub subtitle: Option<String>,
+    /// 제목 뒤에 변경(`●`)이나 파싱 실패(`⚠`) 표시를 붙인 글자.
     pub label: String,
     pub dirty: bool,
     pub parse_failed: bool,
 }
 
-/// `"XVM Manager — {profile}"` 뒤에 어느 폴더를 편집하는지 붙인다.
-/// 샌드박스면 `" (샌드박스)"`, 실제 폴더면 `" (실제 폴더)"`.
-pub fn window_title(profile: Option<&str>, mode: RunMode) -> String {
-    let mut title = match profile {
+/// 창 제목에 프로필과 현재 실행 모드를 표시한다.
+pub fn window_title(cat: &Catalog, profile: Option<&str>, mode: RunMode) -> String {
+    let title = match profile {
         Some(p) => format!("{APP_NAME} — {p}"),
         None => APP_NAME.to_string(),
     };
-    title.push_str(match mode {
-        RunMode::Sandbox => SANDBOX_SUFFIX,
-        RunMode::Real => REAL_SUFFIX,
+    let mode = cat.ui(match mode {
+        RunMode::Sandbox => "title_sandbox",
+        RunMode::Real => "title_real",
     });
-    title
+    format!("{title} ({mode})")
 }
 
 /// [저장] 버튼을 누를 수 있는지. 변경이 있거나, 아직 확정하지 않은 입력이 있으면 누를 수 있다.
@@ -179,10 +180,14 @@ pub fn file_label(name: &str, dirty: bool, parse_failed: bool) -> String {
 
 pub struct AppState {
     pub session: Option<Session>,
-    /// 세션을 열지 못했을 때의 한국어 메시지. 이때 `session`은 `None`이다.
+    /// 세션을 열지 못했을 때의 메시지. 이때 `session`은 `None`이다.
     pub open_error: Option<String>,
     pub mode: RunMode,
     pub paths: AppPaths,
+    pub config_path: PathBuf,
+    pub lang: Lang,
+    language_is_explicit: bool,
+    pub theme: ThemePref,
     /// 열린 XVM 루트(샌드박스면 샌드박스 경로). 프로필 목록을 읽을 때 쓴다.
     pub root: Option<PathBuf>,
     /// 선택 가능한 프로필 이름(이름순).
@@ -198,50 +203,70 @@ pub struct AppState {
     /// 다음 화면 갱신 때 트리가 이 경로의 행으로 스크롤한다(`go_to`가 요청).
     pub scroll_to: Option<NodePath>,
     /// 편집기 입력 오류(파일, 경로별). 다음 편집까지 입력창 아래에 보인다.
-    pub input_errors: HashMap<(String, NodePath), String>,
+    pub input_errors: HashMap<(String, NodePath), InputError>,
     /// 마지막 저장 결과 글(요약 + 파일별 결과). 충돌 대화상자도 이 글을 보여 준다.
     pub last_save_text: Option<String>,
     /// 세션 내용을 통째로 바꾼 횟수(다시 불러오기, 프로필 전환). 뷰는 이 값이 바뀌면
     /// 들고 있던 편집기 상태를 버린다.
     pub view_generation: u64,
+    /// 같은 언어와 세션에서 연 파일의 설명을 재사용한다.
+    help_scope: (Lang, u64),
+    file_help: HashMap<String, FileHelp>,
     /// 닫기 확인을 띄울 때 아직 반영하지 않은 입력이 있었다.
     pub close_uncommitted: bool,
 }
 
 impl AppState {
-    /// 설정을 읽고 루트를 정해 세션을 연다. 실패하면 `open_error`에 한국어 메시지를 담는다.
+    /// 설정을 읽고 루트를 정해 세션을 연다. 실패하면 `open_error`에 메시지를 담는다.
     /// 로그 초기화는 호출하는 쪽(`main`)이 먼저 한다.
     pub fn open(paths: AppPaths, args: &[String], debug_build: bool) -> AppState {
-        let mut app = AppState::empty(paths, expected_mode(args, debug_build));
-        match open_session(&app.paths, args, debug_build) {
+        let config = AppConfig::load(&paths.config_file);
+        let lang = config
+            .as_ref()
+            .ok()
+            .and_then(|config| config.language)
+            .unwrap_or_else(|| detect_system_lang(sys_locale::get_locale().as_deref()));
+        let mut app = AppState::empty(paths, expected_mode(args, debug_build), lang);
+        match config.map_err(OpenError::from).and_then(|config| {
+            app.theme = config.theme;
+            app.language_is_explicit = config.language.is_some();
+            open_session(&app.paths, &config, args, debug_build)
+        }) {
             Ok((root, mode, session)) => {
                 app.mode = mode;
                 app.profiles = read_profiles(&root);
                 app.root = Some(root);
                 app.session = Some(session);
             }
-            Err(OpenError::Env(e)) => app.open_error = Some(messages::env_error(&e)),
-            Err(OpenError::Session(e)) => app.open_error = Some(messages::session_error(&e)),
+            Err(OpenError::Env(e)) => app.open_error = Some(messages::env_error(app.cat(), &e)),
+            Err(OpenError::Session(e)) => {
+                app.open_error = Some(messages::session_error(app.cat(), &e))
+            }
         }
         if let Some(e) = &app.open_error {
-            tracing::error!("세션 열기 실패: {e}");
+            tracing::error!("Could not open session: {e}");
         }
         app
     }
 
     /// 세션을 열기 전 단계(경로 계산 등)에서 실패했을 때의 상태. 오류 창만 보여 준다.
-    pub fn failed(message: String, paths: AppPaths, mode: RunMode) -> AppState {
-        let mut app = AppState::empty(paths, mode);
-        app.open_error = Some(message);
+    pub fn failed(error: &EnvError, paths: AppPaths, mode: RunMode) -> AppState {
+        let lang = detect_system_lang(sys_locale::get_locale().as_deref());
+        let mut app = AppState::empty(paths, mode, lang);
+        app.open_error = Some(messages::env_error(app.cat(), error));
         app
     }
 
-    fn empty(paths: AppPaths, mode: RunMode) -> AppState {
+    fn empty(paths: AppPaths, mode: RunMode, lang: Lang) -> AppState {
         AppState {
             session: None,
             open_error: None,
             mode,
+            config_path: paths.config_file.clone(),
             paths,
+            lang,
+            language_is_explicit: false,
+            theme: ThemePref::default(),
             root: None,
             profiles: Vec::new(),
             selected_file: None,
@@ -254,12 +279,56 @@ impl AppState {
             input_errors: HashMap::new(),
             last_save_text: None,
             view_generation: 0,
+            help_scope: (lang, 0),
+            file_help: HashMap::new(),
             close_uncommitted: false,
         }
     }
 
     pub fn title(&self) -> String {
-        window_title(self.session.as_ref().map(Session::profile), self.mode)
+        window_title(
+            self.cat(),
+            self.session.as_ref().map(Session::profile),
+            self.mode,
+        )
+    }
+
+    pub fn cat(&self) -> &'static Catalog {
+        Catalog::get(self.lang)
+    }
+
+    pub fn set_language(&mut self, lang: Lang) {
+        self.lang = lang;
+        self.language_is_explicit = true;
+        self.persist_preferences();
+    }
+
+    pub fn set_theme(&mut self, theme: ThemePref) {
+        self.theme = theme;
+        self.persist_preferences();
+    }
+
+    fn persist_preferences(&mut self) {
+        let language = self.language_is_explicit.then_some(self.lang);
+        if let Err(error) = save_prefs(&self.config_path, self.theme, language) {
+            self.toast = Some(messages::prefs_save_failed(self.cat(), &error));
+        }
+    }
+
+    pub fn gate_request(&mut self, request: GateRequest, snapshot: EditorSnapshot) -> GateDecision {
+        let decision = gate(request, snapshot, self.pending_count());
+        if decision == GateDecision::RefuseComposing {
+            self.toast = Some(self.cat().ui("finish_input_first").to_string());
+        }
+        decision
+    }
+
+    pub fn request_settings(&mut self, snapshot: EditorSnapshot) {
+        if self.dialog.is_none()
+            && self.gate_request(GateRequest::OpenDialog, snapshot) == GateDecision::OpenDialog
+        {
+            self.dialog = Some(Dialog::Settings);
+        }
     }
 
     /// 세션의 파일 순서(이름순) 그대로 목록 항목을 만든다.
@@ -268,19 +337,77 @@ impl AppState {
             return Vec::new();
         };
         let dirty = session.dirty_files();
+        let descriptions = Descriptions::get(self.lang);
         session
             .files()
             .map(|f| {
                 let is_dirty = dirty.contains(&f.name);
                 let parse_failed = f.doc.is_err();
+                let localized_title = descriptions.file_title(&f.name);
+                let title = localized_title.unwrap_or(&f.name);
                 FileEntry {
                     name: f.name.clone(),
-                    label: file_label(&f.name, is_dirty, parse_failed),
+                    title: title.to_owned(),
+                    subtitle: localized_title.map(|_| f.name.clone()),
+                    label: file_label(title, is_dirty, parse_failed),
                     dirty: is_dirty,
                     parse_failed,
                 }
             })
             .collect()
+    }
+
+    pub fn sidebar_entries(&self) -> Vec<FileEntry> {
+        let mut entries = self.file_entries();
+        if !self.filter.is_empty() {
+            let query = self.filter.to_lowercase();
+            let selected = self.selected_file.as_deref();
+            entries.retain(|entry| {
+                selected == Some(entry.name.as_str())
+                    || entry.title.to_lowercase().contains(&query)
+                    || entry.name.to_lowercase().contains(&query)
+            });
+        }
+        entries
+    }
+
+    pub fn file_view(&mut self) -> Option<FileView> {
+        let scope = (self.lang, self.view_generation);
+        if self.help_scope != scope {
+            self.file_help.clear();
+            self.help_scope = scope;
+        }
+        let session = self.session.as_ref()?;
+        let file = self.selected_file.as_deref()?;
+        let loaded = session.files().find(|loaded| loaded.name == file)?;
+        let collapsed = TreeState::default();
+        let state = self.trees.get(file).unwrap_or(&collapsed);
+        let help = self
+            .file_help
+            .entry(file.to_owned())
+            .or_insert_with(|| FileHelp::new(session, loaded, Descriptions::get(self.lang)));
+        Some(rows_with_help(
+            session,
+            loaded,
+            state,
+            Some(&self.filter),
+            Catalog::get(self.lang),
+            help,
+        ))
+    }
+
+    pub fn file_heading(&self) -> Option<String> {
+        let file = self.selected_file.as_deref()?;
+        Some(match Descriptions::get(self.lang).file_title(file) {
+            Some(title) => format!("{title} · {file}"),
+            None => file.to_owned(),
+        })
+    }
+
+    pub fn file_summary(&self) -> Option<String> {
+        Descriptions::get(self.lang)
+            .file_summary(self.selected_file.as_deref()?)
+            .map(str::to_owned)
     }
 
     pub fn pending_count(&self) -> usize {
@@ -300,7 +427,8 @@ impl AppState {
     }
 
     pub fn banner(&self) -> Option<&'static str> {
-        self.game_running.then_some(messages::GAME_RUNNING_BANNER)
+        self.game_running
+            .then_some(self.cat().ui("game_running_banner"))
     }
 
     /// 세션에 있는 파일이면 선택하고 펼침 상태를 준비한다. 없는 이름은 무시한다.
@@ -328,7 +456,7 @@ impl AppState {
     /// 닫은 뒤 반영된다는 알림을 띄운다. 호출한 쪽은 결과를 보고 입력을 되돌리지 않는다.
     pub fn set_value_at(&mut self, file: &str, path: &NodePath, v: NewValue) -> EditOutcome {
         if self.dialog.is_some() {
-            self.toast = Some(messages::APPLIED_AFTER_DIALOG.to_string());
+            self.toast = Some(self.cat().ui("applied_after_dialog").to_string());
             return EditOutcome::BlockedByDialog;
         }
         let Some(session) = self.session.as_mut() else {
@@ -337,7 +465,7 @@ impl AppState {
         match session.set_value(file, path, v) {
             Ok(_) => EditOutcome::Applied,
             Err(e) => {
-                self.toast = Some(messages::session_error(&e));
+                self.toast = Some(messages::session_error(self.cat(), &e));
                 EditOutcome::Failed
             }
         }
@@ -350,13 +478,14 @@ impl AppState {
         }
     }
 
-    /// `target` 파일을 선택하고 그 경로가 보이도록 조상을 펼친 뒤 스크롤을 요청한다.
+    /// `target` 파일을 선택하고 검색을 지운 뒤, 경로가 보이도록 조상을 펼치고 스크롤을 요청한다.
     /// 세션에 없는 파일이면 아무것도 하지 않는다.
     pub fn go_to(&mut self, target: &Location) {
         self.select_file(&target.file);
         if self.selected_file.as_deref() != Some(target.file.as_str()) {
             return;
         }
+        self.filter.clear();
         self.trees
             .entry(target.file.clone())
             .or_default()
@@ -443,7 +572,7 @@ impl AppState {
         let file = self.selected_file.clone()?;
         self.input_errors
             .get(&(file, path.clone()))
-            .map(String::as_str)
+            .map(|error| error.message(self.cat()))
     }
 
     /// 입력창 내용이 바뀌면 오류 문구를 지운다.
@@ -482,7 +611,7 @@ impl AppState {
             return;
         }
         if session.pending_count() > 0 {
-            self.toast = Some(messages::session_error(&SessionError::Dirty));
+            self.toast = Some(messages::session_error(self.cat(), &SessionError::Dirty));
             return;
         }
         self.dialog = Some(Dialog::SwitchProfile(name.to_string()));
@@ -507,13 +636,13 @@ impl AppState {
         match result {
             Ok(()) => self.refresh_after_profile_change(),
             Err(e @ SessionError::SwitchedBackupIncomplete(_)) => {
-                tracing::warn!("프로필 전환 백업 마무리 실패: {e}");
+                tracing::warn!("Could not finalize the profile switch backup: {e}");
                 self.refresh_after_profile_change();
-                self.toast = Some(messages::session_error(&e));
+                self.toast = Some(messages::session_error(self.cat(), &e));
             }
             Err(e) => {
-                tracing::warn!("프로필 전환 실패: {e}");
-                self.toast = Some(messages::session_error(&e));
+                tracing::warn!("Could not switch profiles: {e}");
+                self.toast = Some(messages::session_error(self.cat(), &e));
             }
         }
     }
@@ -525,7 +654,7 @@ impl AppState {
             return;
         }
         if self.pending_count() == 0 {
-            self.toast = Some(messages::NO_CHANGES.to_string());
+            self.toast = Some(self.cat().ui("no_changes").to_string());
             return;
         }
         self.dialog = Some(Dialog::DiffPreview);
@@ -536,6 +665,7 @@ impl AppState {
         let Some(session) = &self.session else {
             return Vec::new();
         };
+        let cat = self.cat();
         session
             .diff_preview()
             .into_iter()
@@ -543,7 +673,7 @@ impl AppState {
                 let lines = d
                     .changes
                     .iter()
-                    .map(|c| messages::diff_line(&c.path, &c.old_text, &c.new_text))
+                    .map(|c| messages::diff_line(cat, &c.path, &c.old_text, &c.new_text))
                     .collect();
                 (d.file, lines)
             })
@@ -561,12 +691,13 @@ impl AppState {
             return;
         };
         let report = session.save();
-        let mut text = messages::save_summary(&report);
+        let cat = self.cat();
+        let mut text = messages::save_summary(cat, &report);
         for (file, r) in &report.results {
             text.push('\n');
-            text.push_str(&messages::save_result(file, r));
+            text.push_str(&messages::save_result(cat, file, r));
         }
-        tracing::info!("저장 결과: {text}");
+        tracing::info!("Save result: {text}");
         self.dialog = Some(if report.has_conflict() {
             Dialog::Conflict
         } else {
@@ -589,8 +720,8 @@ impl AppState {
         match session.reload_discarding() {
             Ok(()) => self.reset_view(),
             Err(e) => {
-                tracing::warn!("다시 불러오기 실패: {e}");
-                self.toast = Some(messages::session_error(&e));
+                tracing::warn!("Could not reload the session: {e}");
+                self.toast = Some(messages::session_error(self.cat(), &e));
             }
         }
     }
@@ -612,7 +743,7 @@ impl AppState {
 
     /// 닫기 확인 대화상자 본문.
     pub fn close_confirm_text(&self) -> String {
-        messages::close_confirm_body(self.pending_count(), self.close_uncommitted)
+        messages::close_confirm_body(self.cat(), self.pending_count(), self.close_uncommitted)
     }
 
     /// 열린 대화상자를 취소로 닫는다(Esc, [취소], 결과 대화상자의 [확인]).
@@ -632,7 +763,7 @@ impl AppState {
         if dir.is_dir() {
             Ok(dir)
         } else {
-            Err(messages::backups_folder_missing(&dir))
+            Err(messages::backups_folder_missing(self.cat(), &dir))
         }
     }
 
@@ -646,7 +777,7 @@ impl AppState {
             }
         };
         if let Err(e) = std::process::Command::new("explorer.exe").arg(&dir).spawn() {
-            self.toast = Some(messages::open_backups_failed(&e.to_string()));
+            self.toast = Some(messages::open_backups_failed(self.cat(), &e.to_string()));
         }
     }
 
@@ -701,11 +832,11 @@ impl From<SessionError> for OpenError {
 
 fn open_session(
     paths: &AppPaths,
+    config: &AppConfig,
     args: &[String],
     debug_build: bool,
 ) -> Result<(PathBuf, RunMode, Session), OpenError> {
-    let config = AppConfig::load(&paths.config_file)?;
-    let (root, mode) = resolve_root(args, paths, &config, debug_build)?;
+    let (root, mode) = resolve_root(args, paths, config, debug_build)?;
     let xvm_root = XvmRoot::open(&root).map_err(SessionError::from)?;
     let session = Session::open(xvm_root, BackupStore::new(paths.backups_dir_for(mode)))?;
     Ok((root, mode, session))
@@ -717,7 +848,7 @@ fn read_profiles(root: &Path) -> Vec<String> {
     match listed {
         Ok(list) => list.into_iter().map(|p| p.name).collect(),
         Err(e) => {
-            tracing::warn!("프로필 목록을 읽지 못했습니다: {e}");
+            tracing::warn!("Could not list profiles: {e}");
             Vec::new()
         }
     }

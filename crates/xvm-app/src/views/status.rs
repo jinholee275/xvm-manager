@@ -15,6 +15,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
     let border = theme.border;
     let bg = theme.status_bar;
     let state = &view.state;
+    let cat = state.cat();
 
     h_flex()
         .w_full()
@@ -24,11 +25,11 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
         .border_t_1()
         .border_color(border)
         .bg(bg)
-        .child(div().child(messages::pending_status(state.pending_count())))
+        .child(div().child(messages::pending_status(cat, state.pending_count())))
         .child(div().flex_1())
         .child(
             Button::new("undo")
-                .label(messages::BUTTON_UNDO)
+                .label(cat.ui("button_undo"))
                 .disabled(!state.can_undo())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.state.undo();
@@ -37,7 +38,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
         )
         .child(
             Button::new("redo")
-                .label(messages::BUTTON_REDO)
+                .label(cat.ui("button_redo"))
                 .disabled(!state.can_redo())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.state.redo();
@@ -46,7 +47,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
         )
         .child(
             Button::new("show-changes")
-                .label(messages::BUTTON_SHOW_CHANGES)
+                .label(cat.ui("button_show_changes"))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.show_changes(window, cx);
                 })),
@@ -54,7 +55,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
         .child(
             Button::new("save")
                 .primary()
-                .label(messages::BUTTON_SAVE)
+                .label(cat.ui("button_save"))
                 .disabled(!save_enabled)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.show_changes(window, cx);
@@ -62,7 +63,7 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
         )
         .child(
             Button::new("open-backups")
-                .label(messages::BUTTON_OPEN_BACKUPS)
+                .label(cat.ui("button_open_backups"))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.state.open_backup_folder();
                     this.after_change(window, cx);

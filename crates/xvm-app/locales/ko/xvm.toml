@@ -1,0 +1,1961 @@
+[glossary]
+"align" = "가로 정렬을 지정합니다."
+"alpha" = "불투명도를 지정합니다."
+"antiAliasType" = "글자 가장자리를 부드럽게 처리하는 방식을 지정합니다."
+"bgColor" = "배경색을 지정합니다."
+"bindToIcon" = "전차 아이콘을 가로 위치의 기준으로 삼을지 지정합니다."
+"blowupMessage" = "탄약고가 폭발할 때 표시할 문구를 지정합니다."
+"blur" = "그림자가 퍼지는 정도를 지정합니다."
+"bold" = "굵은 글씨를 사용할지 지정합니다."
+"borderColor" = "테두리 색상을 지정합니다."
+"damageMessage" = "피해를 입을 때 표시할 문구를 지정합니다."
+"dx" = "가로 이동량을 지정합니다."
+"dy" = "세로 이동량을 지정합니다."
+"enabled" = "이 기능을 켜거나 끕니다."
+"font" = "글꼴을 지정합니다."
+"height" = "높이를 지정합니다."
+"HT" = "중전차에 적용할 항목을 지정합니다."
+"italic" = "기울임꼴을 사용할지 지정합니다."
+"keyCode" = "동작을 실행할 키 코드를 지정합니다."
+"layer" = "겹치는 요소의 표시 순서를 지정합니다."
+"LT" = "경전차에 적용할 항목을 지정합니다."
+"moveInBattle" = "전투 중 표시 위치를 옮길 수 있게 합니다."
+"MT" = "중형전차에 적용할 항목을 지정합니다."
+"offsetX" = "기준점에서 가로 이동량을 지정합니다."
+"offsetY" = "기준점에서 세로 이동량을 지정합니다."
+"onHold" = "단축키를 누르고 있는 동안만 동작하게 합니다."
+"removeSquadIcon" = "소대 아이콘의 숨김 여부를 지정합니다."
+"scale" = "표시 배율을 지정합니다."
+"scaleX" = "가로 배율을 지정합니다."
+"scaleY" = "세로 배율을 지정합니다."
+"screenHAlign" = "화면의 가로 기준점을 지정합니다."
+"screenVAlign" = "화면의 세로 기준점을 지정합니다."
+"shadow" = "그림자 설정을 지정합니다."
+"showSpeaker" = "음성 채팅 발화 표시 여부를 지정합니다."
+"SPG" = "자주포에 적용할 항목을 지정합니다."
+"src" = "표시할 이미지의 경로를 지정합니다."
+"strength" = "그림자 효과의 강도를 지정합니다."
+"TD" = "구축전차에 적용할 항목을 지정합니다."
+"textFormat" = "글자의 모양과 정렬을 지정합니다."
+"thickness" = "선의 두께를 지정합니다."
+"updateEvent" = "표시 내용을 갱신할 이벤트를 지정합니다."
+"valign" = "세로 정렬을 지정합니다."
+"vehicleIconOffsetXLeft" = "왼쪽 팀 전차 아이콘의 가로 이동량을 지정합니다."
+"vehicleIconOffsetXRight" = "오른쪽 팀 전차 아이콘의 가로 이동량을 지정합니다."
+"width" = "너비를 지정합니다."
+"x" = "가로 위치를 지정합니다."
+"y" = "세로 위치를 지정합니다."
+
+[[file]]
+name = "@xvm.xc"
+title = "XVM 프로필"
+summary = "프로필 정보와 각 설정 파일의 연결을 관리합니다."
+
+[[file.entry]]
+path = ["configVersion"]
+text = "XVM 설정 파일 형식의 버전입니다."
+
+[[file.entry]]
+path = ["autoReloadConfig"]
+text = "설정 파일을 자동으로 다시 불러옵니다."
+
+[[file.entry]]
+path = ["language"]
+text = "게임 안에서 XVM이 사용할 언어를 지정합니다."
+
+[[file.entry]]
+path = ["userLanguageFolder"]
+text = "프로필 기준으로 사용자 번역 폴더를 지정합니다."
+
+[[file.entry]]
+path = ["region"]
+text = "XVM에서 사용할 게임 지역을 지정합니다."
+
+[[file.entry]]
+path = ["definition", "author"]
+text = "이 프로필을 작성한 사람이나 팀의 이름입니다."
+
+[[file.entry]]
+path = ["definition", "description"]
+text = "이 프로필을 소개하는 문구입니다."
+
+[[file.entry]]
+path = ["definition", "url"]
+text = "프로필의 업데이트를 받을 주소입니다."
+
+[[file]]
+name = "alpha.xc"
+title = "동적 불투명도"
+summary = "발견 상태, 전적, 내구도에 따른 불투명도를 설정합니다."
+
+[[file.entry]]
+path = ["alpha", "*", "*", "value"]
+text = "이 불투명도 구간의 상한값을 지정합니다."
+
+[[file.entry]]
+path = ["alpha", "*", "*", "alpha"]
+text = "이 통계 또는 내구도 구간의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["alpha", "x"]
+text = "XVM 척도 구간별 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["alpha", "spotted", "*"]
+text = "해당 전차 발견 상태의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["def", "alphaRating", "*"]
+text = "전적 등급에 재사용할 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["def", "alphaHP", "*"]
+text = "내구도 등급에 재사용할 불투명도를 지정합니다."
+
+[[file]]
+name = "battle.xc"
+title = "전투 화면"
+summary = "전투 화면의 기본 동작과 육감 표시를 설정합니다."
+
+[[file.entry]]
+path = ["battle", "mirroredVehicleIcons"]
+text = "한쪽 팀의 전차 아이콘을 좌우로 뒤집어 표시합니다."
+
+[[file.entry]]
+path = ["battle", "showPostmortemTips"]
+text = "전차가 격파된 뒤 화면 아래에 도움말을 띄웁니다."
+
+[[file.entry]]
+path = ["battle", "showPrebattleDogTags"]
+text = "전투 시작 전 아군 인식표 애니메이션을 표시합니다."
+
+[[file.entry]]
+path = ["battle", "showPostmortemDogTag"]
+text = "전차가 격파된 뒤 적의 인식표를 띄웁니다."
+
+[[file.entry]]
+path = ["battle", "showBattleHint"]
+text = "전투 중 도움말을 표시합니다."
+
+[[file.entry]]
+path = ["battle", "highlightVehicleIcon"]
+text = "내 전차와 소대원 전차의 아이콘을 강조합니다."
+
+[[file.entry]]
+path = ["battle", "clockFormat"]
+text = "FPS 옆 디버그 패널 시계의 서식을 지정합니다."
+
+[[file.entry]]
+path = ["battle", "clanIconsFolder"]
+text = "XVM 리소스 폴더 기준으로 클랜 아이콘 경로를 지정합니다."
+
+[[file.entry]]
+path = ["battle", "sixthSense", "icon"]
+text = "육감 아이콘 이미지의 경로를 지정합니다."
+
+[[file.entry]]
+path = ["battle", "sixthSense", "duration"]
+text = "육감 표시 시간을 밀리초로 지정합니다."
+
+[[file.entry]]
+path = ["battle", "minimapDeadSwitch"]
+text = "격파된 뒤 미니맵으로 관전 대상을 바꿀 수 있게 합니다."
+
+[[file.entry]]
+path = ["fragCorrelation", "showAliveNotFrags"]
+text = "격파 수 대신 생존 전차 수를 표시합니다."
+
+[[file]]
+name = "battleLabels.xc"
+title = "전투 정보 표시"
+summary = "전투 화면에 표시할 정보 위젯을 선택합니다."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "전투 화면에 표시할 위젯 서식을 연결합니다."
+
+[[file]]
+name = "battleLabelsTemplates.xc"
+title = "전투 정보 서식"
+summary = "피해 기록과 팀 내구도 등 전투 정보 위젯을 꾸밉니다."
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "전투 위젯의 표시 내용과 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "hitLogBackground", "format"]
+text = "준 피해 기록의 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "damageLogBackground", "format"]
+text = "받은 피해 기록의 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "lastHitBackground", "format"]
+text = "마지막 피격 위젯의 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "totalHP", "format"]
+text = "아군과 적군의 내구도 합계 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "avgDamage", "format"]
+text = "평균 피해량과 비교한 피해의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "mainGun", "format"]
+text = "High Caliber 훈장 목표 대비 피해량 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "fire", "format"]
+text = "차량에 불이 났을 때 표시할 문구를 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseDown"]
+text = "위젯에서 마우스 버튼을 누를 때의 이벤트를 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseUp"]
+text = "위젯에서 마우스 버튼을 뗄 때의 이벤트를 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseMove"]
+text = "위젯에서 마우스를 움직일 때의 이벤트를 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "mouseEvents", "mouseWheel"]
+text = "위젯에서 마우스 휠을 돌릴 때의 이벤트를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "글자 크기를 지정합니다."
+
+[[file]]
+name = "battleLoading.xc"
+title = "전투 로딩 화면"
+summary = "전투 로딩 화면의 팀 명단과 전적 표시를 설정합니다."
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "전투 로딩 화면 시계의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "차종 아이콘을 숨기고 이름 표시 영역을 넓힙니다."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "왼쪽 팀의 플레이어 이름과 전적 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "오른쪽 팀의 플레이어 이름과 전적 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "왼쪽 팀의 전차 이름 열에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "오른쪽 팀의 전차 이름 열에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "플레이어 이름 영역의 테두리를 표시합니다."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "전차 이름 영역의 테두리를 표시합니다."
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "전투 로딩을 마치지 않은 플레이어의 아이콘을 어둡게 합니다."
+
+[[file]]
+name = "battleLoadingTips.xc"
+title = "도움말이 있는 전투 로딩 화면"
+summary = "도움말이 있는 로딩 화면의 팀 명단을 설정합니다."
+
+[[file.entry]]
+path = ["*", "clockFormat"]
+text = "전투 로딩 화면 시계의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "차종 아이콘을 숨기고 이름 표시 영역을 넓힙니다."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "왼쪽 팀의 플레이어 이름과 전적 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "오른쪽 팀의 플레이어 이름과 전적 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "왼쪽 팀의 전차 이름 열에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "오른쪽 팀의 전차 이름 열에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "플레이어 이름 영역의 테두리를 표시합니다."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "전차 이름 영역의 테두리를 표시합니다."
+
+[[file.entry]]
+path = ["*", "darkenNotReadyIcon"]
+text = "전투 로딩을 마치지 않은 플레이어의 아이콘을 어둡게 합니다."
+
+[[file]]
+name = "battleResults.xc"
+title = "전투 결과"
+summary = "전투 결과 창의 보상과 결과 표시를 설정합니다."
+
+[[file.entry]]
+path = ["battleResults", "startPage"]
+text = "전투 결과 창에서 처음 열리는 페이지를 지정합니다."
+
+[[file.entry]]
+path = ["battleResults", "showTotalExperience"]
+text = "전투 결과 첫 페이지에 총 경험치를 표시합니다."
+
+[[file.entry]]
+path = ["battleResults", "showCrewExperience"]
+text = "전투 결과 첫 페이지에 승무원 경험치를 표시합니다."
+
+[[file.entry]]
+path = ["battleResults", "showNetIncome"]
+text = "전투 결과 첫 페이지에 순수익 크레딧을 표시합니다."
+
+[[file.entry]]
+path = ["battleResults", "showExtendedInfo"]
+text = "첫 페이지에 명중률과 피해량을 표시합니다."
+
+[[file.entry]]
+path = ["battleResults", "showStandardFrontLineInterface"]
+text = "격전 모드에서 기본 전투 결과 화면을 표시합니다."
+
+[[file.entry]]
+path = ["battleResults", "showPlayerSatisfactionWidget"]
+text = "전투에 대한 플레이어 평가 위젯을 표시합니다."
+
+[[file.entry]]
+path = ["battleResults", "bonusState", "backgroundAlpha"]
+text = "보상 상태 패널 배경의 불투명도(%)를 지정합니다."
+
+[[file]]
+name = "camera.xc"
+title = "전투 카메라"
+summary = "전투 시점별 확대와 카메라 이동을 설정합니다."
+
+[[file.entry]]
+path = ["camera", "*", "shotRecoilEffect"]
+text = "동적 카메라에서 사격 반동 효과를 표시합니다."
+
+[[file.entry]]
+path = ["camera", "sniper", "zooms", "*"]
+text = "저격 모드에서 선택할 수 있는 확대 배율입니다."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "format"]
+text = "저격 모드에 표시할 확대 배율의 서식을 지정합니다."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "size"]
+text = "확대 배율 표시의 글자 크기를 지정합니다."
+
+[[file.entry]]
+path = ["camera", "sniper", "zoomIndicator", "textFormat", "color"]
+text = "확대 배율 표시의 글자색을 지정합니다."
+
+[[file]]
+name = "captureBar.xc"
+title = "기지 점령 표시줄"
+summary = "기지 점령 진행률, 참여 인원, 남은 시간을 꾸밉니다."
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "format"]
+text = "점령 상태를 알리는 제목의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["captureBar", "*", "title", "done"]
+text = "점령 완료를 알리는 제목의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["captureBar", "*", "players", "format"]
+text = "점령에 참여한 전차 수의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["captureBar", "*", "timer", "format"]
+text = "점령 완료까지 남은 시간의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["captureBar", "*", "background", "format"]
+text = "기지 점령 표시줄의 배경 서식을 지정합니다."
+
+[[file]]
+name = "carousel.xc"
+title = "전차 목록"
+summary = "차고 전차 목록의 배열, 필터, 정렬을 설정합니다."
+
+[[file.entry]]
+path = ["carousel", "rows"]
+text = "전차 목록의 줄 수를 지정합니다. 0은 게임 설정을 따릅니다."
+
+[[file.entry]]
+path = ["carousel", "showTotalSlots"]
+text = "전차 구입 칸에 전체 슬롯 수를 표시합니다."
+
+[[file.entry]]
+path = ["carousel", "showUsedSlots"]
+text = "슬롯 구입 칸에 사용 중인 슬롯 수를 표시합니다."
+
+[[file.entry]]
+path = ["carousel", "types_order", "*"]
+text = "전차 목록에서 이 위치에 정렬할 차종을 지정합니다."
+
+[[file.entry]]
+path = ["carousel", "sorting_criteria", "*"]
+text = "전차 목록을 정렬할 기준과 우선순위를 지정합니다."
+
+[[file]]
+name = "carouselNormal.xc"
+title = "기본 전차 카드"
+summary = "차고 기본 크기 전차 카드의 항목을 꾸밉니다."
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "전차 카드의 추가 항목에 표시할 내용을 지정합니다."
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "전차 카드 글자 그림자의 색을 지정합니다."
+
+[[file]]
+name = "carouselSmall.xc"
+title = "소형 전차 카드"
+summary = "차고 작은 크기 전차 카드의 항목을 꾸밉니다."
+
+[[file.entry]]
+path = ["*", "extraFields", "*", "format"]
+text = "전차 카드의 추가 항목에 표시할 내용을 지정합니다."
+
+[[file.entry]]
+path = ["def", "textFieldShadow", "color"]
+text = "전차 카드 글자 그림자의 색을 지정합니다."
+
+[[file]]
+name = "colors.xc"
+title = "동적 색상"
+summary = "팀, 피해 유형, 전적, 내구도에 따른 색을 설정합니다."
+
+[[file.entry]]
+path = ["colors", "*", "*", "value"]
+text = "이 색상 구간의 상한값을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "*", "*", "color"]
+text = "이 통계 또는 내구도 구간의 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "x"]
+text = "XVM 척도 구간별 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "colorRating", "*"]
+text = "전적 등급에 재사용할 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "colorHP", "*"]
+text = "내구도 등급에 재사용할 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "system", "*"]
+text = "해당 팀과 전차 상태에 사용할 시스템 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "dmg_kind", "*"]
+text = "해당 피해 유형을 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "damage", "*"]
+text = "공격 주체, 대상, 피해 결과의 조합에 쓸 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "spotted", "*"]
+text = "해당 전차 발견 상태를 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "totalHP", "*"]
+text = "두 팀의 내구도 합계 비교에 쓸 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "vtype", "premium"]
+text = "프리미엄 전차를 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["colors", "vtype", "usePremiumColor"]
+text = "프리미엄 전차에 전용 색을 적용할지 지정합니다."
+
+[[file.entry]]
+path = ["def", "al"]
+text = "아군 표시에 재사용할 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "sq"]
+text = "소대원 표시에 재사용할 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "tk"]
+text = "팀킬러 표시에 재사용할 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "en"]
+text = "적군 표시에 재사용할 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "pl"]
+text = "내 전차 표시에 재사용할 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "self"]
+text = "자기 차량에 입힌 피해를 표시할 색을 지정합니다."
+
+[[file]]
+name = "damageLog.xc"
+title = "받은 피해 기록"
+summary = "받은 피해와 마지막 피격 정보를 표시합니다."
+
+[[file.entry]]
+path = ["damageLog", "disabledDetailStats"]
+text = "기본 상세 피해 표시를 숨깁니다."
+
+[[file.entry]]
+path = ["damageLog", "disabledSummaryStats"]
+text = "기본 피해 합계 표시를 숨깁니다."
+
+[[file.entry]]
+path = ["damageLog", "*", "showHitNoDamage"]
+text = "피해가 없는 피격도 기록에 표시합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromFire"]
+text = "화재로 받은 피해를 합산합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamagesFromRamming_WorldCollision"]
+text = "1초 안에 여러 번 받은 충돌·추락 피해를 합산합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromShots"]
+text = "1초 안에 여러 번 받은 사격 피해를 합산합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "groupDamageFromArtAndAirstrike"]
+text = "1초 안에 여러 번 받은 포격·공습 피해를 합산합니다."
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "timeDisplayLastHit"]
+text = "마지막 피격 표시 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "lastHit", "formatLastHit"]
+text = "마지막 피격의 내용과 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "lastHitBackground", "formatLastHit"]
+text = "마지막 피격 표시의 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "*", "formatHistory"]
+text = "받은 피해 기록의 각 줄에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "logBackground", "formatHistory"]
+text = "받은 피해 기록의 줄 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "logAltBackground", "formatHistory"]
+text = "확장 받은 피해 기록의 줄 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "*", "dmg-kind", "*"]
+text = "받은 피해의 원인별 표기 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "splash-hit", "*"]
+text = "포탄 파편 피해 여부의 표기 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "hit-effects", "*"]
+text = "해당 피격 결과의 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:hit-effects", "*"]
+text = "해당 피격 결과를 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "critical-hit", "*"]
+text = "부품 손상이나 승무원 부상 여부를 표시할 기호를 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "*"]
+text = "손상된 부품이나 부상당한 승무원의 표기를 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "team-dmg", "*"]
+text = "공격자의 소속에 따라 표시할 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:team-dmg", "*"]
+text = "공격자의 소속에 따라 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:dmg-kind", "*"]
+text = "해당 피해 유형을 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "type-shell", "*"]
+text = "해당 포탄 유형의 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:type-shell", "*"]
+text = "해당 포탄 유형의 표시 색을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "vtype", "*"]
+text = "해당 차종의 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:vtype", "*"]
+text = "해당 차종의 표시 색을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "comp-name", "*"]
+text = "피격된 차량 부위의 표기 문구를 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "costShell", "*"]
+text = "포탄 구매에 쓰는 재화의 표기 문구를 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "c:costShell", "*"]
+text = "포탄 구매 재화에 따라 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "color"]
+text = "피해 기록 글자 그림자의 색을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "angle"]
+text = "피해 기록 글자 그림자의 방향을 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "*", "shadow", "distance"]
+text = "글자에서 그림자까지의 거리를 지정합니다."
+
+[[file.entry]]
+path = ["damageLog", "log", "crit-device", "no-critical"]
+text = "부품 손상이나 승무원 부상이 없을 때의 표기를 지정합니다."
+
+[[file]]
+name = "elements.xc"
+title = "전투 UI 요소"
+summary = "전투 화면 요소에 적용할 속성을 지정합니다."
+
+[[file.entry]]
+path = ["elements"]
+text = "전투 화면 요소에 적용할 속성 목록입니다."
+
+[[file]]
+name = "hangar.xc"
+title = "차고"
+summary = "차고의 표시 요소와 서버 정보를 설정합니다."
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "서버 정보 영역의 화면 가로 정렬을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "서버 정보 영역의 화면 세로 정렬을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "서버 응답 시간을 다시 확인할 간격(ms)을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "서버 이름과 응답 시간을 나누는 문자를 지정합니다."
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "서버 이름과 접속자 수를 나누는 문자를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "서버 목록 한 열에 표시할 최대 줄 수를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "서버 목록의 열 사이 간격을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "서버 목록의 줄 사이 간격을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "서버 목록의 제목을 표시합니다."
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "각 항목에 서버 이름을 표시합니다."
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "서버 이름을 표시할 최소 글자 수를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "서버 수치를 표시할 최소 글자 수를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "서버 정보를 읽지 못했을 때 표시할 문구를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "서버 목록의 글꼴을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "서버 목록의 글자 크기를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "서버 이름과 구분 문자의 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "해당 응답 시간 등급의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "해당 접속자 수 등급의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "서버 응답 시간 등급을 구분하는 값을 지정합니다."
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "서버 접속자 수 등급을 구분하는 값을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "currentServerFormat"]
+text = "현재 접속한 서버의 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "서버 목록 글자 그림자의 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "서버 목록 글자 그림자의 방향을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "서버 목록 글자와 그림자 사이 거리를 지정합니다."
+
+[[file.entry]]
+path = ["hangar", "notificationCounter", "*"]
+text = "해당 차고 메뉴에 알림 개수를 표시합니다."
+
+[[file.entry]]
+path = ["hangar", "*", "rotation"]
+text = "차고 요소의 회전 각도(도)를 지정합니다."
+
+[[file.entry]]
+path = ["hangar", "lowAmmoPercentage"]
+text = "탄약이 부족하다고 볼 장탄량 비율을 지정합니다."
+
+[[file.entry]]
+path = ["hangar", "blockVehicleIfLowAmmo"]
+text = "탄약이 부족한 전차를 전투 준비 상태에서 제외합니다."
+
+[[file]]
+name = "hitLog.xc"
+title = "준 피해 기록"
+summary = "전투에서 내가 준 피해를 기록하는 목록을 설정합니다."
+
+[[file.entry]]
+path = ["hitLog", "showSelfDamage"]
+text = "내 전차가 스스로 입힌 피해를 기록에 표시합니다."
+
+[[file.entry]]
+path = ["hitLog", "showAllyDamage"]
+text = "아군 전차에 준 피해를 기록에 표시합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "scrollLog"]
+text = "피해 기록을 스크롤할 수 있게 합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "groupHitsByPlayer"]
+text = "같은 플레이어에게 입힌 피해를 한데 모읍니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "lines"]
+text = "피해 기록에 표시할 줄 수를 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "addToEnd"]
+text = "새 피해 기록을 목록 아래쪽에 추가합니다."
+
+[[file.entry]]
+path = ["hitLog", "*", "formatHistory"]
+text = "준 피해 기록의 각 줄에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "logBackground", "formatHistory"]
+text = "준 피해 기록의 줄 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "logAltBackground", "formatHistory"]
+text = "확장 준 피해 기록의 줄 배경 서식을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind", "*"]
+text = "준 피해의 원인별 표기 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "dmg-kind-player", "*"]
+text = "대상별 피해 합계에 쓸 피해 유형 표기를 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "team-dmg", "*"]
+text = "피해 대상의 소속에 따라 표시할 문구를 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:team-dmg", "*"]
+text = "피해 대상의 소속에 따라 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind"]
+text = "피해 유형별 색상을 설정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:dmg-kind", "*"]
+text = "해당 피해 유형을 표시할 색을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "type-shell", "*"]
+text = "해당 포탄 유형의 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:type-shell", "*"]
+text = "해당 포탄 유형의 표시 색을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "vtype", "*"]
+text = "해당 차종의 문구나 아이콘을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:vtype", "*"]
+text = "해당 차종의 표시 색을 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "comp-name", "*"]
+text = "피격된 차량 부위의 표기 문구를 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "costShell", "*"]
+text = "포탄 구매에 쓰는 재화의 표기 문구를 지정합니다."
+
+[[file.entry]]
+path = ["hitLog", "log", "c:costShell", "*"]
+text = "포탄 구매 재화에 따라 표시할 색을 지정합니다."
+
+[[file]]
+name = "hotkeys.xc"
+title = "단축키"
+summary = "미니맵 확대와 전투 정보 전환 단축키를 설정합니다."
+
+[[file.entry]]
+path = ["hotkeys", "minimapZoom"]
+text = "미니맵 확대 단축키를 설정합니다."
+
+[[file.entry]]
+path = ["hotkeys", "minimapAltMode"]
+text = "확장 미니맵을 여는 단축키를 설정합니다."
+
+[[file.entry]]
+path = ["hotkeys", "markersAltMode"]
+text = "전차 확장 표식을 여는 단축키를 설정합니다."
+
+[[file.entry]]
+path = ["hotkeys", "playersPanelAltMode"]
+text = "전투 플레이어 패널의 확장 표시 단축키를 설정합니다."
+
+[[file.entry]]
+path = ["hotkeys", "hitLogAltMode"]
+text = "준 피해 기록의 확장 표시 단축키를 설정합니다."
+
+[[file.entry]]
+path = ["hotkeys", "damageLogAltMode"]
+text = "받은 피해 기록의 확장 표시 단축키를 설정합니다."
+
+[[file]]
+name = "iconset.xc"
+title = "아이콘 세트"
+summary = "화면별 전차 아이콘 세트의 경로를 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "battleLoadingLeftAtlas"]
+text = "전투 로딩 화면 왼쪽 팀의 아이콘 묶음을 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "battleLoadingRightAtlas"]
+text = "전투 로딩 화면 오른쪽 팀의 아이콘 묶음을 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "playersPanelLeftAtlas"]
+text = "왼쪽 플레이어 패널의 아이콘 묶음을 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "playersPanelRightAtlas"]
+text = "오른쪽 플레이어 패널의 아이콘 묶음을 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "fullStatsLeftAtlas"]
+text = "전투 통계 화면 왼쪽 팀의 아이콘 묶음을 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "fullStatsRightAtlas"]
+text = "전투 통계 화면 오른쪽 팀의 아이콘 묶음을 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerAllyAtlas"]
+text = "아군 전차의 머리 위 표식 아이콘 묶음을 지정합니다."
+
+[[file.entry]]
+path = ["iconset", "vehicleMarkerEnemyAtlas"]
+text = "적군 전차의 머리 위 표식 아이콘 묶음을 지정합니다."
+
+[[file]]
+name = "login.xc"
+title = "로그인 화면"
+summary = "로그인 화면의 서버 정보와 시작 동작을 설정합니다."
+
+[[file.entry]]
+path = ["*", "*", "hAlign"]
+text = "서버 정보 영역의 화면 가로 정렬을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "vAlign"]
+text = "서버 정보 영역의 화면 세로 정렬을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "updateInterval"]
+text = "서버 응답 시간을 다시 확인할 간격(ms)을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "delimiter"]
+text = "서버 이름과 응답 시간을 나누는 문자를 지정합니다."
+
+[[file.entry]]
+path = ["*", "onlineServers", "delimiter"]
+text = "서버 이름과 접속자 수를 나누는 문자를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "maxRows"]
+text = "서버 목록 한 열에 표시할 최대 줄 수를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "columnGap"]
+text = "서버 목록의 열 사이 간격을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "leading"]
+text = "서버 목록의 줄 사이 간격을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "showTitle"]
+text = "서버 목록의 제목을 표시합니다."
+
+[[file.entry]]
+path = ["*", "*", "showServerName"]
+text = "각 항목에 서버 이름을 표시합니다."
+
+[[file.entry]]
+path = ["*", "*", "minimalNameLength"]
+text = "서버 이름을 표시할 최소 글자 수를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "minimalValueLength"]
+text = "서버 수치를 표시할 최소 글자 수를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "errorString"]
+text = "서버 정보를 읽지 못했을 때 표시할 문구를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "name"]
+text = "서버 목록의 글꼴을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "size"]
+text = "서버 목록의 글자 크기를 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "fontStyle", "serverColor"]
+text = "서버 이름과 구분 문자의 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "fontStyle", "color", "*"]
+text = "해당 응답 시간 등급의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "onlineServers", "fontStyle", "color", "*"]
+text = "해당 접속자 수 등급의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "pingServers", "threshold", "*"]
+text = "서버 응답 시간 등급을 구분하는 값을 지정합니다."
+
+[[file.entry]]
+path = ["*", "onlineServers", "threshold", "*"]
+text = "서버 접속자 수 등급을 구분하는 값을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "color"]
+text = "서버 목록 글자 그림자의 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "angle"]
+text = "서버 목록 글자 그림자의 방향을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "shadow", "distance"]
+text = "서버 목록 글자와 그림자 사이 거리를 지정합니다."
+
+[[file.entry]]
+path = ["login", "autologin"]
+text = "자동 로그인을 사용합니다."
+
+[[file.entry]]
+path = ["login", "confirmOldReplays"]
+text = "예전 리플레이의 재생 확인을 자동으로 진행합니다."
+
+[[file]]
+name = "markers.xc"
+title = "전차 표식"
+summary = "전차 머리 위 표식의 기본 동작과 포탑 표시를 설정합니다."
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "highVulnerability"]
+text = "최종 주포를 달 수 없는 기본 포탑의 기호를 지정합니다."
+
+[[file.entry]]
+path = ["markers", "turretMarkers", "lowVulnerability"]
+text = "최종 주포를 달 수 있는 기본 포탑의 기호를 지정합니다."
+
+[[file]]
+name = "markersAliveExtended.xc"
+title = "생존 전차 확장 표식"
+summary = "확장 표시에서 생존 전차의 머리 위 정보와 체력 막대를 꾸밉니다."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "전차 표식에 표시할 문구와 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "설정에서 이 표식을 구별할 이름을 지정합니다."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "피해 표시가 위로 이동하는 거리를 지정합니다."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "차종 아이콘의 최대 표시 배율을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "전차 윤곽 아이콘에 입힐 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "윤곽 아이콘에 색을 입히는 강도를 지정합니다."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "피해 결과 아이콘 옆에 문구를 표시합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "내구도 막대 테두리의 크기를 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "내구도 막대의 테두리 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "내구도 막대의 기본 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "내구도 막대의 그라데이션 보조색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "감소한 내구도를 표시하는 애니메이션 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "내구도 감소 애니메이션이 흐려지는 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "전차 표식의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "전차 표식의 글자 크기를 지정합니다."
+
+[[file]]
+name = "markersAliveNormal.xc"
+title = "생존 전차 기본 표식"
+summary = "기본 표시에서 생존 전차의 머리 위 정보와 체력 막대를 꾸밉니다."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "전차 표식에 표시할 문구와 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "설정에서 이 표식을 구별할 이름을 지정합니다."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "피해 표시가 위로 이동하는 거리를 지정합니다."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "차종 아이콘의 최대 표시 배율을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "전차 윤곽 아이콘에 입힐 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "윤곽 아이콘에 색을 입히는 강도를 지정합니다."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "피해 결과 아이콘 옆에 문구를 표시합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "내구도 막대 테두리의 크기를 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "내구도 막대의 테두리 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "내구도 막대의 기본 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "내구도 막대의 그라데이션 보조색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "감소한 내구도를 표시하는 애니메이션 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "내구도 감소 애니메이션이 흐려지는 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "전차 표식의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "전차 표식의 글자 크기를 지정합니다."
+
+[[file]]
+name = "markersDeadExtended.xc"
+title = "격파 전차 확장 표식"
+summary = "확장 표시에서 격파된 전차에 남는 머리 위 표식을 꾸밉니다."
+
+[[file.entry]]
+path = ["*", "*", "format"]
+text = "전차 표식에 표시할 문구와 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "name"]
+text = "설정에서 이 표식을 구별할 이름을 지정합니다."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "피해 표시가 위로 이동하는 거리를 지정합니다."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "차종 아이콘의 최대 표시 배율을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "전차 윤곽 아이콘에 입힐 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "윤곽 아이콘에 색을 입히는 강도를 지정합니다."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "피해 결과 아이콘 옆에 문구를 표시합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "내구도 막대 테두리의 크기를 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "내구도 막대의 테두리 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "내구도 막대의 기본 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "내구도 막대의 그라데이션 보조색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "감소한 내구도를 표시하는 애니메이션 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "내구도 감소 애니메이션이 흐려지는 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "전차 표식의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "전차 표식의 글자 크기를 지정합니다."
+
+[[file]]
+name = "markersDeadNormal.xc"
+title = "격파 전차 기본 표식"
+summary = "기본 표시에서 격파된 전차에 남는 머리 위 표식을 꾸밉니다."
+
+[[file.entry]]
+path = ["def", "damageText", "maxRange"]
+text = "피해 표시가 위로 이동하는 거리를 지정합니다."
+
+[[file.entry]]
+path = ["*", "vehicleIcon", "maxScale"]
+text = "차종 아이콘의 최대 표시 배율을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "color"]
+text = "전차 윤곽 아이콘에 입힐 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "contourIcon", "amount"]
+text = "윤곽 아이콘에 색을 입히는 강도를 지정합니다."
+
+[[file.entry]]
+path = ["*", "damageIndicator", "showText"]
+text = "피해 결과 아이콘 옆에 문구를 표시합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "size"]
+text = "내구도 막대 테두리의 크기를 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "border", "color"]
+text = "내구도 막대의 테두리 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "color"]
+text = "내구도 막대의 기본 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "lcolor"]
+text = "내구도 막대의 그라데이션 보조색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "color"]
+text = "감소한 내구도를 표시하는 애니메이션 색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "healthBar", "damage", "fade"]
+text = "내구도 감소 애니메이션이 흐려지는 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "color"]
+text = "전차 표식의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "전차 표식의 글자 크기를 지정합니다."
+
+[[file]]
+name = "minimap.xc"
+title = "미니맵"
+summary = "미니맵 표식과 확대, 방향선, 범위 표시를 설정합니다."
+
+[[file.entry]]
+path = ["minimap", "mapBackgroundImageAlpha"]
+text = "미니맵 지도 이미지의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "selfIconColor"]
+text = "미니맵에서 내 전차 화살표의 색을 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "selfIconAlpha"]
+text = "미니맵에서 내 전차 화살표의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "selfIconScale"]
+text = "미니맵에서 내 전차 화살표의 크기 배율을 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "iconAlpha"]
+text = "미니맵 차종 아이콘의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "deadAnimationAlpha"]
+text = "미니맵의 전차 격파 애니메이션 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "iconScale"]
+text = "미니맵 전차 아이콘의 크기 배율을 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "directionTriangleAlpha"]
+text = "카메라 방향을 나타내는 초록 삼각형의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "directionLineAlpha"]
+text = "기본 카메라 방향선의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "showDirectionLineAfterDeath"]
+text = "격파된 뒤에도 카메라 방향선을 표시합니다."
+
+[[file.entry]]
+path = ["minimap", "showCellClickAnimation"]
+text = "미니맵 칸을 클릭했을 때 효과를 표시합니다."
+
+[[file.entry]]
+path = ["minimap", "minimapAimIcon"]
+text = "미니맵 자주포 조준 아이콘의 경로를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "minimapAimIconScale"]
+text = "미니맵 자주포 조준 아이콘의 배율(%)을 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "zoom", "index"]
+text = "단축키를 눌렀을 때 적용할 확대 단계(0~5)를 지정합니다."
+
+[[file.entry]]
+path = ["minimap", "zoom", "centered"]
+text = "확대된 미니맵을 화면 가운데에 배치합니다."
+
+[[file.entry]]
+path = ["minimap", "circlesEnabled"]
+text = "XVM 미니맵 범위 원을 사용합니다."
+
+[[file.entry]]
+path = ["minimap", "labelsEnabled"]
+text = "XVM 미니맵 라벨을 사용합니다."
+
+[[file.entry]]
+path = ["minimap", "linesEnabled"]
+text = "XVM 미니맵 방향선을 사용합니다."
+
+[[file.entry]]
+path = ["minimap", "healthPointsEnabled"]
+text = "XVM 미니맵 전차 내구도 표시를 사용합니다."
+
+[[file]]
+name = "minimapAlt.xc"
+title = "확장 미니맵"
+summary = "확장 표시 모드에서 적용할 미니맵 설정을 연결합니다."
+
+[[file.entry]]
+path = ["minimap", "labels"]
+text = "확장 모드에서 사용할 미니맵 라벨을 연결합니다."
+
+[[file]]
+name = "minimapCircles.xc"
+title = "미니맵 범위 원"
+summary = "시야와 포탄 사거리 등을 보여 주는 원을 꾸밉니다."
+
+[[file.entry]]
+path = ["circles", "view", "*", "distance"]
+text = "원에 표시할 시야 거리나 거리 유형을 지정합니다."
+
+[[file.entry]]
+path = ["circles", "view", "*", "scale"]
+text = "시야 범위 원의 반지름에 곱할 값을 지정합니다."
+
+[[file.entry]]
+path = ["circles", "view", "*", "color"]
+text = "시야 범위 원의 색을 지정합니다."
+
+[[file.entry]]
+path = ["circles", "artillery"]
+text = "자주포의 최대 사거리를 보여 주는 원을 설정합니다."
+
+[[file.entry]]
+path = ["circles", "artillery", "color"]
+text = "자주포 사거리 원의 색을 지정합니다."
+
+[[file.entry]]
+path = ["circles", "shell"]
+text = "기관포 포탄의 최대 사거리를 보여 주는 원을 설정합니다."
+
+[[file.entry]]
+path = ["circles", "shell", "color"]
+text = "기관포 사거리 원의 색을 지정합니다."
+
+[[file]]
+name = "minimapLabels.xc"
+title = "기본 미니맵 라벨"
+summary = "기본 미니맵에 표시할 전차 라벨을 선택합니다."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "미니맵에 표시할 라벨 서식을 연결합니다."
+
+[[file]]
+name = "minimapLabelsAlt.xc"
+title = "확장 미니맵 라벨"
+summary = "확장 미니맵에 표시할 전차 라벨을 선택합니다."
+
+[[file.entry]]
+path = ["labels", "formats", "*"]
+text = "미니맵에 표시할 라벨 서식을 연결합니다."
+
+[[file]]
+name = "minimapLabelsData.xc"
+title = "미니맵 라벨 색상과 기호"
+summary = "팀과 전차 상태별 색상과 차종 기호를 지정합니다."
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt", "*"]
+text = "해당 팀과 전차 상태의 이름표 색을 지정합니다."
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot", "*"]
+text = "해당 팀과 전차 상태의 지도 표식 색을 지정합니다."
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot", "*"]
+text = "해당 팀과 전차 상태의 마지막 위치 표식 색을 지정합니다."
+
+[[file.entry]]
+path = ["labelsData", "colors", "txt"]
+text = "미니맵 전차 이름표의 색을 설정합니다."
+
+[[file.entry]]
+path = ["labelsData", "colors", "dot"]
+text = "미니맵 전차 표식의 색을 설정합니다."
+
+[[file.entry]]
+path = ["labelsData", "colors", "lostDot"]
+text = "마지막 확인 위치 표식의 색을 설정합니다."
+
+[[file]]
+name = "minimapLabelsTemplates.xc"
+title = "미니맵 라벨 서식"
+summary = "전차의 이름, 차종, 발견 상태를 표시하는 서식을 꾸밉니다."
+
+[[file.entry]]
+path = ["def", "*", "flags"]
+text = "라벨을 표시할 팀과 전차 상태를 설정합니다."
+
+[[file.entry]]
+path = ["def", "*", "flags", "*"]
+text = "라벨을 표시할 팀이나 전차 상태 조건을 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "format"]
+text = "미니맵 라벨의 표시 내용과 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "textFormat", "color"]
+text = "미니맵 라벨의 글자색을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "글자 크기를 지정합니다."
+
+[[file]]
+name = "minimapLines.xc"
+title = "미니맵 방향선"
+summary = "전차와 카메라 방향선, 좌우 포각을 꾸밉니다."
+
+[[file.entry]]
+path = ["def", "*", "color"]
+text = "미니맵 방향선이나 점의 색을 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "inmeters"]
+text = "방향선의 거리를 미터 단위로 해석할지 지정합니다."
+
+[[file.entry]]
+path = ["lines", "*", "*"]
+text = "미니맵 방향선에 표시할 선분을 설정합니다."
+
+[[file.entry]]
+path = ["lines", "*", "*", "from"]
+text = "차량에서 선분 시작점까지의 거리를 지정합니다."
+
+[[file.entry]]
+path = ["lines", "*", "*", "to"]
+text = "차량에서 선분 끝점까지의 거리를 지정합니다."
+
+[[file.entry]]
+path = ["lines", "vehicle"]
+text = "내 전차의 차체 방향선을 설정합니다."
+
+[[file.entry]]
+path = ["lines", "camera"]
+text = "내 전차에서 카메라가 보는 방향선을 설정합니다."
+
+[[file.entry]]
+path = ["lines", "traverseAngle"]
+text = "주포의 좌우 가동 범위를 나타내는 선을 설정합니다."
+
+[[file]]
+name = "minimapMapSize.xc"
+title = "미니맵 지도 크기"
+summary = "미니맵에 표시되는 지도 크기 글자를 꾸밉니다."
+
+[[file.entry]]
+path = ["mapSize", "format"]
+text = "미니맵 지도 크기의 표시 문구와 서식을 지정합니다."
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "size"]
+text = "지도 크기 표기의 글자 크기를 지정합니다."
+
+[[file.entry]]
+path = ["mapSize", "textFormat", "color"]
+text = "지도 크기 표기의 글자색을 지정합니다."
+
+[[file]]
+name = "playersPanel.xc"
+title = "전투 플레이어 패널"
+summary = "전투 중 양쪽 팀 명단의 열과 표식, 내구도를 꾸밉니다."
+
+[[file.entry]]
+path = ["playersPanel", "iconAlpha"]
+text = "플레이어 패널의 아이콘 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "removeSelectedBackground"]
+text = "선택한 플레이어의 배경 강조를 숨깁니다."
+
+[[file.entry]]
+path = ["playersPanel", "removePanelsModeSwitcher"]
+text = "패널 크기를 바꾸는 버튼을 숨깁니다."
+
+[[file.entry]]
+path = ["playersPanel", "removeHealthPoints"]
+text = "기본 전차 내구도 수치를 숨깁니다."
+
+[[file.entry]]
+path = ["playersPanel", "startMode"]
+text = "전투 시작 시 적용할 패널 모드를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "standardFields", "*"]
+text = "이 패널 모드에 표시할 기본 열을 선택합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "squadIconAlpha"]
+text = "소대 아이콘의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleLevelAlpha"]
+text = "전차 단계 표기의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeAlpha"]
+text = "플레이어 증표의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "fragsWidth"]
+text = "격파 수 열의 너비를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "badgeWidth"]
+text = "플레이어 증표 열의 너비를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMinWidth"]
+text = "플레이어 이름 열의 최소 너비를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "nickMaxWidth"]
+text = "플레이어 이름 열의 최대 너비를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "vehicleWidth"]
+text = "전차 이름 열의 너비를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "removeSpottedIndicator"]
+text = "적 전차의 발견 상태 아이콘을 숨깁니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorAlpha"]
+text = "적 발견 상태 아이콘의 불투명도를 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetX"]
+text = "적 발견 상태 아이콘의 가로 이동량을 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "spottedIndicatorOffsetY"]
+text = "적 발견 상태 아이콘의 세로 이동량을 지정합니다."
+
+[[file.entry]]
+path = ["playersPanel", "*", "fixedPosition"]
+text = "전차가 격파되어도 명단의 위치를 유지합니다."
+
+[[file.entry]]
+path = ["def", "*", "hotKeyCode"]
+text = "내구도 표시를 전환할 단축키 코드를 지정합니다."
+
+[[file.entry]]
+path = ["def", "*", "visibleOnHotKey"]
+text = "단축키가 내구도 항목을 표시할지 지정합니다."
+
+[[file.entry]]
+path = ["def", "enemySpottedMarker", "format"]
+text = "적의 발견 상태 아이콘에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "xmqpServiceMarker", "format"]
+text = "XMQP 공유 상태를 나타내는 표식의 서식을 지정합니다."
+
+[[file.entry]]
+path = ["def", "hp", "format"]
+text = "플레이어 패널 내구도 수치의 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "글자 크기를 지정합니다."
+
+[[file]]
+name = "sounds.xc"
+title = "게임 소리"
+summary = "전투와 차고에서 쓸 소리 뱅크와 이벤트를 연결합니다."
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "battle", "*"]
+text = "전투에서 불러올 사운드 뱅크의 경로를 지정합니다."
+
+[[file.entry]]
+path = ["sounds", "soundBanks", "hangar", "*"]
+text = "차고에서 불러올 사운드 뱅크의 경로를 지정합니다."
+
+[[file.entry]]
+path = ["sounds", "soundMapping", "*"]
+text = "이 이벤트에 재생할 소리를 연결합니다. 빈 값은 끕니다."
+
+[[file.entry]]
+path = ["sounds", "logSoundEvents"]
+text = "재생된 소리 이벤트를 XVM 로그에 기록합니다."
+
+[[file.entry]]
+path = ["sounds", "remote_communication"]
+text = "WoT와 Wwise 제작 도구의 원격 통신을 켭니다."
+
+[[file]]
+name = "statisticForm.xc"
+title = "전투 팀 통계"
+summary = "전투 중 통계 화면에 표시할 팀 명단과 전적을 설정합니다."
+
+[[file.entry]]
+path = ["*", "*", "textFormat", "size"]
+text = "글자 크기를 지정합니다."
+
+[[file.entry]]
+path = ["*", "removeVehicleTypeIcon"]
+text = "차종 아이콘을 숨기고 이름 표시 영역을 넓힙니다."
+
+[[file.entry]]
+path = ["*", "formatLeftNick"]
+text = "왼쪽 팀의 플레이어 이름과 전적 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatRightNick"]
+text = "오른쪽 팀의 플레이어 이름과 전적 표시 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatLeftVehicle"]
+text = "왼쪽 팀의 전차 이름 열에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "formatRightVehicle"]
+text = "오른쪽 팀의 전차 이름 열에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["*", "nameFieldShowBorder"]
+text = "플레이어 이름 영역의 테두리를 표시합니다."
+
+[[file.entry]]
+path = ["*", "vehicleFieldShowBorder"]
+text = "전차 이름 영역의 테두리를 표시합니다."
+
+[[file.entry]]
+path = ["statisticForm", "formatLeftFrags"]
+text = "왼쪽 팀의 격파 수 열에 쓸 서식을 지정합니다."
+
+[[file.entry]]
+path = ["statisticForm", "formatRightFrags"]
+text = "오른쪽 팀의 격파 수 열에 쓸 서식을 지정합니다."
+
+[[file]]
+name = "texts.xc"
+title = "매크로 대체 문구"
+summary = "여러 화면에서 매크로가 표시하는 문구를 지정합니다."
+
+[[file.entry]]
+path = ["texts", "battletype", "*"]
+text = "이 전투 유형을 매크로에 표시할 문구를 지정합니다."
+
+[[file.entry]]
+path = ["texts", "spotted", "*"]
+text = "해당 발견 상태를 표시할 문구를 지정합니다."
+
+[[file.entry]]
+path = ["texts", "marksOnGun", "*"]
+text = "포신 마크(탁월함의 표식) 개수를 표시할 문구입니다."
+
+[[file.entry]]
+path = ["texts", "topclan", "*"]
+text = "해당 클랜 분류를 표시할 문구를 지정합니다."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "on"]
+text = "전적을 켠 XVM 사용자의 표기 문구를 지정합니다."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "off"]
+text = "전적을 끈 XVM 사용자의 표기 문구를 지정합니다."
+
+[[file.entry]]
+path = ["texts", "xvmuser", "none"]
+text = "XVM을 사용하지 않는 플레이어의 표기 문구를 지정합니다."
+
+[[file]]
+name = "tooltips.xc"
+title = "차고 전차 도구 설명"
+summary = "차종별 성능 항목과 차고 도구 설명의 표시를 설정합니다."
+
+[[file.entry]]
+path = ["tooltips", "lightTank", "*"]
+text = "경전차 도움말에 표시할 성능 항목이나 문구입니다."
+
+[[file.entry]]
+path = ["tooltips", "mediumTank", "*"]
+text = "중형전차 도움말에 표시할 성능 항목이나 문구입니다."
+
+[[file.entry]]
+path = ["tooltips", "heavyTank", "*"]
+text = "중전차 도움말에 표시할 성능 항목이나 문구입니다."
+
+[[file.entry]]
+path = ["tooltips", "TD", "*"]
+text = "구축전차 도움말에 표시할 성능 항목이나 문구입니다."
+
+[[file.entry]]
+path = ["tooltips", "SPG", "*"]
+text = "자주포 도움말에 표시할 성능 항목이나 문구입니다."
+
+[[file.entry]]
+path = ["tooltips", "hideTooltips", "*"]
+text = "숨길 도구 설명의 ID를 지정합니다."
+
+[[file.entry]]
+path = ["tooltips", "tooltipsDelay"]
+text = "도움말이 나타나기까지 기다릴 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["tooltips", "combineIcons"]
+text = "장비와 추가 장치 아이콘을 한 줄에 모읍니다."
+
+[[file.entry]]
+path = ["tooltips", "hideSimplifiedVehParams"]
+text = "간략한 전차 성능 항목을 숨깁니다."
+
+[[file.entry]]
+path = ["tooltips", "hideCrystalBlock"]
+text = "주간 채권 획득 한도 영역을 숨깁니다."
+
+[[file.entry]]
+path = ["tooltips", "hideBottomText"]
+text = "도움말 하단의 장비와 승무원 개수 안내를 숨깁니다."
+
+[[file.entry]]
+path = ["tooltips", "showXpToUnlockVeh"]
+text = "연구 계통도에 전차 연구까지 필요한 경험치를 표시합니다."
+
+[[file.entry]]
+path = ["tooltips", "fontSize"]
+text = "전차 도움말의 글자 크기를 지정합니다."
+
+[[file.entry]]
+path = ["tooltips", "fontName"]
+text = "전차 도움말의 글꼴을 지정합니다."
+
+[[file.entry]]
+path = ["tooltips", "goldColor"]
+text = "전차 도움말에서 프리미엄 포탄 등에 쓸 색을 지정합니다."
+
+[[file.entry]]
+path = ["tooltips", "logLocalization"]
+text = "현지화 키를 XVM 로그에 기록합니다."
+
+[[file]]
+name = "tweaks.xc"
+title = "게임 동작 조정"
+summary = "게임의 추가 동작 설정을 관리합니다."
+
+[[file.entry]]
+path = ["tweaks", "allowMultipleWotInstances"]
+text = "WoT 클라이언트를 동시에 여러 개 실행할 수 있게 합니다."
+
+[[file]]
+name = "userInfo.xc"
+title = "플레이어 전적"
+summary = "플레이어 기록 창의 전차 통계와 필터를 설정합니다."
+
+[[file.entry]]
+path = ["userInfo", "profileStartPage"]
+text = "내 전적 창에서 처음 열리는 페이지를 지정합니다."
+
+[[file.entry]]
+path = ["userInfo", "contactsStartPage"]
+text = "다른 플레이어의 전적 창에서 처음 열리는 페이지를 지정합니다."
+
+[[file.entry]]
+path = ["userInfo", "showXTEColumn"]
+text = "전차 목록에 xTE 열을 표시합니다."
+
+[[file.entry]]
+path = ["userInfo", "inHangarFilterEnabled"]
+text = "차고에 있는 전차만 보는 필터를 기본으로 켭니다."
+
+[[file.entry]]
+path = ["userInfo", "showFilters"]
+text = "전적 창에 전차 목록 필터를 표시합니다."
+
+[[file.entry]]
+path = ["userInfo", "filterFocused"]
+text = "전적 창을 열 때 필터 입력란에 초점을 둡니다."
+
+[[file.entry]]
+path = ["userInfo", "defaultFilterValue"]
+text = "전차 필터의 기본 입력값을 지정합니다."
+
+[[file]]
+name = "vehicleNames.xc"
+title = "전차 이름"
+summary = "전차의 표시 이름과 짧은 이름을 지정합니다."
+
+[[file.entry]]
+path = ["vehicleNames", "*"]
+text = "이 전차의 표시 이름과 짧은 이름을 설정합니다."
+
+[[file.entry]]
+path = ["vehicleNames", "*", "name"]
+text = "전차 표시 이름을 지정합니다. null은 기본값을 씁니다."
+
+[[file.entry]]
+path = ["vehicleNames", "*", "short"]
+text = "전차의 짧은 이름을 지정합니다. null은 기본값을 씁니다."
+
+[[file]]
+name = "widgets.xc"
+title = "차고 위젯"
+summary = "차고 화면에 표시할 위젯을 선택합니다."
+
+[[file.entry]]
+path = ["widgets", "*", "*"]
+text = "해당 화면에 표시할 위젯 서식을 연결합니다."
+
+[[file]]
+name = "widgetsTemplates.xc"
+title = "차고 위젯 서식"
+summary = "차고 시계와 세션 통계 위젯을 꾸밉니다."
+
+[[file.entry]]
+path = ["*", "formats", "*", "format"]
+text = "차고 위젯의 구성 요소에 표시할 내용을 지정합니다."
+
+[[file.entry]]
+path = ["clock", "formats", "0", "format"]
+text = "차고 시계 위젯의 배경 이미지를 지정합니다."
+
+[[file.entry]]
+path = ["clock", "formats", "1", "format"]
+text = "차고 시계에 표시할 날짜와 시간의 서식을 지정합니다."
+
+[[file.entry]]
+path = ["statistics", "formats", "2", "format"]
+text = "차고 세션 통계 위젯의 글자와 수치 서식을 지정합니다."
+
+[[file]]
+name = "xmqp.xc"
+title = "XMQP 전투 공유"
+summary = "XMQP로 아군과 공유하는 전투 정보를 설정합니다."
+
+[[file.entry]]
+path = ["xmqp", "spottedTime"]
+text = "XMQP 발견 상태를 표시할 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawTime"]
+text = "미니맵에 그린 선을 표시할 시간(초)을 지정합니다."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawLineThickness"]
+text = "미니맵에 그리는 선의 두께를 지정합니다."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawColor"]
+text = "미니맵에 그리는 선의 색을 지정합니다."
+
+[[file.entry]]
+path = ["xmqp", "minimapDrawAlpha"]
+text = "미니맵에 그린 선의 불투명도를 지정합니다."

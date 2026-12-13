@@ -9,15 +9,21 @@ use gpui::{
     Window, div, px,
 };
 use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::radio::{Radio, RadioGroup};
 use gpui_component::scroll::ScrollableElement;
+use gpui_component::select::Select;
 use gpui_component::{ActiveTheme, h_flex, v_flex};
 use xvm_app::app_state::Dialog;
+use xvm_app::i18n::Catalog;
 use xvm_app::messages;
+use xvm_app::prefs::ThemePref;
 
 use super::MainView;
+use crate::apply_theme;
 
 /// 대화상자 상자 너비.
 const DIALOG_WIDTH: f32 = 640.;
+const SETTINGS_WIDTH: f32 = 420.;
 /// 내용이 길 때 스크롤되는 본문 영역의 최대 높이.
 const BODY_MAX_HEIGHT: f32 = 380.;
 /// 대화상자 단축키 문맥 이름(Esc로 취소).
@@ -27,17 +33,18 @@ impl MainView {
     /// 열린 대화상자가 있으면 창 전체를 덮는 모달 층을 돌려준다.
     pub(super) fn render_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let dialog = self.state.dialog.clone()?;
+        let cat = self.state.cat();
         let (title, body, footer) = match &dialog {
             Dialog::DiffPreview => (
-                messages::DIALOG_DIFF_TITLE,
+                cat.ui("dialog_diff_title"),
                 self.diff_body(cx),
                 h_flex()
                     .gap_2()
-                    .child(cancel_button(cx))
+                    .child(cancel_button(cat, cx))
                     .child(
                         Button::new("dialog-save")
                             .primary()
-                            .label(messages::BUTTON_SAVE)
+                            .label(cat.ui("button_save"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.confirm_save();
                                 this.after_change(window, cx);
@@ -46,13 +53,13 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::SaveResult(text) => (
-                messages::DIALOG_SAVE_RESULT_TITLE,
+                cat.ui("dialog_save_result_title"),
                 text_lines(text),
                 h_flex()
                     .child(
                         Button::new("dialog-ok")
                             .primary()
-                            .label(messages::BUTTON_OK)
+                            .label(cat.ui("button_ok"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.cancel_dialog();
                                 this.after_change(window, cx);
@@ -61,19 +68,19 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::Conflict => (
-                messages::DIALOG_CONFLICT_TITLE,
+                cat.ui("dialog_conflict_title"),
                 v_flex()
                     .gap_2()
-                    .child(div().child(messages::DIALOG_CONFLICT_BODY))
+                    .child(div().child(cat.ui("dialog_conflict_body")))
                     .children(self.state.last_save_text.as_deref().map(text_lines))
                     .into_any_element(),
                 h_flex()
                     .gap_2()
-                    .child(cancel_button(cx))
+                    .child(cancel_button(cat, cx))
                     .child(
                         Button::new("dialog-reload")
                             .danger()
-                            .label(messages::BUTTON_RELOAD_DISCARD)
+                            .label(cat.ui("button_reload_discard"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.reload_after_conflict();
                                 this.after_change(window, cx);
@@ -82,17 +89,17 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::SwitchProfile(name) => (
-                messages::DIALOG_SWITCH_TITLE,
+                cat.ui("dialog_switch_title"),
                 div()
-                    .child(messages::switch_profile_prompt(name))
+                    .child(messages::switch_profile_prompt(cat, name))
                     .into_any_element(),
                 h_flex()
                     .gap_2()
-                    .child(cancel_button(cx))
+                    .child(cancel_button(cat, cx))
                     .child(
                         Button::new("dialog-switch")
                             .primary()
-                            .label(messages::BUTTON_SWITCH)
+                            .label(cat.ui("button_switch"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.state.confirm_switch();
                                 this.after_change(window, cx);
@@ -101,17 +108,17 @@ impl MainView {
                     .into_any_element(),
             ),
             Dialog::CloseConfirm => (
-                messages::DIALOG_CLOSE_TITLE,
+                cat.ui("dialog_close_title"),
                 div()
                     .child(self.state.close_confirm_text())
                     .into_any_element(),
                 h_flex()
                     .gap_2()
-                    .child(cancel_button(cx))
+                    .child(cancel_button(cat, cx))
                     .child(
                         Button::new("dialog-close-without-save")
                             .danger()
-                            .label(messages::BUTTON_CLOSE_WITHOUT_SAVE)
+                            .label(cat.ui("button_close_without_save"))
                             .on_click(cx.listener(|this, _, window, _cx| {
                                 this.close_confirmed = true;
                                 window.remove_window();
@@ -119,17 +126,28 @@ impl MainView {
                     )
                     .into_any_element(),
             ),
+            Dialog::Settings => (
+                cat.ui("settings_title"),
+                self.settings_body(cx),
+                dialog_close_button("settings-close", cat.ui("button_close"), cx)
+                    .into_any_element(),
+            ),
         };
 
         let theme = cx.theme();
         let card = v_flex()
-            .w(px(DIALOG_WIDTH))
+            .w(px(if dialog == Dialog::Settings {
+                SETTINGS_WIDTH
+            } else {
+                DIALOG_WIDTH
+            }))
             .gap_3()
             .p_4()
             .rounded_lg()
             .border_1()
             .border_color(theme.border)
-            .bg(theme.background)
+            .bg(theme.secondary)
+            .text_color(theme.secondary_foreground)
             .shadow_lg()
             .child(div().text_lg().child(title))
             .child(
@@ -158,6 +176,46 @@ impl MainView {
                 .child(card)
                 .into_any_element(),
         )
+    }
+
+    fn settings_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        let cat = self.state.cat();
+        let themes = [
+            (ThemePref::System, "theme_system"),
+            (ThemePref::Light, "theme_light"),
+            (ThemePref::Dark, "theme_dark"),
+        ];
+        let theme_radio = RadioGroup::horizontal("settings-theme")
+            .gap_3()
+            .selected_index(
+                themes
+                    .iter()
+                    .position(|(theme, _)| *theme == self.state.theme),
+            )
+            .children(themes.map(|(theme, key)| Radio::new(theme.code()).label(cat.ui(key))))
+            .on_change(cx.listener(move |this, &index, window, cx| {
+                if let Some(&(theme, _)) = themes.get(index) {
+                    this.state.set_theme(theme);
+                    apply_theme(theme, window, cx);
+                    this.after_change(window, cx);
+                }
+            }));
+
+        v_flex()
+            .gap_3()
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(cat.ui("settings_theme"))
+                    .child(theme_radio),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(cat.ui("settings_language"))
+                    .child(Select::new(&self.language_select)),
+            )
+            .into_any_element()
     }
 
     /// 변경 내역 본문: 게임 실행 중 배너, 그리고 파일별 `path: old → new` 줄.
@@ -202,9 +260,17 @@ impl MainView {
     }
 }
 
-fn cancel_button(cx: &mut Context<MainView>) -> Button {
-    Button::new("dialog-cancel")
-        .label(messages::BUTTON_CANCEL)
+fn cancel_button(cat: &'static Catalog, cx: &mut Context<MainView>) -> Button {
+    dialog_close_button("dialog-cancel", cat.ui("button_cancel"), cx)
+}
+
+fn dialog_close_button(
+    id: &'static str,
+    label: &'static str,
+    cx: &mut Context<MainView>,
+) -> Button {
+    Button::new(id)
+        .label(label)
         .on_click(cx.listener(|this, _, window, cx| {
             this.state.cancel_dialog();
             this.after_change(window, cx);

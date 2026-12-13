@@ -32,9 +32,9 @@ World of Tanks XVM 모드 설정(`.xc`)을 GUI로 편집하는 Windows 데스크
 ## 코드 규칙
 
 - 구조: Cargo 워크스페이스. 의존 방향은 `xvm-app → xvm-session → xvm-store → xc-core`다. GPUI 의존성은 `xvm-app`에만 둔다.
-- 실제 파일시스템에 쓰는 계층은 `xvm-store`뿐이다.
+- 실제 XVM 폴더(와 샌드박스 XVM 사본의 편집 저장)에 쓰는 계층은 `xvm-store`뿐이다. 앱 자체 파일(`<base>`의 설정·로그·샌드박스 준비 복사)은 `xvm-app`이 쓴다.
 - `unwrap`/`expect`는 테스트 밖에서 쓰지 않는다(clippy `unwrap_used`, `expect_used` = deny).
-- 오류 타입은 계층별로 `thiserror`로 정의한다. 사용자에게 보이는 메시지는 한국어로 쓰고, 실패했을 때는 "원본 파일은 변경되지 않았습니다"를 함께 알린다.
+- 오류 타입은 계층별로 `thiserror`로 정의한다. 사용자에게 보이는 메시지는 `crates/xvm-app/locales/<lang>/ui.toml` 카탈로그에 5개 언어로 쓰고, 코드에 직접 쓰지 않는다. 실패했을 때는 "원본 파일은 변경되지 않았습니다"(`untouched`)를 함께 알린다.
 - TDD로 작업한다. 실패하는 테스트를 먼저 쓴다.
 
 ## 확인 명령

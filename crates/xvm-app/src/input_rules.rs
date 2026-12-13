@@ -1,7 +1,21 @@
 //! 편집기 입력 검증. 숫자와 색상 입력을 저장 가능한 문자열로 바꾼다.
 
-const NUMBER_ERROR: &str = "숫자만 입력할 수 있습니다 (예: 10, -2.5)";
-const COLOR_ERROR: &str = "색상은 6자리 16진수입니다 (예: FF6655)";
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum InputError {
+    #[error("invalid number")]
+    Number,
+    #[error("invalid color")]
+    Color,
+}
+
+impl InputError {
+    pub fn message(self, cat: &crate::i18n::Catalog) -> &str {
+        cat.ui(match self {
+            Self::Number => "input_invalid_number",
+            Self::Color => "input_invalid_color",
+        })
+    }
+}
 
 /// ASCII 숫자가 하나 이상인지.
 fn is_digits(s: &str) -> bool {
@@ -9,7 +23,7 @@ fn is_digits(s: &str) -> bool {
 }
 
 /// 앞뒤 공백을 자르고 `^-?\d+(\.\d+)?$`에 맞으면 그 문자열을 돌려준다.
-pub fn parse_number_input(input: &str) -> Result<String, String> {
+pub fn parse_number_input(input: &str) -> Result<String, InputError> {
     let s = input.trim();
     let body = s.strip_prefix('-').unwrap_or(s);
     let ok = match body.split_once('.') {
@@ -19,12 +33,12 @@ pub fn parse_number_input(input: &str) -> Result<String, String> {
     if ok {
         Ok(s.to_string())
     } else {
-        Err(NUMBER_ERROR.to_string())
+        Err(InputError::Number)
     }
 }
 
 /// 앞뒤 공백을 자르고 `#`, `0x`, `0X` 접두사를 뗀 뒤 6자리 hex면 대소문자 그대로 돌려준다.
-pub fn normalize_color_input(input: &str) -> Result<String, String> {
+pub fn normalize_color_input(input: &str) -> Result<String, InputError> {
     let s = input.trim();
     let hex = s
         .strip_prefix('#')
@@ -34,7 +48,7 @@ pub fn normalize_color_input(input: &str) -> Result<String, String> {
     if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         Ok(hex.to_string())
     } else {
-        Err(COLOR_ERROR.to_string())
+        Err(InputError::Color)
     }
 }
 
@@ -105,11 +119,7 @@ mod tests {
         assert_eq!(parse_number_input(" -2.5 "), Ok("-2.5".to_string()));
         assert_eq!(parse_number_input("0.75"), Ok("0.75".to_string()));
         for bad in ["1e5", "abc", "", "1.", ".5", "-", "+1", "1.2.3", "１"] {
-            assert_eq!(
-                parse_number_input(bad),
-                Err(NUMBER_ERROR.to_string()),
-                "{bad:?}"
-            );
+            assert_eq!(parse_number_input(bad), Err(InputError::Number), "{bad:?}");
         }
     }
 
@@ -130,7 +140,7 @@ mod tests {
         ] {
             assert_eq!(
                 normalize_color_input(bad),
-                Err(COLOR_ERROR.to_string()),
+                Err(InputError::Color),
                 "{bad:?}"
             );
         }

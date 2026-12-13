@@ -18,12 +18,13 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
     let border = theme.border;
     let active_bg = theme.list_active;
     let hover_bg = theme.list_hover;
+    let muted = theme.muted_foreground;
     let selected = view.state.selected_file.clone();
 
-    let items = view.state.file_entries().into_iter().map(|entry| {
+    let items = view.state.sidebar_entries().into_iter().map(|entry| {
         let is_selected = selected.as_deref() == Some(entry.name.as_str());
         let name = entry.name.clone();
-        let mut item = div()
+        let mut item = v_flex()
             .id(ElementId::Name(SharedString::from(format!(
                 "file-{}",
                 entry.name
@@ -32,7 +33,15 @@ pub fn render(view: &MainView, cx: &mut Context<MainView>) -> impl IntoElement {
             .py_1()
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg))
-            .child(entry.label)
+            .child(div().w_full().truncate().child(entry.label))
+            .children(entry.subtitle.map(|subtitle| {
+                div()
+                    .w_full()
+                    .truncate()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(subtitle)
+            }))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.state.select_file(&name);
                 this.after_change(window, cx);

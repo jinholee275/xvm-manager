@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use xc_core::{Location, NodePath};
+use xvm_app::i18n::{Catalog, Lang};
 use xvm_app::row_text::{
     NULL_TEXT, color_rgb, display_value, inherited_text, macro_text, ref_source_text, rgb_hex,
     row_label, usages_text,
@@ -31,18 +32,22 @@ fn read_only_row_texts() {
         file: "hitLog.xc".into(),
         path: NodePath::from_dotted("def.hitLogBody.x"),
     };
-    assert_eq!(inherited_text(&source), "(상속됨 · $ref def.hitLogBody.x)");
+    let cat = Catalog::get(Lang::Ko);
     assert_eq!(
-        ref_source_text(Some("hitLog.xc"), "def.body"),
+        inherited_text(cat, &source),
+        "hitLog.xc의 def.hitLogBody.x에서 물려받은 값입니다. 원본으로 이동하여 편집할 수 있습니다."
+    );
+    assert_eq!(
+        ref_source_text(cat, Some("hitLog.xc"), "def.body"),
         "$ref → hitLog.xc:def.body"
     );
-    assert_eq!(ref_source_text(None, "def.body"), "$ref → def.body");
+    assert_eq!(ref_source_text(cat, None, "def.body"), "$ref → def.body");
     assert_eq!(NULL_TEXT, "null");
 }
 
 #[test]
 fn usages_text_format() {
-    assert_eq!(usages_text(3), "영향받는 곳 3개");
+    assert_eq!(usages_text(Catalog::get(Lang::Ko), 3), "영향받는 곳 3개");
 }
 
 #[test]

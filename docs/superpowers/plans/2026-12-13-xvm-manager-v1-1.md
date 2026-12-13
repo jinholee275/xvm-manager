@@ -93,20 +93,20 @@
     - `fn ui_keys(&self) -> Vec<&str>` (테스트용)
   - `ui.toml`의 키는 지금 `messages.rs`에 있는 모든 상수와 함수 문구다. 키 이름은 snake_case로 하고, 상수 이름을 소문자로 바꾼 것을 쓴다(예: `button_save`, `untouched`, `game_running_banner`).
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`tests/i18n.rs`)
+- [x] **Step 1: 실패하는 테스트 작성** (`tests/i18n.rs`)
   - `all_languages_have_all_ko_keys`: `Lang::ALL`의 모든 언어에서 `ui_keys()` 집합이 ko의 집합과 같다.
   - `placeholders_match_across_languages`: 각 키의 `{…}` 자리표시자 집합이 ko와 같다.
   - `fallback_order`: 테스트용 `Catalog::from_tables(lang, own, en, ko)` 생성자로 확인한다(이 생성자도 공개). own에 없고 en에 있으면 en 값이 나온다. en에도 없으면 ko 값이 나온다.
   - `detect_system_lang_prefixes`: `Some("ko-KR")`→Ko, `Some("ja-JP")`→Ja, `Some("ru")`→Ru, `Some("zh-TW")`→ZhCn, `Some("de-DE")`→En, `None`→En.
   - `codes_round_trip`: 모든 Lang에서 `from_code(code())`가 자기 자신이다. `from_code("zh-cn")`은 None이다(대소문자를 정확히 맞춤).
   - `untouched_non_empty`: 다섯 언어 모두 `ui("untouched")`가 비어 있지 않다.
-- [ ] **Step 2:** `cargo test -p xvm-app --test i18n` → 모듈이 없어서 컴파일이 실패한다.
-- [ ] **Step 3:** `i18n.rs`와 5개 `ui.toml`을 구현한다.
+- [x] **Step 2:** `cargo test -p xvm-app --test i18n` → 모듈이 없어서 컴파일이 실패한다.
+- [x] **Step 3:** `i18n.rs`와 5개 `ui.toml`을 구현한다.
   - ko 문구는 지금 `messages.rs`의 문구를 그대로 옮긴다.
   - en, ru, ja, zh-CN은 번역한다. 러시아어는 XVM 원 주석의 용어를 따른다.
   - `messages.rs`는 아직 바꾸지 않는다(Task 2).
-- [ ] **Step 4:** `cargo test -p xvm-app --test i18n` → PASS. `cargo clippy --workspace --all-targets -- -D warnings` → 경고 0.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 언어 카탈로그와 UI 문구 5개 언어`
+- [x] **Step 4:** `cargo test -p xvm-app --test i18n` → PASS. `cargo clippy --workspace --all-targets -- -D warnings` → 경고 0.
+- [x] **Step 5:** 커밋 `feat(xvm-app): 언어 카탈로그와 UI 문구 5개 언어`
 
 ### Task 2: 오류 종류 덧붙이기와 메시지 다국어화
 
@@ -130,7 +130,7 @@
     - 원본이 그대로인 경우: Conflict, VerifyFailed, `Failed{original_untouched:true}`, `StoreError`, 파싱 실패.
   - **`env_error`:** `EnvError` 변형마다 카탈로그 문구를 쓴다. `Io`의 `source`는 원문 그대로 둔다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - xc-core:
     - `parse_error_kind_unclosed_string`: `"{\"a\": \"x}"` 파싱 → `kind == UnclosedString`
     - `parse_error_kind_syntax`: `"{\"a\" 1}"` → `Syntax`
@@ -140,12 +140,12 @@
     - `session_error(Store(StoreError::UnknownProfile(..)))`
   - `untouched_absent_when_original_changed`: `Failed{reason: Io{..}, original_untouched: false}`면 모든 언어에서 문장 수가 0이다.
   - `english_messages_have_no_hangul`: en 카탈로그로 위 메시지들을 만들면 한글 음절(U+AC00–U+D7A3)이 없다. 단, 파일 이름과 OS 문구 인자는 ASCII로 넣는다.
-- [ ] **Step 2:** `cargo test --workspace` → 새 테스트가 실패한다.
-- [ ] **Step 3:** 구현한다.
+- [x] **Step 2:** `cargo test --workspace` → 새 테스트가 실패한다.
+- [x] **Step 3:** 구현한다.
   - 기존 `messages.rs` 테스트는 `Catalog::get(Lang::Ko)`를 넘기게 고친다. 기대 문구는 바꾸지 않는다. 한국어 문구는 그대로여야 한다.
   - 뷰와 `app_state`는 이 Task에서 `Catalog::get(Lang::Ko)`를 넘긴다. 언어 상태는 Task 7에서 들어온다.
-- [ ] **Step 4:** `cargo test --workspace` → 전체 PASS. clippy 경고 0.
-- [ ] **Step 5:** 커밋 `feat: 오류 종류 덧붙이기와 사용자 메시지 다국어화`
+- [x] **Step 4:** `cargo test --workspace` → 전체 PASS. clippy 경고 0.
+- [x] **Step 5:** 커밋 `feat: 오류 종류 덧붙이기와 사용자 메시지 다국어화`
 
 ### Task 3: 설정(`prefs`) 읽기와 보존 쓰기
 
@@ -169,7 +169,7 @@
     - 기존 파일이 TOML로 해석되지 않으면 덮어쓰지 않고 오류를 낸다.
   - `PrefsError`(thiserror): `Io { path, source }`, `Parse { path, message }`. 사용자 문구는 카탈로그 키 `prefs_save_failed`(`{detail}`)다. Task 1의 ui.toml 5개에 이 키를 더한다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** (TempDir)
+- [x] **Step 1: 실패하는 테스트 작성** (TempDir)
   - `defaults_when_keys_missing`: `root`만 있는 파일 → `theme == System`, `language == None`
   - `reads_valid_values`: `theme = "dark"`, `language = "ja"` → `Dark`, `Some(Ja)`
   - `unknown_values_fall_back`: `theme = "blue"`, `language = "de"` → `System`, `None`. `Ok`로 열린다.
@@ -182,11 +182,11 @@
   - `save_creates_missing_file`: 없는 경로 → 생성된다. `root` 키는 없다.
   - `save_refuses_unparseable_file`: 내용이 `root = [`인 파일 → `Err(Parse{..})`, 파일 바이트가 그대로다.
   - `save_to_readonly_file_errors_without_panic`: 읽기 전용 속성 파일 → `Err(Io{..})`, 파일 바이트가 그대로다.
-- [ ] **Step 2:** `cargo test -p xvm-app --test prefs` → 실패
-- [ ] **Step 3:** 구현한다. `AGENTS.md` 코드 규칙의 "실제 파일시스템에 쓰는 계층은 `xvm-store`뿐이다."를 다음 문장으로 바꾼다.
+- [x] **Step 2:** `cargo test -p xvm-app --test prefs` → 실패
+- [x] **Step 3:** 구현한다. `AGENTS.md` 코드 규칙의 "실제 파일시스템에 쓰는 계층은 `xvm-store`뿐이다."를 다음 문장으로 바꾼다.
   > 실제 XVM 폴더(와 샌드박스 XVM 사본의 편집 저장)에 쓰는 계층은 `xvm-store`뿐이다. 앱 자체 파일(`<base>`의 설정·로그·샌드박스 준비 복사)은 `xvm-app`이 쓴다.
-- [ ] **Step 4:** 테스트 PASS, clippy 경고 0
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 읽기와 주석 보존 쓰기`
+- [x] **Step 4:** 테스트 PASS, clippy 경고 0
+- [x] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 읽기와 주석 보존 쓰기`
 
 ### Task 4: 층별 설명 조회(`describe`)
 
@@ -231,7 +231,7 @@
     - 1층이나 2층으로 설명된 행을 `described`로 센다.
     - `tree_model::rows`를 쓰고, 필요하면 `TreeState::expand_all(&mut self, session, file)`를 더한다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`Descriptions::from_toml(lang_tables…)` 테스트 생성자를 쓴다)
+- [x] **Step 1: 실패하는 테스트 작성** (`Descriptions::from_toml(lang_tables…)` 테스트 생성자를 쓴다)
   - `file_path_beats_glossary`: entry `["a","x"]`와 glossary `x`가 함께 있으면, `["a","x"]`는 FilePath로, `["b","x"]`는 Glossary로 찾는다.
   - `fewer_wildcards_win`: `["a","*"]`와 `["a","b"]`가 있으면 `["a","b"]`가 이긴다. 순서를 바꿔 적어도 같다.
   - `same_wildcards_first_listed_wins`
@@ -242,10 +242,10 @@
   - `unknown_file_falls_back`: 카탈로그에 없는 파일 → `file_title` None. 용어집은 여전히 적용된다.
   - `per_entry_language_fallback`: ja에 없는 entry는 en 텍스트로 나온다.
   - `broken_toml_yields_empty_not_panic`
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** 구현한다.
-- [ ] **Step 4:** PASS, clippy 경고 0
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 층별 설명 조회`
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** 구현한다.
+- [x] **Step 4:** PASS, clippy 경고 0
+- [x] **Step 5:** 커밋 `feat(xvm-app): 층별 설명 조회`
 
 ### Task 5: 설명 내용 — 한국어와 영어
 
@@ -256,20 +256,20 @@
 **Interfaces:**
 - Consumes: Task 4 전체
 
-- [ ] **Step 1: 실패하는 테스트 작성** (default fixture를 TempDir에 복사해 세션을 연다. 기존 테스트의 fixture 헬퍼를 쓴다)
+- [x] **Step 1: 실패하는 테스트 작성** (default fixture를 TempDir에 복사해 세션을 연다. 기존 테스트의 fixture 헬퍼를 쓴다)
   - `every_pattern_hits_fixture`: ko와 en의 모든 `file.entry` 패턴이 fixture의 실제 경로 하나 이상에 맞는다(설계 테스트 (c)).
   - `every_default_file_has_title_and_summary`: fixture의 46개 파일 모두 ko·en에 `title`과 `summary`가 있다.
   - `coverage_at_least_80_percent`: ko와 en 각각 `described * 100 >= total * 80`. 실패 메시지에 비율과 설명이 없는 상위 경로 20개를 찍는다.
   - `ko_en_same_entries`: ko와 en의 (file, path) 집합과 glossary 키 집합이 같다.
   - `glossary_excludes_context_dependent_keys`: glossary에 `format`, `color`가 없다.
-- [ ] **Step 2:** 실패 확인. 비율이 기준보다 낮다.
-- [ ] **Step 3:** 내용을 쓴다.
+- [x] **Step 2:** 실패 확인. 비율이 기준보다 낮다.
+- [x] **Step 3:** 내용을 쓴다.
   - **근거:** fixture `.xc`의 영어·러시아어 주석과 공개 XVM 문서. 확신이 없는 키는 쓰지 않는다.
   - **용어집:** 40~60개 키. fixture에서 자주 나오는 키 중 뜻이 보편적인 것만 넣는다.
   - **파일:** 46개 파일 모두 제목과 요약 1~2문장을 쓴다. 제목은 게임 화면 이름(예: `hitLog.xc` → "피격 로그" / "Hit log")이다.
   - **분량:** 문장은 한 줄 안에 들어가게 짧게(대략 40자 / 80 chars 이내) 쓴다.
-- [ ] **Step 4:** PASS. 마지막 비율을 보고서에 적는다.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 파일 제목과 항목 설명(한국어·영어)`
+- [x] **Step 4:** PASS. 마지막 비율을 보고서에 적는다.
+- [x] **Step 5:** 커밋 `feat(xvm-app): 파일 제목과 항목 설명(한국어·영어)`
 
 ### Task 6: 설명 내용 — 러시아어·일본어·중국어
 
@@ -277,14 +277,14 @@
 - Modify: `crates/xvm-app/locales/{ru,ja,zh-CN}/xvm.toml`
 - Test: `crates/xvm-app/tests/describe_content.rs`에 추가
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `all_languages_same_entries_as_ko`: 다섯 언어 모두 (file, path) 집합, glossary 키, title/summary가 있는 파일 집합이 ko와 같다.
   - `coverage_at_least_80_percent`를 `Lang::ALL`로 넓힌다.
   - `every_pattern_hits_fixture`를 `Lang::ALL`로 넓힌다.
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** en을 원문으로 번역한다. 러시아어는 fixture의 러시아어 주석 용어를 우선한다. 게임 화면 용어는 각 언어 WoT 클라이언트의 통용 용어를 쓴다.
-- [ ] **Step 4:** PASS
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 항목 설명 러시아어·일본어·중국어`
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** en을 원문으로 번역한다. 러시아어는 fixture의 러시아어 주석 용어를 우선한다. 게임 화면 용어는 각 언어 WoT 클라이언트의 통용 용어를 쓴다.
+- [x] **Step 4:** PASS
+- [x] **Step 5:** 커밋 `feat(xvm-app): 항목 설명 러시아어·일본어·중국어`
 
 ### Task 7: 테마·언어 적용과 설정 대화상자
 
@@ -311,20 +311,20 @@
     - 창 제목은 언어를 바꿀 때 `window.set_window_title`로 갱신한다.
   - 새 ui 키: `settings_title`, `settings_theme`, `theme_system`, `theme_light`, `theme_dark`, `settings_language`, `button_settings`, `button_close`. 5개 언어 모두에 넣는다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`tests/app_state.rs`, TempDir 샌드박스 홈)
+- [x] **Step 1: 실패하는 테스트 작성** (`tests/app_state.rs`, TempDir 샌드박스 홈)
   - `set_language_keeps_session_state`: 값 하나를 편집하고 `set_language(En)`을 한다. `pending_count() == 1`, `can_undo()`, 선택 파일이 같고, `title()`에 한글이 없다.
   - `set_language_persists`: `set_language(Ja)` 뒤 `config.toml`을 다시 읽으면 `language == Some(Ja)`다.
   - `set_theme_persists`: `set_theme(Dark)` → `theme == Dark`
   - `prefs_save_failure_shows_toast_and_applies`: `config_path`를 읽기 전용 파일로 두고 `set_theme(Light)` → `self.theme == Light`, 알림 문구에 `prefs_save_failed`의 접두가 들어 있다.
   - `settings_dialog_goes_through_gate`: 조합 중 스냅샷이면 열리지 않고 `FINISH_INPUT_FIRST`에 해당하는 알림이 뜬다(기존 gate 테스트와 같은 방식).
   - `language_from_config_or_system`: config에 `language = "ru"`가 있으면 `lang == Ru`다.
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** 구현한다. 뷰 코드에 남은 한국어 문자열 리터럴을 없앤다.
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** 구현한다. 뷰 코드에 남은 한국어 문자열 리터럴을 없앤다.
   - 확인: `grep -rnP "\"[^\"]*[\x{AC00}-\x{D7A3}]" crates/xvm-app/src --include=*.rs`에서 테스트와 주석 밖의 결과가 없어야 한다.
-- [ ] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
+- [x] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
   - `XVM_MANAGER_HOME=<scratch> cargo run -p xvm-app`
   - 다크와 영어로 바꾸면 화면이 즉시 바뀐다. 다시 실행해도 유지된다.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 대화상자와 즉시 적용`
+- [x] **Step 5:** 커밋 `feat(xvm-app): 테마·언어 설정 대화상자와 즉시 적용`
 
 ### Task 8: 사이드바 제목, 파일 요약, 행 설명, 검색, 다듬기 2건
 
@@ -355,7 +355,7 @@
   - 새 ui 키: `multiline_readonly`, `inherited_tag`, `inherited_from`(`{file}`, `{path}`). 5개 언어 모두에 넣는다.
   - `row_text::inherited_text`와 `ref_source_text`도 카탈로그를 받게 바꾼다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `help_from_file_path_layer`: fixture `hitLog.xc`의, ko 카탈로그에 entry가 있는 경로 한 개의 행 → `help == Some(<ko text>)`
   - `help_from_glossary_layer`: 용어집 키 `x`를 가진 행 → `help`가 glossary `x` 텍스트다.
   - `comment_kept_separately`: `.xc` 주석이 있는 행 → `description`은 v1과 같은 주석이다.
@@ -365,19 +365,19 @@
   - `file_entries_unknown_file_title_is_name`: TempDir 프로필에 `myCustom.xc` 추가 → `title == "myCustom.xc"`, `subtitle == None`
   - `sidebar_filter_by_title`: 검색어가 ko 제목의 일부면 그 파일만 남는다.
   - `language_switch_changes_titles`: `set_language(En)` → `hitLog.xc` 제목이 en 제목이다.
-- [ ] **Step 2:** 실패 확인
-- [ ] **Step 3:** 구현한다. 색은 `cx.theme()` 토큰만 쓴다. 흐린 글자는 `muted_foreground`다. 색 견본에는 `theme.border` 테두리를 두른다.
-- [ ] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
+- [x] **Step 2:** 실패 확인
+- [x] **Step 3:** 구현한다. 색은 `cx.theme()` 토큰만 쓴다. 흐린 글자는 `muted_foreground`다. 색 견본에는 `theme.border` 테두리를 두른다.
+- [x] **Step 4:** `cargo test --workspace` PASS, clippy 경고 0. 샌드박스로 실행해 확인한다.
   - 라이트와 다크에서 사이드바 제목과 부제목, 행 설명, 툴팁, 여러 줄 꼬리표, 상속 행이 보인다.
   - vehicleNames를 펼쳐도 스크롤이 매끄럽다.
-- [ ] **Step 5:** 커밋 `feat(xvm-app): 파일 제목·요약과 항목 설명 표시`
+- [x] **Step 5:** 커밋 `feat(xvm-app): 파일 제목·요약과 항목 설명 표시`
 
 ### Task 9: 수동 체크리스트와 문서
 
 **Files:**
 - Modify: `docs/manual-checklist.md`, `README.md`
 
-- [ ] **Step 1:** `docs/manual-checklist.md`에 "v1.1" 절을 더한다(항목마다 `- [ ]`).
+- [x] **Step 1:** `docs/manual-checklist.md`에 "v1.1" 절을 더한다(항목마다 `- [ ]`).
   - 시스템 테마에서 Windows 다크/라이트를 바꾸면 앱이 즉시 따라간다.
   - 라이트·다크 각각에서 흐린 행, 경고 배너, 색 견본 테두리, 대화상자, 선택 행이 읽힌다.
   - 다섯 언어를 차례로 고른다. 모든 버튼, 대화상자, 알림, 창 제목이 그 언어로 바뀐다. 다시 실행해도 유지된다.
@@ -388,6 +388,22 @@
   - 카탈로그에 없는 파일이 있는 프로필(windfury 등)에서 파일 이름이 제목으로 보인다.
   - 한글 IME로 검색어를 입력해 설명으로 찾는다.
   - `config.toml`에 사용자 주석을 넣은 뒤 테마를 바꿔도 주석과 `root`가 남는다.
-- [ ] **Step 2:** `README.md`에 테마·언어 설정과 `config.toml`의 새 키를 적는다.
-- [ ] **Step 3:** **사람 확인** — 사용자가 v1.1 절을 수행하고 결과를 표시한다.
-- [ ] **Step 4:** 커밋 `docs: v1.1 수동 체크리스트와 사용 안내`
+- [x] **Step 2:** `README.md`에 테마·언어 설정과 `config.toml`의 새 키를 적는다.
+- [x] **Step 3:** **사람 확인** — 사용자가 v1.1 절을 수행하고 결과를 표시한다.
+- [x] **Step 4:** 커밋 `docs: v1.1 수동 체크리스트와 사용 안내`
+
+## 진행 결과와 v1.2 후보
+
+- 2026-12-13 사용자가 수동 체크리스트 v1.1 절 20개 항목을 모두 통과로 확인했다. 최종 리뷰 판정은 "머지 가능"이다(테스트 308개, clippy 경고 0).
+- 실행 중에 조정자가 내린 판단
+  - 세션 오류값에 구조화된 `Arc<StoreError>`를 담는 것을 "덧붙이기" 범위로 허용했다(Display와 동작은 그대로다).
+  - 검색 중에도 상속 행을 숨기지 않는다. 키, 표시값, 설명, 원본 주석으로 맞추고, 일치한 컨테이너를 펼치면 함께 보인다(v1 규칙을 대체한다).
+  - 선택한 파일은 검색어와 상관없이 사이드바에 남는다. 맞는 행이 없으면 "맞는 항목이 없습니다"를 보인다.
+  - `language` 키가 없으면 테마를 바꿔도 언어를 기록하지 않는다. Windows 언어를 계속 따른다.
+- v1.2 후보
+  - 오류 화면에 설정 버튼 두기
+  - `BadBootFile` 상세 문구 다국어화
+  - `save_not_loaded`에서 파일 이름이 두 번 나오는 문제
+  - 여러 줄 값이 `"`+개행으로 시작하면 첫 줄이 `"` 한 글자로 보이는 문제
+  - 상속 행 description을 찾을 때의 선형 탐색
+  - 앱 계획서 끝 절의 남은 v1.1 후보
