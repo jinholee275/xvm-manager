@@ -7547,7 +7547,7 @@ dependencies = [
 
 [[package]]
 name = "xc-core"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "thiserror",
 ]
@@ -7589,7 +7589,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xvm-app"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "chrono",
  "gpui",
@@ -7614,7 +7614,7 @@ dependencies = [
 
 [[package]]
 name = "xvm-session"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "tempfile",
  "thiserror",
@@ -7624,7 +7624,7 @@ dependencies = [
 
 [[package]]
 name = "xvm-store"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "chrono",
  "serde",
